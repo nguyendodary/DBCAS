@@ -374,6 +374,12 @@ def _view(db, learner_id, session_id=None, *, admin=False, retry=False):
             "cancelled_at": session.cancelled_at,
             "tab_leave_count": int(session.tab_leave_count or 0),
         }
+    from .result_version import is_ai_official
+    if session:
+        # reconcile() and publication below update the session. Lock it before
+        # the evaluation, in the order the graders and the evaluator use
+        # (session -> evaluation), so concurrent polls cannot deadlock them.
+        session = AssessmentRepository(db).lock_session(session.session_id)
     row, data, pending = ensure(db, learner_id, session_id)
     # A stale worker is safely recoverable, even after a process restart. A
     # provider call that still holds its lease is left alone: a real model can
@@ -387,7 +393,6 @@ def _view(db, learner_id, session_id=None, *, admin=False, retry=False):
         process_one(db, force_id=row.evaluation_id, force_fallback=True)
         db.refresh(row)
         data, pending = data_for(db, learner_id, session_id)
-    from .result_version import is_ai_official
     if session and is_ai_official(session) and session.current_result_version_id is None:
         # The official score waits for grading and the AI analysis; until then
         # the learner sees real progress, never a partial "official" score.
@@ -407,6 +412,8 @@ def _view(db, learner_id, session_id=None, *, admin=False, retry=False):
         return _official_view(db, session, data, pending, row)
     if session and is_practice(session):
         from .grading_review import reconcile
+        # A forced evaluation above committed and released the session lock.
+        session = AssessmentRepository(db).lock_session(session.session_id)
         reconcile(db, session)
         db.commit()
         db.refresh(session)
