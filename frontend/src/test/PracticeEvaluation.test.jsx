@@ -115,7 +115,7 @@ it('recovers from an offline request with a bounded explicit retry', async () =>
   expect(api.post).toHaveBeenCalledWith('/evaluations/attempts/7/retry', null, { timeout: 15000 })
 })
 it('shows real grading progress and one final score, never a partial one', async () => {
-  const progress = { stage: 'grading', answers_total: 3, graded: 1, analysis: 'queued' }
+  const progress = { stage: 'grading', answers_total: 3, graded: 1, ai_step: 'queued' }
   api.get
     .mockResolvedValueOnce({ data: { status: 'pending', score: null, progress } })
     .mockResolvedValue({ data: ready })

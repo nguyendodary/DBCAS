@@ -326,17 +326,8 @@ def current_scores(db, session):
 
 
 def _awaits_grading(attempt):
-    """A submitted attempt still waiting for its machine or evaluator score.
-
-    A terminal non-essay failure counts as settled (it scores zero, as an
-    ungraded answer always has); an essay is settled only once the evaluator
-    or grader has written its score.
-    """
-    if attempt.submitted_at is None or attempt.score is not None:
-        return False
-    if attempt.grading_status == "failed":
-        return question_view(attempt).question_type == "essay"
-    return True
+    """A submitted attempt still waiting for its machine or evaluator score."""
+    return attempt.submitted_at is not None and attempt.score is None
 
 
 def official_progress(db, session):
@@ -348,18 +339,18 @@ def official_progress(db, session):
     waiting = [a for a in attempts if _awaits_grading(a)]
     row, _, _ = ensure(db, session.learner_id, session.session_id)
     if waiting:
-        analysis = "queued"
+        ai_step = "queued"
     elif row.status == "ready":
-        analysis = "done"
+        ai_step = "done"
     elif row.status == "processing":
-        analysis = "running"
+        ai_step = "running"
     else:
-        analysis = "queued"
+        ai_step = "queued"
     return {
-        "stage": "grading" if waiting else ("publishing" if analysis == "done" else "analysis"),
+        "stage": "grading" if waiting else ("publishing" if ai_step == "done" else "analysis"),
         "answers_total": len(attempts),
         "graded": len(attempts) - len(waiting),
-        "analysis": analysis,
+        "ai_step": ai_step,
     }
 
 

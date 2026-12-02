@@ -3022,13 +3022,13 @@
       "EvaluationProgress": {
         "description": "Real pipeline progress while an official result is being prepared.",
         "properties": {
-          "analysis": {
+          "ai_step": {
             "enum": [
               "queued",
               "running",
               "done"
             ],
-            "title": "Analysis",
+            "title": "Ai Step",
             "type": "string"
           },
           "answers_total": {
@@ -3053,7 +3053,7 @@
           "stage",
           "answers_total",
           "graded",
-          "analysis"
+          "ai_step"
         ],
         "title": "EvaluationProgress",
         "type": "object"

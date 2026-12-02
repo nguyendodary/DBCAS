@@ -275,7 +275,7 @@ def _final_view(db, session, data, pending):
 
 def _pending_view(row, data, pending, session, progress):
     view = _updating_view(row, data, pending, session)
-    view.update(status="processing" if progress["analysis"] == "running" else "pending",
+    view.update(status="processing" if progress["ai_step"] == "running" else "pending",
                 progress=progress)
     return view
 
@@ -465,7 +465,6 @@ def process_one(db, llm=None, settings=None, *, force_id=None, force_fallback=Fa
     # learners. Respect frozen types even if the live bank was later edited.
     blocked = select(Attempt.attempt_id).join(Question, Question.question_id == Attempt.question_id).where(
         Attempt.session_id == EvaluationRecord.session_id, Attempt.submitted_at.is_not(None), Attempt.score.is_(None),
-        Attempt.grading_status != "failed",
         func.coalesce(Attempt.question_snapshot["question_type"].astext, Question.question_type) != "essay").exists()
     query = query.where(or_(EvaluationRecord.session_id.is_(None), ~blocked))
     if force_id:
@@ -477,10 +476,7 @@ def process_one(db, llm=None, settings=None, *, force_id=None, force_fallback=Fa
     session = db.get(AssessmentSession, row.session_id) if row.session_id else None
     if session:
         attempts = AssessmentRepository(db).session_attempts(session.session_id)
-        # A terminal grading failure is settled (scored as zero); only grading
-        # that can still finish blocks the analysis.
-        if any(a.submitted_at and question_view(a).question_type != "essay" and a.score is None
-               and a.grading_status != "failed" for a in attempts):
+        if any(a.submitted_at and question_view(a).question_type != "essay" and a.score is None for a in attempts):
             db.rollback()
             return False
     row.status, row.lease_until = "processing", now + timedelta(seconds=180)

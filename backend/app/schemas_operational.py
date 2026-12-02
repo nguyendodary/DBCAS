@@ -98,7 +98,7 @@ class EvaluationProgress(BaseModel):
     stage: Literal["grading", "analysis", "publishing"]
     answers_total: int
     graded: int
-    analysis: Literal["queued", "running", "done"]
+    ai_step: Literal["queued", "running", "done"]
 
 
 class EvaluationView(BaseModel):

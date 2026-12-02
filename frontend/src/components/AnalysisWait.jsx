@@ -23,7 +23,7 @@ export function waitPercent(progress, elapsedSeconds) {
     return Math.round(10 + 40 * (progress.graded / total))
   }
   if (index === 3) return 95
-  const running = !progress || progress.analysis === 'running'
+  const running = !progress || progress.ai_step === 'running'
   const base = running ? 60 : 55
   return Math.round(base + 30 * (1 - Math.exp(-elapsedSeconds / 25)))
 }
