@@ -183,6 +183,9 @@ class Settings(BaseSettings):
     prompt_builder_timeout_seconds: int = Field(default=8, ge=1, le=30)
     evaluation_fake_delay_seconds: float = Field(default=0, ge=0, le=15)
     evaluation_fake_error: bool = False
+    # Per-attempt cap for the AI #2 evaluator call made by the maintenance
+    # worker (a real model typically answers in 5-30 s).
+    evaluation_llm_timeout_seconds: float = Field(default=45, ge=1, le=55, allow_inf_nan=False)
     evaluation_debounce_seconds: float = Field(default=3, ge=0, le=30, allow_inf_nan=False)
     practice_preview_rate_limit_attempts: int = Field(default=30, ge=1, le=1000)
     practice_preview_rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)

@@ -278,7 +278,7 @@ test('provider outage uses a bounded fallback and caches the unchanged evaluatio
     await register(page, 'outage')
     const state = await start(page, 'bank', 3)
     const { sid } = await take(page, state, { approveAfter: false })
-    await expect(page.getByText('Đang chờ AI đánh giá...', { exact: true })).toBeVisible()
+    await expect(page.getByText(vi.ui.evaluation.wait.title, { exact: true })).toBeVisible()
     await page.reload()
     const adminContext = await page
       .context()

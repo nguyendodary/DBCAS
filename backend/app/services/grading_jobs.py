@@ -66,9 +66,21 @@ def _process_claimed(db, repo, job, runner, llm, settings):
         attempt.grading_detail = {**(attempt.grading_detail or {}), "status": attempt.grading_status, "error_code": error.code}
         if job.status == "failed" and attempt.question.question_type == "essay":
             attempt.grading_detail = {**attempt.grading_detail, "awaiting_instructor": True}
+        from .result_version import is_ai_official
+        if (job.status == "failed" and attempt.question.question_type != "essay"
+                and is_ai_official(session)):
+            # No instructor publishes an AI-official result: an answer that
+            # cannot be graded scores zero, says why, and stays disputable
+            # through a learner review request instead of blocking forever.
+            from decimal import Decimal
+            attempt.score, attempt.grading_status = Decimal(0), "graded"
+            attempt.grading_detail = {**attempt.grading_detail, "terminal_failure": True,
+                                      "points_earned": "0"}
         if session.status != "in_progress":
             from .grading_review import reconcile
             reconcile(db, session)
+            from .result_version import publish_official_if_ready
+            publish_official_if_ready(db, session)
         db.commit()
     else:
         persist_grade(attempt, result)
@@ -82,6 +94,8 @@ def _process_claimed(db, repo, job, runner, llm, settings):
             detect_session_gaps(db, session, commit=False)
             from .grading_review import reconcile
             reconcile(db, session)
+            from .result_version import publish_official_if_ready
+            publish_official_if_ready(db, session)
         db.commit()  # completed jobs persist even when no confirmed tags exist
     logger.info(
         "grading_job job=%s attempt=%s duration_ms=%d status=%s attempt_status=%s error=%s",
