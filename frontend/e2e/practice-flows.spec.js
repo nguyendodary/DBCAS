@@ -204,12 +204,11 @@ test('Admin navigation has six focused screens and no exam creation surface', as
   page,
 }, info) => {
   await login(page, 'admin@dbcas.local')
-  const menu = page.locator('.app-sidebar nav')
-  expect(await menu.getByRole('link').count()).toBe(6)
+  // The demo-only cost report link is not part of the product navigation.
+  const links = page.locator('.app-sidebar nav a:not([href="/admin/costs"])')
+  expect(await links.count()).toBe(6)
   expect(
-    await menu
-      .getByRole('link')
-      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href'))),
+    await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href'))),
   ).toEqual([
     '/admin',
     '/admin/grading',

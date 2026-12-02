@@ -87,6 +87,7 @@ test('local Admin and Learner complete grading, publication and competency with 
     const demoLogout = learner.waitForResponse((response) =>
       response.url().endsWith('/auth/logout'),
     )
+    await learner.getByRole('button', { name: text.nav.accountMenu, exact: true }).click()
     await learner.getByRole('button', { name: text.nav.logout, exact: true }).click()
     expect((await demoLogout).status()).toBe(204)
     await expect(learner).toHaveURL(/\/login$/)
@@ -214,6 +215,7 @@ test('local Admin and Learner complete grading, publication and competency with 
     expect(csv).toContain(text.analytics.learner)
     const access = await learner.evaluate(() => localStorage.getItem('dbcas_token'))
     const logout = learner.waitForResponse((response) => response.url().endsWith('/auth/logout'))
+    await learner.getByRole('button', { name: text.nav.accountMenu, exact: true }).click()
     await learner.getByRole('button', { name: text.nav.logout, exact: true }).click()
     expect((await logout).status()).toBe(204)
     await expect(learner).toHaveURL(/\/login$/)
