@@ -9,7 +9,7 @@ import {
   ResultTrend,
 } from '../components/CompetencyCharts'
 import { EmptyState, ErrorState, Loading } from '../components/States'
-import { Badge, Card, CardTitle, StatTile, btnPrimary } from '../components/ui'
+import { Badge, Card, CardTitle, StatTile } from '../components/ui'
 import { AdminPageHeader } from '../components/admin'
 import StatisticsPanel from '../components/StatisticsPanel'
 import { DemoCostsPanel } from '../demo/freePro'
@@ -94,11 +94,10 @@ export default function AdminPage() {
 
   return (
     <div className="space-y-6">
-      <AdminPageHeader title={t('admin.analytics.title')} subtitle={t('admin.analytics.subtitle')}>
-        <Link className={btnPrimary} to="/admin/grading">
-          {t('supervisor.reviewTitle')}
-        </Link>
-      </AdminPageHeader>
+      <AdminPageHeader
+        title={t('admin.analytics.title')}
+        subtitle={t('admin.analytics.subtitle')}
+      />
       <p className="text-xs text-mute">{t('admin.analytics.scope')}</p>
 
       <section aria-label={t('admin.analytics.summary')} className="grid gap-4 sm:grid-cols-3">
@@ -254,7 +253,7 @@ export default function AdminPage() {
               className="mb-3 block text-sm text-cyan-300 underline"
               to={`/admin/grading/${sessionId}`}
             >
-              {t('supervisor.reviewTitle')}
+              {t('supervisor.openSubmission')}
             </Link>
           )}
           {!selected && <EmptyState title={t('admin.analytics.selectLearner')} />}
