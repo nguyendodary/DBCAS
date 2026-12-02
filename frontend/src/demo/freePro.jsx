@@ -57,6 +57,10 @@ export const DEMO_USAGE_HISTORY = [
 ]
 export const DEMO_USED_TODAY = 2
 
+// The cost report link lives with the demo, not in the six-item product
+// administration navigation; the layout appends it while the flag is on.
+export const DEMO_ADMIN_LINKS = [{ to: '/admin/costs', label: 'ui.demo.adminNav', icon: 'trend' }]
+
 export function demoFreeProEnabled() {
   // The demo profile enables this by default; an explicit false disables it.
   return import.meta.env.VITE_DEMO_FREE_PRO !== 'false'

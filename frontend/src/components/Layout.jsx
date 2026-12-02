@@ -3,7 +3,7 @@ import { t, useLocale } from '../i18n'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { Icon } from './ui'
-import { PlanBadge, demoFreeProEnabled, useDemoPlan } from '../demo/freePro'
+import { DEMO_ADMIN_LINKS, PlanBadge, demoFreeProEnabled, useDemoPlan } from '../demo/freePro'
 import LanguageSelector from './LanguageSelector'
 import ThemeSelector from './ThemeSelector'
 import { HelpButton } from './HelpGuide'
@@ -27,8 +27,6 @@ const ADMIN_LINKS = [
   { to: '/admin/system', label: 'nav.system', icon: 'settings' },
 ]
 
-// The Free/Pro cost report exists only in the UI demo simulation.
-const DEMO_ADMIN_LINKS = [{ to: '/admin/costs', label: 'ui.demo.adminNav', icon: 'trend' }]
 const adminLinks = () =>
   demoFreeProEnabled() ? [...ADMIN_LINKS, ...DEMO_ADMIN_LINKS] : ADMIN_LINKS
 
