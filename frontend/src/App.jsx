@@ -7,6 +7,7 @@ import Layout from './components/Layout'
 import { HelpProvider } from './components/HelpGuide'
 import { Loading, ErrorState } from './components/States'
 import WorkspaceLoading from './components/WorkspaceLoading'
+import ServerWakeNotice from './components/ServerWakeNotice'
 import AssessmentsPage from './pages/AssessmentsPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import LandingPage from './pages/LandingPage'
@@ -90,6 +91,7 @@ export default function App() {
   return (
     <AuthProvider>
       <HelpProvider>
+        <ServerWakeNotice />
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />

@@ -215,15 +215,6 @@ function AdminSidebar({ onLogout, isLearner }) {
       <div className="px-5 pb-5 pt-6">
         <BrandLogo variant="admin" />
       </div>
-      <div className="px-4">
-        <Link
-          to="/admin/grading"
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-edge2 px-4 py-2.5 text-sm font-medium text-sub transition-colors hover:bg-surface-hover hover:text-ink"
-        >
-          <Icon name="plus" className="h-4 w-4" />
-          {t('supervisor.reviewTitle')}
-        </Link>
-      </div>
       <nav
         aria-label={t('nav.primary')}
         className="mt-4 flex-1 space-y-1 overflow-y-auto px-4 py-2"

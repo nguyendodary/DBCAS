@@ -114,7 +114,7 @@
     "automatedEvidence": "Automated feedback and SQL evaluation",
     "finalScore": "Approved score",
     "comments": "Grader comments",
-    "approve": "Approve score",
+    "approve": "Approve and publish",
     "cumulative": "Cumulative competency",
     "cumulativeHelp": "See your strengths, skills to improve and next learning steps across published formal assessments. Practice sessions and results awaiting grading or review are excluded from official competency.",
     "publishedCount_one": "{{count}} published assessment",
@@ -154,7 +154,12 @@
       "inventory_exhausted": "Adaptive practice completed: all available distinct questions were used.",
       "time_limit": "Adaptive practice ended: time limit reached.",
       "learner_finished": "Adaptive practice ended at your request."
-    }
+    },
+    "confirmScore": "Confirm this score",
+    "queues": "Review queues",
+    "queueSubmissions": "Submissions to review",
+    "publishHint": "Confirm each SQL and essay score below to enable publishing.",
+    "openSubmission": "Open the latest submission"
   },
   "common": {
     "language": "Language",
@@ -1778,7 +1783,8 @@
       "runSqlCheck": "Run verification SQL",
       "sqlSuccess": "Success · {{rows}} rows · {{ms}} ms",
       "sqlFailure": "The query did not run. Use a valid SELECT on this question's schema.",
-      "saveApprove": "Save and approve"
+      "approveHelp": "Check each question score above (adjust it if needed), then press one button to publish the score and feedback to the learner.",
+      "editFeedback": "Edit the feedback before publishing (optional)"
     },
     "assessments": {
       "startError": "Could not create the assessment. Try again.",
@@ -1802,7 +1808,7 @@
       },
       "questionCount_one": "{{count}} question",
       "questionCount_other": "{{count}} questions",
-      "mixTitle": "3. Question mix",
+      "mixTitle": "4. Question mix",
       "mixHelp": "Choose how many MCQ, SQL and essay questions this session contains.",
       "mixTotal": "{{total}} questions in this session.",
       "minimumThree": "Mode 2 needs at least 3 questions.",
@@ -1997,6 +2003,10 @@
       "aiConstraintBand": "One starting difficulty band",
       "aiConstraintLive": "A new AI question for every next step",
       "aiConstraintFallback": "Reviewed bank question when AI is unavailable"
+    },
+    "wake": {
+      "title": "The demo server is starting…",
+      "body": "The free plan sleeps when idle; the first visit can take 1–2 minutes. The page continues by itself, no need to reload."
     }
   }
 }
