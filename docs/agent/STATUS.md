@@ -95,6 +95,8 @@ Production: **HOLD**; release prerequisites are in [BACKLOG](BACKLOG.md).
 - `develop2 -> main` PR remains owner-gated and not created; `main` stays unchanged.
 - Branch integration (2026-11-24, explicit owner request): `feat/broker-runtime` (#80) merged with fixes; the constrained runtime stays behind default-OFF `SANDBOX_BROKER`; the API keeps its existing Docker CLI/socket until a separately reviewed cutover, and B3 writable execution plus a standalone broker service remain future work. `demo/rehearsal` (#92), `feat/demo-seed-snapshot` (#89) and `docs/submission-final` (#99) were superseded by later `develop2` work (#90, #100, #111) and merged for history only.
 
+- Branch consolidation (2026-12-02, explicit owner request): selected UI work from `origin/frontend` was cherry-picked or ported onto `develop2`; the backend Free/Pro, OTP, readiness-docs and pre-privacy backup branches were reviewed and not integrated. See BACKLOG item 20.
+
 ## Blockers and risks
 
 - [#71](https://github.com/nguyendodary/DBCAS/issues/71): qa-1 `sandbox_busy` remains **UNKNOWN — owner must confirm**; diagnostics only.
@@ -103,6 +105,6 @@ Production: **HOLD**; release prerequisites are in [BACKLOG](BACKLOG.md).
 - Broker [#80](https://github.com/nguyendodary/DBCAS/pull/80) is merged but its flag stays OFF; the real-runtime gaps in [validation](../analysis/broker-validation.md) remain, and `docker.sock` [#66](https://github.com/nguyendodary/DBCAS/issues/66) is still a known limitation until the separately reviewed B2 cutover; writable execution through the broker is B3 and is not part of this merge.
 - SQL-run rate limiting is **not implemented**; per-execution limits and two-slot admission remain the guard.
 - Cold seed remains about three minutes; no safe in-seed parallelism was found without changing validation semantics.
-- Free/Pro is **UI-only** (`VITE_DEMO_FREE_PRO=true` demo default, plan stored in `dbcas_demo_plan`); no backend payment route or migration. Free locks Mode 2; Pro unlocks it.
+- Free/Pro is **UI-only** (`VITE_DEMO_FREE_PRO=true` demo default, plan stored in `dbcas_demo_plan` and `dbcas_demo_plan_meta`); no backend payment route or migration. Free locks Mode 2; Pro unlocks it. The checkout dialog, `/upgrade` and `/admin/costs` use static sample data and request no card details.
 - No provider-level ZDR/logging approval for real data remains in the app (vendor-only flags removed); provider privacy is an operator decision. **Production stays HOLD**.
-- Owner decisions remain: DB release default `IMMEDIATE` vs API `HUMAN_VERIFIED`; duplicate `concept_dependency` DDL; OTP [#25](https://github.com/nguyendodary/DBCAS/pull/25); local `dbcas-*` inventory; production substrate and release gates.
+- Owner decisions remain: DB release default `IMMEDIATE` vs API `HUMAN_VERIFIED`; duplicate `concept_dependency` DDL; local `dbcas-*` inventory; production substrate and release gates. Password recovery stays on the email reset link (owner, 2026-12-02); an unreachable SMTP relay now returns `503 password_reset_unavailable` instead of a neutral 202.
