@@ -16600,7 +16600,7 @@
     },
     "/api/v1/admin/questions": {
       "get": {
-        "description": "Search/filter the bank by concept, format, difficulty, status,\ncuration tag, or prompt text.",
+        "description": "Search/filter the bank by concept, format, difficulty, status,\ncuration tag, or prompt text. ``X-Total-Count`` carries the number of\nmatches so the client can page with ``limit``/``offset``.",
         "operationId": "list_questions_api_v1_admin_questions_get",
         "parameters": [
           {

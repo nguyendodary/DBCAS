@@ -1801,7 +1801,7 @@
       },
       "questionCount_one": "{{count}} câu",
       "questionCount_other": "{{count}} câu",
-      "mixTitle": "3. Cơ cấu câu hỏi",
+      "mixTitle": "4. Cơ cấu câu hỏi",
       "mixHelp": "Chọn số câu trắc nghiệm, SQL và tự luận cho bài này.",
       "mixTotal": "Tổng {{total}} câu trong bài.",
       "minimumThree": "Chế độ 2 cần ít nhất 3 câu.",
@@ -1974,6 +1974,10 @@
       "aiConstraintBand": "Một band độ khó bắt đầu",
       "aiConstraintLive": "Câu AI mới cho mỗi bước tiếp theo",
       "aiConstraintFallback": "Dùng câu ngân hàng đã kiểm chứng khi AI không sẵn sàng"
+    },
+    "wake": {
+      "title": "Máy chủ demo đang khởi động…",
+      "body": "Gói miễn phí tạm nghỉ khi không có người dùng; lần mở đầu tiên có thể mất 1–2 phút. Trang sẽ tự tiếp tục, bạn không cần tải lại."
     }
   }
 }

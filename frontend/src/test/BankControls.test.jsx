@@ -35,7 +35,7 @@ it('filters by real concept IDs and sends the selected value to the backend', as
   await waitFor(() =>
     expect(api.get).toHaveBeenLastCalledWith(
       '/admin/questions',
-      expect.objectContaining({ params: { concept_id: '3' } }),
+      expect.objectContaining({ params: { concept_id: '3', limit: 12, offset: 0 } }),
     ),
   )
 })
@@ -48,13 +48,38 @@ it('debounces text search and cancels superseded requests', async () => {
   await waitFor(() =>
     expect(api.get).toHaveBeenLastCalledWith(
       '/admin/questions',
-      expect.objectContaining({ params: { q: 'normalization' } }),
+      expect.objectContaining({ params: { q: 'normalization', limit: 12, offset: 0 } }),
     ),
   )
   expect(firstSignal.aborted).toBe(true)
   expect(
     api.get.mock.calls.filter(([url, options]) => url === '/admin/questions' && options.params.q),
   ).toHaveLength(1)
+})
+
+it('pages the bank on the server and shows the total number of matches', async () => {
+  api.get.mockImplementation((url) =>
+    Promise.resolve(
+      url === '/admin/concepts'
+        ? { data: row.concepts }
+        : { data: [row], headers: { 'x-total-count': '4046' } },
+    ),
+  )
+  render(<AdminQuestionsPage />)
+  await screen.findByText('Projection')
+  expect(api.get).toHaveBeenCalledWith(
+    '/admin/questions',
+    expect.objectContaining({ params: { limit: 12, offset: 0 } }),
+  )
+  expect(screen.getByText('Questions (4046)')).toBeInTheDocument()
+  expect(screen.getByText('Page 1 of 338')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: /Next/ }))
+  await waitFor(() =>
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/admin/questions',
+      expect.objectContaining({ params: { limit: 12, offset: 12 } }),
+    ),
+  )
 })
 
 it('labels assessment fields and fixes the documented question and time limits', async () => {

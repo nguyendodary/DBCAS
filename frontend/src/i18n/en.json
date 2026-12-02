@@ -1801,7 +1801,7 @@
       },
       "questionCount_one": "{{count}} question",
       "questionCount_other": "{{count}} questions",
-      "mixTitle": "3. Question mix",
+      "mixTitle": "4. Question mix",
       "mixHelp": "Choose how many MCQ, SQL and essay questions this session contains.",
       "mixTotal": "{{total}} questions in this session.",
       "minimumThree": "Mode 2 needs at least 3 questions.",
@@ -1974,6 +1974,10 @@
       "aiConstraintBand": "One starting difficulty band",
       "aiConstraintLive": "A new AI question for every next step",
       "aiConstraintFallback": "Reviewed bank question when AI is unavailable"
+    },
+    "wake": {
+      "title": "The demo server is starting…",
+      "body": "The free plan sleeps when idle; the first visit can take 1–2 minutes. The page continues by itself, no need to reload."
     }
   }
 }
