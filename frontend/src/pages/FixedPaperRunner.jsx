@@ -146,6 +146,13 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
     )
   }, [])
 
+  // usePaperDraft reports a successful save as one { seq, answered, revision }
+  // object; map it onto the palette entry for that seq.
+  const markDraftSaved = useCallback(
+    ({ seq, answered, revision }) => patchQuestion(seq, { answered, draft_revision: revision }),
+    [patchQuestion],
+  )
+
   const {
     draft,
     setDraft,
@@ -156,7 +163,7 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
     saveError,
     saveConflict,
     reloadSavedDraft,
-  } = usePaperDraft(sessionId, patchQuestion)
+  } = usePaperDraft(sessionId, markDraftSaved)
 
   const leaveOnExpiry = useCallback(async () => {
     expired.current = true
