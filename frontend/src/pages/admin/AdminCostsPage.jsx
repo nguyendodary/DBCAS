@@ -113,7 +113,8 @@ function downloadCsv(rows) {
   link.href = url
   link.download = 'dbcas-demo-costs.csv'
   link.click()
-  URL.revokeObjectURL(url)
+  // Revoke after the click has been handled so every browser starts the download.
+  setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
 export default function AdminCostsPage() {

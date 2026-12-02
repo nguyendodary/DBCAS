@@ -117,14 +117,6 @@ def request_password_reset(
             "password_reset_unavailable",
             "Password reset email is not configured on this server",
         )
-    # Never answer "a link is on its way" while the relay is down. The probe
-    # is address-independent, so it does not reveal whether an account exists.
-    if not mailer.relay_available():
-        raise AppError(
-            503,
-            "password_reset_unavailable",
-            "Password reset email is temporarily unavailable on this server",
-        )
     client_ip = request.client.host if request.client else None
     if settings.deployment_mode != "development":
         throttle = DatabasePasswordResetThrottle(db)
@@ -142,6 +134,16 @@ def request_password_reset(
             throttle.check(key, view)
             # Every request consumes quota — unknown addresses included.
             throttle.record_failure(key, view)
+    # Never answer "a link is on its way" while the relay is down. The probe
+    # is address-independent, so it does not reveal whether an account exists,
+    # and it runs after the throttle so requests cannot drive unbounded SMTP
+    # connections.
+    if not mailer.relay_available():
+        raise AppError(
+            503,
+            "password_reset_unavailable",
+            "Password reset email is temporarily unavailable on this server",
+        )
     issued = password_reset.request_reset(db, payload.email, settings)
     if issued is not None:
         token, email = issued

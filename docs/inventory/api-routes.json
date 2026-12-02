@@ -6,7 +6,7 @@
     "backend/app/routers/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "backend/app/routers/admin.py": "09042fddc73338bf6076f30c16365377283140976af77ef6cb038386b276318c",
     "backend/app/routers/assessments.py": "2efd3daba0ff36977e6066177e42d6494ca287345ddbb483f6da54b92f404941",
-    "backend/app/routers/auth.py": "a2392470b4b80e7ccbd397a3be24c9da21479063c661e7705e74d8640dfa8bf1",
+    "backend/app/routers/auth.py": "edb3a14eeeecb3e6e13eeb5fa8825ad1e2caed8d05fef21ed607b0302477fdc0",
     "backend/app/routers/concepts.py": "fa8bb144987a8a68316aaff4957a55928fb9f80f3102ec3dbe54679da77fad6f",
     "backend/app/routers/oauth.py": "bfae5a90f5e5fbffcebf9b53dc707e80117dee692131bc43d13703042aeb60fd",
     "backend/app/routers/practice.py": "f1aa2bda52fbf28129c6d3f7b213ce86036e069a02971d38955dd36767763f6c",
@@ -807,7 +807,7 @@
       "path": "/api/v1/auth/me",
       "router": "auth.py",
       "handler": "me",
-      "line": 184,
+      "line": 186,
       "guards": [
         "CurrentAccount"
       ],
@@ -854,7 +854,7 @@
       "path": "/api/v1/auth/password-reset/confirm",
       "router": "auth.py",
       "handler": "confirm_password_reset",
-      "line": 159,
+      "line": 161,
       "guards": [],
       "response_model": "StatusResult"
     },
@@ -890,7 +890,7 @@
       "path": "/api/v1/auth/renew",
       "router": "auth.py",
       "handler": "renew_access_token",
-      "line": 190,
+      "line": 192,
       "guards": [
         "CurrentAccount"
       ],
