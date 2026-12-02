@@ -314,24 +314,27 @@ export function focusDialogTrigger(event) {
   event.currentTarget.focus()
 }
 
-// Accessible, viewport-level confirmation dialog.
-export function ConfirmDialog({
+// Accessible, viewport-level modal shell: portal, focus trap, Escape and
+// backdrop dismissal, background inert and scroll lock. `busy` blocks
+// dismissal while an action is in flight.
+export function Modal({
   open,
   title,
+  description,
   children,
-  confirmLabel,
-  cancelLabel = t('common.keepGoing'),
+  footer,
   busy = false,
-  onConfirm,
-  onCancel,
+  onClose,
+  size = 'sm',
+  className = '',
 }) {
   useLocale()
   const dialogRef = useRef(null)
   const backdropRef = useRef(null)
   const titleId = useId()
   const descriptionId = useId()
-  const cancelRef = useRef(onCancel)
-  cancelRef.current = busy ? () => {} : onCancel
+  const cancelRef = useRef(onClose)
+  cancelRef.current = busy ? () => {} : onClose
   useEffect(() => {
     if (!open) return
     const previous = document.activeElement
@@ -416,12 +419,13 @@ export function ConfirmDialog({
     }
   }, [open])
   if (!open) return null
+  const widths = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl' }
   return createPortal(
     <div
       ref={backdropRef}
       className="dialog-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
       role="presentation"
-      onClick={busy ? undefined : onCancel}
+      onClick={busy ? undefined : onClose}
     >
       <div
         ref={dialogRef}
@@ -429,17 +433,45 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
+        aria-busy={busy || undefined}
         tabIndex={-1}
-        className="dialog-enter max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-xl border border-edge2 bg-panel p-6 focus:outline-none"
+        className={`dialog-enter max-h-[calc(100dvh-2rem)] w-full ${widths[size] || widths.sm} overflow-y-auto rounded-xl border border-edge2 bg-panel p-6 focus:outline-none ${className}`}
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id={titleId} className="text-base font-semibold text-ink">
           {title}
         </h2>
         <div id={descriptionId} className="mt-2 text-sm text-sub">
-          {children}
+          {description ?? children}
         </div>
-        <div className="mt-4 flex justify-end gap-2">
+        {description != null && children}
+        {footer && <div className="mt-5 flex flex-wrap justify-end gap-2">{footer}</div>}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+// Accessible, viewport-level confirmation dialog.
+export function ConfirmDialog({
+  open,
+  title,
+  children,
+  confirmLabel,
+  cancelLabel = t('common.keepGoing'),
+  busy = false,
+  onConfirm,
+  onCancel,
+}) {
+  useLocale()
+  return (
+    <Modal
+      open={open}
+      title={title}
+      busy={busy}
+      onClose={onCancel}
+      footer={
+        <>
           <button type="button" onClick={onCancel} disabled={busy} className={btnGhost}>
             {cancelLabel}
           </button>
@@ -452,10 +484,11 @@ export function ConfirmDialog({
           >
             {confirmLabel}
           </button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+        </>
+      }
+    >
+      {children}
+    </Modal>
   )
 }
 

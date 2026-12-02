@@ -365,9 +365,8 @@ export default function DashboardPage() {
         onRefresh={() => setRetry((r) => r + 1)}
       />
 
-      <DemoPlanPanel />
-
       <div className="content-wrap flex flex-col gap-7 py-8">
+        <DemoPlanPanel />
         {selectedSession?.pending_grading_count > 0 && (
           <p role="status" className="text-sm text-sub">
             {t('dashboard.pending')}

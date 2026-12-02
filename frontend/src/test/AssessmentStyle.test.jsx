@@ -369,6 +369,8 @@ describe('Free/Pro mode gating', () => {
     expect(await screen.findByRole('radio', { name: 'Mode 1 · Question bank' })).toBeChecked()
     expect(screen.queryByRole('radio', { name: 'Mode 2 · AI questions' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Upgrade to Pro (Demo)' }))
+    await userEvent.click(screen.getByRole('button', { name: /Confirm upgrade/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Done' }, { timeout: 3000 }))
     expect(await screen.findByRole('radio', { name: 'Mode 2 · AI questions' })).toBeInTheDocument()
     expect(localStorage.getItem('dbcas_demo_plan')).toBe('pro')
   })

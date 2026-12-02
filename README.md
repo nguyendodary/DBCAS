@@ -108,9 +108,12 @@ hàng, CLO/khái niệm, ba người học và bốn bài lịch sử. `linh@dbc
 `minh@dbcas.local` cũng dùng mật khẩu demo ở trên.
 
 Free/Pro là mô phỏng UI, bật mặc định trong demo: gói Free chỉ mở Chế độ 1 và hiện
-"5 bài/ngày"; gói Pro mở Chế độ 2 và không giới hạn. Nút **Nâng cấp Pro (Demo)**
-đổi gói ngay trong `localStorage` (`dbcas_demo_plan`); không có API, migration hay
-thanh toán.
+"5 bài/ngày"; gói Pro mở Chế độ 2 và không giới hạn. Nút **Nâng cấp Pro (Demo)** mở
+hộp thoại đơn hàng mô phỏng (xem lại → đang xử lý → biên nhận) rồi lưu gói trong
+`localStorage` (`dbcas_demo_plan`, `dbcas_demo_plan_meta`). Trang `/upgrade` so sánh
+gói, cho chuyển về Free và hiện lịch sử sử dụng mẫu; quản trị viên có trang
+`/admin/costs` với doanh thu, chi phí AI theo tính năng và đơn Pro từ dữ liệu mẫu tĩnh.
+Không có API, migration, thông tin thẻ hay thanh toán thật.
 
 Câu trả lời tự lưu nháp, tiếp tục được sau tải lại. SQL chạy trong sandbox tạm,
 mặc định chỉ SELECT, không mạng, có giới hạn thời gian/tài nguyên. Hồ sơ demo

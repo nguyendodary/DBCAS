@@ -2,6 +2,7 @@ import { t, useLocale } from '../i18n'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { Icon } from './ui'
+import { PlanBadge, demoFreeProEnabled, useDemoPlan } from '../demo/freePro'
 import LanguageSelector from './LanguageSelector'
 import ThemeSelector from './ThemeSelector'
 import { HelpButton } from './HelpGuide'
@@ -25,6 +26,11 @@ const ADMIN_LINKS = [
   { to: '/admin/system', label: 'nav.system', icon: 'settings' },
 ]
 
+// The Free/Pro cost report exists only in the UI demo simulation.
+const DEMO_ADMIN_LINKS = [{ to: '/admin/costs', label: 'ui.demo.adminNav', icon: 'trend' }]
+const adminLinks = () =>
+  demoFreeProEnabled() ? [...ADMIN_LINKS, ...DEMO_ADMIN_LINKS] : ADMIN_LINKS
+
 const sideLinkCls = ({ isActive }) =>
   `group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${
     isActive
@@ -36,40 +42,59 @@ const topLinkCls = ({ isActive }) => `nav-pill ${isActive ? 'active' : ''}`
 
 function AccountMenu({ account, onLogout }) {
   useLocale()
+  const [plan] = useDemoPlan()
+  const name = account.full_name || account.email
+  const initial = (name || '?').slice(0, 1).toUpperCase()
   return (
     <div className="group relative">
       <button
         type="button"
-        aria-label={account.full_name || account.email}
-        title={account.full_name || account.email}
-        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-cyan-400/10 text-xs font-bold text-cyan-300 ring-1 ring-inset ring-cyan-400/25 transition duration-150 hover:bg-cyan-300/30 hover:text-cyan-100 hover:ring-cyan-200/70 hover:shadow-[0_0_14px_rgba(34,211,238,0.45)] focus-visible:bg-cyan-300/30 focus-visible:text-cyan-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+        aria-label={name}
+        title={name}
+        aria-haspopup="true"
+        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-cyan-400/10 text-xs font-bold text-cyan-300 ring-1 ring-inset ring-cyan-400/25 transition duration-150 hover:bg-cyan-400/20 hover:ring-cyan-300/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
       >
-        {(account.full_name || account.email || '?').slice(0, 1).toUpperCase()}
+        {initial}
       </button>
-      <div className="invisible absolute right-0 top-full z-50 mt-2 w-[min(19rem,calc(100vw-2rem))] translate-y-1 rounded-2xl border border-slate-200/90 bg-white p-3 text-slate-900 opacity-0 shadow-[0_18px_50px_rgba(15,23,42,0.2)] ring-1 ring-black/[0.03] transition duration-150 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
-        <div className="flex min-w-0 items-center gap-3 px-1 py-1.5">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-100 to-sky-200 text-sm font-bold text-sky-800 ring-1 ring-inset ring-sky-300/60">
-            {(account.full_name || account.email || '?').slice(0, 1).toUpperCase()}
+      <div className="account-menu invisible absolute right-0 top-full z-50 mt-2 w-[min(19rem,calc(100vw-2rem))] translate-y-1 rounded-xl border border-edge2 bg-panel p-2.5 text-ink opacity-0 shadow-xl transition duration-150 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
+        <div className="flex min-w-0 items-center gap-3 px-1.5 py-1.5">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cyan-400/15 text-sm font-bold text-cyan-300 ring-1 ring-inset ring-cyan-400/30">
+            {initial}
           </span>
           <div className="min-w-0 flex-1">
-            <p
-              className="truncate text-sm font-semibold"
-              title={account.full_name || account.email}
-            >
-              {account.full_name || account.email}
+            <p className="truncate text-sm font-semibold" title={name}>
+              {name}
             </p>
             {account.full_name && (
-              <p className="mt-0.5 truncate text-xs text-slate-500" title={account.email}>
+              <p className="mt-0.5 truncate text-xs text-mute" title={account.email}>
                 {account.email}
               </p>
             )}
           </div>
         </div>
-        <div className="my-2 h-px bg-slate-100" />
+        <div className="my-2 h-px bg-edge" />
+        <Link
+          to="/settings"
+          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-sub transition-colors hover:bg-surface-hover hover:text-ink"
+        >
+          <Icon name="settings" className="h-4 w-4" />
+          {t('nav.settings')}
+        </Link>
+        {demoFreeProEnabled() && (
+          <Link
+            to="/upgrade"
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-sub transition-colors hover:bg-surface-hover hover:text-ink"
+          >
+            <Icon name="spark" className="h-4 w-4" />
+            <span className="flex-1">{t('ui.demo.menuPlan')}</span>
+            <PlanBadge plan={plan} />
+          </Link>
+        )}
+        <div className="my-2 h-px bg-edge" />
         <button
           type="button"
           onClick={onLogout}
-          className="flex w-full items-center gap-2.5 rounded-xl border border-rose-100 bg-rose-50 px-3 py-2.5 text-left text-sm font-medium text-rose-700 transition-colors hover:border-rose-200 hover:bg-rose-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400"
+          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-rose-300 transition-colors hover:bg-rose-400/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400"
         >
           <Icon name="logout" className="h-4 w-4" />
           {t('nav.logout')}
@@ -162,7 +187,7 @@ function AdminSidebar({ onLogout, isLearner }) {
             </p>
           </>
         )}
-        {ADMIN_LINKS.map((l) => (
+        {adminLinks().map((l) => (
           <NavLink key={l.to} to={l.to} end={l.end} className={sideLinkCls}>
             <Icon name={l.icon} className="h-4 w-4 shrink-0" />
             {t(l.label)}
@@ -259,7 +284,7 @@ export default function Layout({ children }) {
     navigate('/login', { replace: true })
   }
 
-  const allLinks = [...(isLearner ? LEARNER_LINKS : []), ...(isAdmin ? ADMIN_LINKS : [])]
+  const allLinks = [...(isLearner ? LEARNER_LINKS : []), ...(isAdmin ? adminLinks() : [])]
 
   const pageLabel = allLinks.find((link) => link.to === location.pathname)?.label
 
