@@ -329,7 +329,7 @@
     "candidate_checks_changed": "Draft checks no longer pass. Revalidate and review this candidate.",
     "candidate_rejected": "A rejected draft cannot be revalidated. Generate a new draft.",
     "generation_context_changed": "The concept changed during generation. Review its metadata and generate a new draft.",
-    "password_reset_unavailable": "Password reset email is not available on this server. Contact your administrator.",
+    "password_reset_unavailable": "Password reset email is not available on this server right now. Try again later or contact your administrator.",
     "invalid_reset_token": "This reset link is invalid, expired or already used. Request a new link.",
     "password_reset_rate_limited": "Too many password reset attempts. Please wait and try again.",
     "active_practice": "Resume the practice already in progress.",

@@ -1,10 +1,13 @@
 """Outbound email for self-service password recovery.
 
 Development and tests point SMTP at the `mailpit` compose service
-(127.0.0.1:1026); production configures a real relay. Delivery failures
-never surface to the caller of the reset-request endpoint (the response
-must not reveal whether an address exists), so they are logged without
-the recipient, the token or the reset URL.
+(`mailpit:1025` inside Compose, no credentials); production configures a
+real relay through the same SMTP_* settings. The reset-request endpoint
+probes the relay before accepting a request, so an unreachable relay is
+reported as unavailable instead of pretending a link was sent; the probe
+does not depend on the address, so it cannot reveal whether an account
+exists. Failures after a successful probe are logged without the
+recipient, the token or the reset URL.
 """
 
 import logging
@@ -23,6 +26,16 @@ class Mailer:
     @property
     def configured(self) -> bool:
         return bool(self.settings.smtp_host.strip() and self.settings.smtp_from.strip())
+
+    def relay_available(self) -> bool:
+        """Open, greet and close the configured relay without sending mail."""
+        try:
+            with self._connect() as client:
+                client.noop()
+        except (smtplib.SMTPException, OSError, ValueError) as exc:
+            logger.warning("SMTP relay unavailable: %s", exc.__class__.__name__)
+            return False
+        return True
 
     def send_password_reset(
         self, to_email: str, reset_url: str, expires_minutes: int
@@ -55,7 +68,7 @@ class Mailer:
             return False
         return True
 
-    def _deliver(self, message: EmailMessage) -> None:
+    def _connect(self) -> smtplib.SMTP:
         s = self.settings
         if s.smtp_ssl:
             client = smtplib.SMTP_SSL(
@@ -65,9 +78,16 @@ class Mailer:
             client = smtplib.SMTP(
                 s.smtp_host, s.smtp_port, timeout=s.smtp_timeout_seconds
             )
-        with client:
+        try:
             if s.smtp_starttls and not s.smtp_ssl:
                 client.starttls()
             if s.smtp_username:
                 client.login(s.smtp_username, s.smtp_password)
+        except BaseException:
+            client.close()
+            raise
+        return client
+
+    def _deliver(self, message: EmailMessage) -> None:
+        with self._connect() as client:
             client.send_message(message)

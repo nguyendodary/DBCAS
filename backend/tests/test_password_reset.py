@@ -72,6 +72,9 @@ class FakeMailer:
     def __init__(self):
         self.messages = []
 
+    def relay_available(self):
+        return True
+
     def send_password_reset(self, email, reset_url, expires_minutes):
         self.messages.append(
             {"email": email, "url": reset_url, "minutes": expires_minutes}
@@ -264,9 +267,7 @@ def test_reset_invalidates_existing_sessions(mail_client, mailer):
     ).status_code == 200
 
 
-def test_mailer_failure_is_generic_and_never_logs_secrets(
-    client, db_session, caplog, monkeypatch
-):
+def test_unreachable_relay_is_reported_not_faked(client, db_session, caplog, monkeypatch):
     def broken(*args, **kwargs):
         raise OSError("relay down")
 
@@ -278,27 +279,57 @@ def test_mailer_failure_is_generic_and_never_logs_secrets(
     try:
         assert _register(client).status_code == 201
         with caplog.at_level(logging.WARNING):
-            r = _request(client)
-        assert r.status_code == 202
-        assert r.json() == {"status": "accepted"}
-
-        mailer = Mailer(settings)
-        with caplog.at_level(logging.WARNING):
-            assert (
-                mailer.send_password_reset(
-                    KNOWN, "http://localhost:5173/reset-password?token=known-secret-token", 15
-                )
-                is False
-            )
+            known = _request(client)
+            unknown = _request(client, "ghost@test.dev")
     finally:
         app.dependency_overrides.pop(auth_router.get_mailer, None)
 
-    assert "Password reset email delivery failed" in caplog.text
+    # Same answer for known and unknown addresses: no enumeration oracle.
+    for r in (known, unknown):
+        assert r.status_code == 503
+        assert r.json()["error"]["code"] == "password_reset_unavailable"
+    assert "SMTP relay unavailable: OSError" in caplog.text
+    assert KNOWN not in caplog.text
+    # Nothing was issued, so no live reset token is left behind.
+    assert db_session.scalar(select(PasswordResetToken)) is None
+
+
+def test_delivery_failure_after_probe_never_logs_secrets(caplog, monkeypatch):
+    class FlakyRelay:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def close(self):
+            pass
+
+        def noop(self):
+            return (250, b"OK")
+
+        def send_message(self, message):
+            raise mail_module.smtplib.SMTPRecipientsRefused({KNOWN: (550, b"rejected")})
+
+    monkeypatch.setattr(mail_module.smtplib, "SMTP", FlakyRelay)
+    settings = Settings(
+        _env_file=None, smtp_host="127.0.0.1", smtp_from="DBCAS <no-reply@dbcas.local>"
+    )
+    mailer = Mailer(settings)
+    assert mailer.relay_available() is True
+    with caplog.at_level(logging.WARNING):
+        assert (
+            mailer.send_password_reset(
+                KNOWN, "http://localhost:5173/reset-password?token=known-secret-token", 15
+            )
+            is False
+        )
+    assert "Password reset email delivery failed: SMTPRecipientsRefused" in caplog.text
     assert "known-secret-token" not in caplog.text
     assert KNOWN not in caplog.text
-    token_row = db_session.scalar(select(PasswordResetToken))
-    assert token_row is not None
-    assert len(token_row.token_hash) == 64
 
 
 def test_unconfigured_smtp_reports_unavailable(client):
