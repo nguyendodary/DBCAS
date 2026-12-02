@@ -624,7 +624,9 @@
     "savedAnswerReview": "Câu trả lời đã nộp được lưu an toàn và không thể chỉnh sửa.",
     "savedResponse": "Câu trả lời đã lưu",
     "yourSelection": "Câu trả lời của bạn",
-    "noSavedResponse": "Chưa có câu trả lời đã nộp."
+    "noSavedResponse": "Chưa có câu trả lời đã nộp.",
+    "resultTable": "Bảng kết quả, {{count}} dòng",
+    "emptyResult": "(không có dòng nào)"
   },
   "paper": {
     "loading": "Đang tải bài làm…",
@@ -2008,5 +2010,10 @@
       "title": "Máy chủ demo đang khởi động…",
       "body": "Gói miễn phí tạm nghỉ khi không có người dùng; lần mở đầu tiên có thể mất 1–2 phút. Trang sẽ tự tiếp tục, bạn không cần tải lại."
     }
+  },
+  "sessionTitle": {
+    "test": "Bài kiểm tra tự chọn",
+    "practice": "Luyện tập tự chọn",
+    "adaptive": "Bài thích ứng tự chọn"
   }
 }
