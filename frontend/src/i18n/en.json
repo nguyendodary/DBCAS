@@ -624,7 +624,9 @@
     "savedAnswerReview": "Your submitted answer is saved. Submitted answers cannot be changed.",
     "savedResponse": "Your saved response",
     "yourSelection": "Your answer",
-    "noSavedResponse": "No submitted answer."
+    "noSavedResponse": "No submitted answer.",
+    "resultTable": "Result table, {{count}} rows",
+    "emptyResult": "(no rows)"
   },
   "paper": {
     "loading": "Loading paper…",
@@ -2008,5 +2010,10 @@
       "title": "The demo server is starting…",
       "body": "The free plan sleeps when idle; the first visit can take 1–2 minutes. The page continues by itself, no need to reload."
     }
+  },
+  "sessionTitle": {
+    "test": "Custom test",
+    "practice": "Custom practice",
+    "adaptive": "Custom adaptive practice"
   }
 }

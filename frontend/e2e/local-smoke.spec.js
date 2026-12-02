@@ -135,7 +135,17 @@ test('local Admin and Learner complete grading, publication and competency with 
             response.request().method() === 'POST',
         )
         await learner.getByRole('button', { name: text.sql.run, exact: true }).click()
-        expect((await (await executed).json()).success).toBe(true)
+        const run = await (await executed).json()
+        // Name the question and the sandbox outcome: this step has failed
+        // intermittently in CI with no record of which reference answer or why.
+        expect(
+          run.success,
+          `reference SQL for question ${question.question_id} failed: ${JSON.stringify({
+            error_type: run.error_type,
+            error_message: run.error_message,
+            execution_time_ms: run.execution_time_ms,
+          })}`,
+        ).toBe(true)
       } else {
         await learner
           .locator('#essay-answer')

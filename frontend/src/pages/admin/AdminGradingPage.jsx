@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import api, { apiMessage } from '../../api'
 import { t, useLocale, number, dateTime } from '../../i18n'
+import { optionPlainText } from '../../components/OptionText'
+import { sessionTitle } from '../../sessionTitle'
 import { Card, Badge, TypeBadge, btnPrimary, btnGhost, inputCls } from '../../components/ui'
 import { Loading, EmptyState, ErrorState } from '../../components/States'
 import { AdminPageHeader } from '../../components/admin'
@@ -172,7 +174,7 @@ function GradingQueue() {
               onClick={() => open(s.session_id)}
             >
               <span className="font-semibold text-ink">
-                {s.learner_name} · {s.assessment_title} · #{s.session_id}
+                {s.learner_name} · {sessionTitle(s, 'practice')} · #{s.session_id}
               </span>
               <Badge>
                 {t(
@@ -207,7 +209,7 @@ function GradingQueue() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-bold text-ink">
-                {detail.learner_name} · {detail.assessment_title} · #{detail.session_id}
+                {detail.learner_name} · {sessionTitle(detail, 'practice')} · #{detail.session_id}
               </h2>
               <p role="status" className="mt-1 text-sm text-sub">
                 {t(`supervisor.${detail.release_status}`)}
@@ -519,7 +521,10 @@ function ReviewItem({
       >
         {item.sql_answer ??
           item.essay_answer ??
-          item.options.find((o) => o.option_id === item.selected_option_id)?.option_text ??
+          optionPlainText(
+            item.options.find((o) => o.option_id === item.selected_option_id)?.option_text,
+            '\n',
+          ) ??
           '—'}
       </pre>
       {item.reference_answer && (

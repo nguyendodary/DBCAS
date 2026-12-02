@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { Link, useParams } from 'react-router-dom'
 import api, { apiMessage } from '../api'
 import { t, useLocale, number, percent, dateTime } from '../i18n'
+import { sessionTitle } from '../sessionTitle'
 import { Badge, Card, HeroBand, Icon, btnGhost, inputCls } from '../components/ui'
 import { Loading, EmptyState, ErrorState } from '../components/States'
 import { CompetencyConceptBars } from '../components/CompetencyCharts'
@@ -480,7 +481,7 @@ export default function CumulativePage() {
                     <tbody>
                       {adaptiveEstimates.map((item) => (
                         <tr key={item.session_id}>
-                          <td>{item.assessment_title}</td>
+                          <td>{sessionTitle(item, 'adaptive')}</td>
                           <td>{dateTime(item.submitted_at || item.started_at)}</td>
                           <td>{t(`assessmentStyle.adaptive.bandValues.${item.band}`)}</td>
                           <td>{number(item.ability_index, { maximumFractionDigits: 2 })}/5</td>
