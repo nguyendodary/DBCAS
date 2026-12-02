@@ -69,6 +69,8 @@ def _process_claimed(db, repo, job, runner, llm, settings):
         if session.status != "in_progress":
             from .grading_review import reconcile
             reconcile(db, session)
+            from .result_version import publish_official_if_ready
+            publish_official_if_ready(db, session)
         db.commit()
     else:
         persist_grade(attempt, result)
@@ -82,6 +84,8 @@ def _process_claimed(db, repo, job, runner, llm, settings):
             detect_session_gaps(db, session, commit=False)
             from .grading_review import reconcile
             reconcile(db, session)
+            from .result_version import publish_official_if_ready
+            publish_official_if_ready(db, session)
         db.commit()  # completed jobs persist even when no confirmed tags exist
     logger.info(
         "grading_job job=%s attempt=%s duration_ms=%d status=%s attempt_status=%s error=%s",

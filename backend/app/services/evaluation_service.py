@@ -11,6 +11,10 @@ from .evidence_context import question_view
 from .prompt_builder import digest, VERSION, canonical
 from .evaluation_pipeline import evaluate
 
+# A real provider call can take a minute; only a row idle this long (and not
+# under a live lease) is finished with the deterministic rules instead.
+STALE_EVALUATION_SECONDS = 150
+
 
 def is_practice(session):
     return bool((session.config_snapshot or {}).get("learner_defined"))
@@ -269,7 +273,14 @@ def _final_view(db, session, data, pending):
     }
 
 
-def _official_view(db, session, data, pending):
+def _pending_view(row, data, pending, session, progress):
+    view = _updating_view(row, data, pending, session)
+    view.update(status="processing" if progress["analysis"] == "running" else "pending",
+                progress=progress)
+    return view
+
+
+def _official_view(db, session, data, pending, row=None):
     """AI score made official at finalize (PR 3B-2). No publication wait."""
     from ..models import SessionResultVersionScore
     rows = db.execute(
@@ -295,11 +306,14 @@ def _official_view(db, session, data, pending):
                   "percentage": float(percentage)},
         "details_truncated": data["details_truncated"],
         "input_hash": data.get("input_hash", ""),
-        "result": None, "approved": False, "adjusted": False,
+        # The AI analysis is published with the score it explains.
+        "result": row.payload if row is not None and row.status == "ready" else None,
+        "approved": False, "adjusted": False,
         "source": "ai", "approved_at": None,
         "uncovered_concepts": snapshot.get("uncovered_concepts", []),
         "question_results": _question_results(db, session, scores),
-        "concept_results": _concept_results(db, session, None),
+        "concept_results": _concept_results(
+            db, session, (row.payload or {}).get("evaluation") if row is not None and row.status == "ready" else None),
         "cancel_reason": session.cancel_reason,
         "cancelled_at": session.cancelled_at,
         "tab_leave_count": int(session.tab_leave_count or 0),
@@ -361,18 +375,36 @@ def _view(db, learner_id, session_id=None, *, admin=False, retry=False):
             "tab_leave_count": int(session.tab_leave_count or 0),
         }
     row, data, pending = ensure(db, learner_id, session_id)
-    # A stale worker is safely recoverable, even after a process restart.
+    # A stale worker is safely recoverable, even after a process restart. A
+    # provider call that still holds its lease is left alone: a real model can
+    # take longer than a template and must not be replaced by the rules.
     now = datetime.now(timezone.utc)
-    force = row.status != "ready" and (retry or (now - row.updated_at).total_seconds() > 45)
+    leased = row.status == "processing" and row.lease_until is not None and row.lease_until > now
+    stale = (now - row.updated_at).total_seconds() > STALE_EVALUATION_SECONDS and not leased
+    force = row.status != "ready" and (retry or stale)
     if force:
         db.commit()
         process_one(db, force_id=row.evaluation_id, force_fallback=True)
         db.refresh(row)
         data, pending = data_for(db, learner_id, session_id)
     from .result_version import is_ai_official
+    if session and is_ai_official(session) and session.current_result_version_id is None:
+        # The official score waits for grading and the AI analysis; until then
+        # the learner sees real progress, never a partial "official" score.
+        from .grading_review import reconcile
+        from .result_version import official_progress, publish_official_if_ready
+        session = AssessmentRepository(db).lock_session(session.session_id)
+        reconcile(db, session)
+        published = publish_official_if_ready(db, session)
+        progress = None if published else official_progress(db, session)
+        db.commit()
+        db.refresh(session)
+        db.refresh(row)
+        if progress is not None:
+            return _pending_view(row, data, pending, session, progress)
     if (session and session.current_result_version_id is not None
             and is_ai_official(session)):
-        return _official_view(db, session, data, pending)
+        return _official_view(db, session, data, pending, row)
     if session and is_practice(session):
         from .grading_review import reconcile
         reconcile(db, session)
@@ -395,7 +427,9 @@ def _view(db, learner_id, session_id=None, *, admin=False, retry=False):
         "approved": bool(session and session.result_release_policy == "HUMAN_VERIFIED" and session.release_status == "published"),
         "adjusted": _adjusted(db, session_id)}
     if session and not admin and session.release_status != "published":
-        result.update(status="pending", dimensions={}, history=[], result=None, score=None)
+        from .result_version import official_progress
+        result.update(status="pending", dimensions={}, history=[], result=None, score=None,
+                      progress=official_progress(db, session))
     db.commit()
     return result
 
@@ -431,6 +465,7 @@ def process_one(db, llm=None, settings=None, *, force_id=None, force_fallback=Fa
     # learners. Respect frozen types even if the live bank was later edited.
     blocked = select(Attempt.attempt_id).join(Question, Question.question_id == Attempt.question_id).where(
         Attempt.session_id == EvaluationRecord.session_id, Attempt.submitted_at.is_not(None), Attempt.score.is_(None),
+        Attempt.grading_status != "failed",
         func.coalesce(Attempt.question_snapshot["question_type"].astext, Question.question_type) != "essay").exists()
     query = query.where(or_(EvaluationRecord.session_id.is_(None), ~blocked))
     if force_id:
@@ -442,7 +477,10 @@ def process_one(db, llm=None, settings=None, *, force_id=None, force_fallback=Fa
     session = db.get(AssessmentSession, row.session_id) if row.session_id else None
     if session:
         attempts = AssessmentRepository(db).session_attempts(session.session_id)
-        if any(a.submitted_at and question_view(a).question_type != "essay" and a.score is None for a in attempts):
+        # A terminal grading failure is settled (scored as zero); only grading
+        # that can still finish blocks the analysis.
+        if any(a.submitted_at and question_view(a).question_type != "essay" and a.score is None
+               and a.grading_status != "failed" for a in attempts):
             db.rollback()
             return False
     row.status, row.lease_until = "processing", now + timedelta(seconds=180)
@@ -494,5 +532,7 @@ def process_one(db, llm=None, settings=None, *, force_id=None, force_fallback=Fa
         from .grading_review import reconcile
         detect_session_gaps(db, session, commit=False)
         reconcile(db, session)
+        from .result_version import publish_official_if_ready
+        publish_official_if_ready(db, session)
     db.commit()
     return True

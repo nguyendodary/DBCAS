@@ -337,7 +337,8 @@
     "document_selection_required": "Select at least one document to generate from.",
     "too_many_eligible_chunks": "The selected documents exceed the per-request chunk limit. Select fewer documents and retry.",
     "retrieval_timeout": "Document retrieval timed out. Select fewer documents and retry.",
-    "generation_cancelled": "Generation was cancelled. You can retry with the same selection."
+    "generation_cancelled": "Generation was cancelled. You can retry with the same selection.",
+    "official_result_automatic": "Fixed-test results are published automatically once grading and the AI analysis finish; no manual approval is needed."
   },
   "nav": {
     "primary": "Primary",
@@ -1860,7 +1861,29 @@
       "updatingBody": "The instructor just adjusted a score. The system is regenerating the AI evaluation; the previous provisional result is no longer valid.",
       "waitingLong": "The evaluation is taking a long time. Retry or return to your history.",
       "waitingAI": "Waiting for AI evaluation…",
-      "loading": "Loading…"
+      "loading": "Loading…",
+      "wait": {
+        "title": "The AI is analysing your work",
+        "body": "You can stay on this page: the result appears by itself when it is ready. It usually takes under a minute.",
+        "stepSaved": "Answers saved",
+        "stepGrading": "Automatic multiple-choice and SQL grading ({{graded}}/{{total}} questions)",
+        "stepGradingPlain": "Automatic multiple-choice and SQL grading",
+        "stepAnalysis": "AI analysis and essay scoring",
+        "stepResult": "One final score with feedback",
+        "done": "done",
+        "active": "in progress",
+        "next": "not started",
+        "elapsed": "Waiting for {{time}}",
+        "tipLabel": "SQL tip while you wait",
+        "tip1": "WHERE filters rows before grouping; HAVING filters groups after GROUP BY.",
+        "tip2": "Compare with NULL using IS NULL or IS NOT NULL: NULL = NULL is never TRUE.",
+        "tip3": "A LEFT JOIN keeps every row of the left table, even without a match on the right.",
+        "tip4": "COUNT(*) counts every row; COUNT(column) skips NULL values in that column.",
+        "tip5": "Indexes speed up lookups but make INSERT and UPDATE slightly slower.",
+        "tip6": "Third normal form (3NF): every non-key attribute depends on the key only, with no transitive dependency.",
+        "tip7": "Transactions are ACID: a group of statements either fully succeeds or has no effect at all.",
+        "tip8": "List column names instead of SELECT * so queries stay readable and stable when tables change."
+      }
     },
     "demo": {
       "planTitle": "Demo plan",

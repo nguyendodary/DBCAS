@@ -46,7 +46,8 @@ def maintenance_tick(*, allow_provider_calls=None):
                 break
         from .services import evaluation_service
         for _ in range(4):
-            evaluation_settings = settings.model_copy(update={"llm_timeout_seconds": min(settings.llm_timeout_seconds, 10), "llm_max_retries": min(settings.llm_max_retries, 1)})
+            # Bounded so every provider attempt finishes inside the 180 s lease.
+            evaluation_settings = settings.model_copy(update={"llm_timeout_seconds": min(settings.llm_timeout_seconds, settings.evaluation_llm_timeout_seconds), "llm_max_retries": min(settings.llm_max_retries, 1)})
             llm = build_llm_service(evaluation_settings, db)
             if not evaluation_service.process_one(db, llm, evaluation_settings):
                 break

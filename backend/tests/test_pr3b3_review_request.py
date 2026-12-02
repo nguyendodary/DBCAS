@@ -25,7 +25,7 @@ from app.services.review_flow import reclaim_and_expire
 from test_admin_analytics import _make_account
 from test_fixed_paper_api import _answer, _save, _start
 from test_learner_practice import fixture
-from test_pr3b2_v1_official import _finalize_fixed
+from test_pr3b2_v1_official import _finalize_fixed, _settle
 from test_supervisor_requirements import headers
 
 REVIEW = "/api/v1/sessions/{sid}/review-request"
@@ -282,19 +282,21 @@ def test_finalize_failure_rolls_back_and_allows_resubmit(client, db_session, mon
         saved = _save(client, sid, auth, attempt.seq_no, 1,
                       _answer(attempt.question_snapshot, correct=True))
         assert saved.status_code == 200
-    original = result_version.ensure_official_v1
+    original = result_version.publish_official_if_ready
 
     def boom(db, session):
         raise RuntimeError("injected finalize failure")
 
-    monkeypatch.setattr(result_version, "ensure_official_v1", boom)
+    monkeypatch.setattr(result_version, "publish_official_if_ready", boom)
     failing = TestClient(app, raise_server_exceptions=False)
     first = failing.post(SUBMIT.format(sid=sid), headers=auth, json={})
     assert first.status_code == 500
     db_session.expire_all()
     assert db_session.get(AssessmentSession, sid).status == "in_progress"
-    monkeypatch.setattr(result_version, "ensure_official_v1", original)
+    monkeypatch.setattr(result_version, "publish_official_if_ready", original)
     second = client.post(SUBMIT.format(sid=sid), headers=auth, json={})
     assert second.status_code == 200, second.text
-    assert second.json()["result_version"] == 1
-    assert second.json()["can_request_review"] is True
+    _settle(db_session)
+    state = client.get(f"/api/v1/sessions/{sid}", headers=auth).json()
+    assert state["result_version"] == 1
+    assert state["can_request_review"] is True

@@ -3019,6 +3019,45 @@
         "title": "EvaluationMetric",
         "type": "object"
       },
+      "EvaluationProgress": {
+        "description": "Real pipeline progress while an official result is being prepared.",
+        "properties": {
+          "analysis": {
+            "enum": [
+              "queued",
+              "running",
+              "done"
+            ],
+            "title": "Analysis",
+            "type": "string"
+          },
+          "answers_total": {
+            "title": "Answers Total",
+            "type": "integer"
+          },
+          "graded": {
+            "title": "Graded",
+            "type": "integer"
+          },
+          "stage": {
+            "enum": [
+              "grading",
+              "analysis",
+              "publishing"
+            ],
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "answers_total",
+          "graded",
+          "analysis"
+        ],
+        "title": "EvaluationProgress",
+        "type": "object"
+      },
       "EvaluationView": {
         "properties": {
           "adjusted": {
@@ -3126,6 +3165,16 @@
           "pending_count": {
             "title": "Pending Count",
             "type": "integer"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "provisional": {
             "default": false,

@@ -337,7 +337,8 @@
     "document_selection_required": "Hãy chọn ít nhất một tài liệu để tạo câu hỏi.",
     "too_many_eligible_chunks": "Các tài liệu đã chọn vượt quá giới hạn đoạn mỗi yêu cầu. Hãy chọn ít tài liệu hơn và thử lại.",
     "retrieval_timeout": "Truy xuất tài liệu quá thời gian. Hãy chọn ít tài liệu hơn và thử lại.",
-    "generation_cancelled": "Đã hủy tạo câu hỏi. Bạn có thể thử lại với lựa chọn như cũ."
+    "generation_cancelled": "Đã hủy tạo câu hỏi. Bạn có thể thử lại với lựa chọn như cũ.",
+    "official_result_automatic": "Kết quả bài kiểm tra cố định được tự động công bố sau khi chấm và AI phân tích xong; không cần duyệt thủ công."
   },
   "nav": {
     "primary": "Điều hướng chính",
@@ -1860,7 +1861,29 @@
       "updatingBody": "Giảng viên vừa điều chỉnh điểm. Hệ thống đang tạo lại đánh giá AI cho bài làm; kết quả tạm thời cũ không còn hiệu lực.",
       "waitingLong": "Đánh giá đang mất nhiều thời gian. Bạn có thể thử lại hoặc quay về lịch sử.",
       "waitingAI": "Đang chờ AI đánh giá...",
-      "loading": "Đang tải..."
+      "loading": "Đang tải...",
+      "wait": {
+        "title": "AI đang phân tích bài làm của bạn",
+        "body": "Bạn có thể ở lại trang này: kết quả sẽ tự hiện khi xong. Thường mất dưới một phút.",
+        "stepSaved": "Đã lưu bài làm",
+        "stepGrading": "Chấm tự động trắc nghiệm và SQL ({{graded}}/{{total}} câu)",
+        "stepGradingPlain": "Chấm tự động trắc nghiệm và SQL",
+        "stepAnalysis": "AI phân tích bài làm và chấm tự luận",
+        "stepResult": "Tổng hợp một điểm cuối cùng và nhận xét",
+        "done": "xong",
+        "active": "đang thực hiện",
+        "next": "chưa bắt đầu",
+        "elapsed": "Đã chờ {{time}}",
+        "tipLabel": "Mẹo SQL trong lúc chờ",
+        "tip1": "WHERE lọc từng dòng trước khi nhóm; HAVING lọc các nhóm sau GROUP BY.",
+        "tip2": "So sánh với NULL phải dùng IS NULL hoặc IS NOT NULL, vì NULL = NULL không trả về TRUE.",
+        "tip3": "LEFT JOIN giữ mọi dòng của bảng bên trái, kể cả khi không có dòng khớp bên phải.",
+        "tip4": "COUNT(*) đếm mọi dòng; COUNT(cột) bỏ qua các giá trị NULL của cột đó.",
+        "tip5": "Chỉ mục giúp tìm kiếm nhanh hơn nhưng làm INSERT và UPDATE chậm hơn một chút.",
+        "tip6": "Dạng chuẩn 3 (3NF): mọi thuộc tính không khóa chỉ phụ thuộc vào khóa, không phụ thuộc bắc cầu.",
+        "tip7": "Giao dịch (transaction) đảm bảo ACID: một nhóm lệnh hoặc thành công trọn vẹn, hoặc không có tác dụng gì.",
+        "tip8": "Nên liệt kê rõ tên cột thay vì SELECT * để truy vấn dễ đọc và ổn định khi bảng thay đổi."
+      }
     },
     "demo": {
       "planTitle": "Gói demo",

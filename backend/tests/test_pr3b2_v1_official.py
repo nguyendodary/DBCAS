@@ -29,7 +29,26 @@ SUBMIT = "/api/v1/sessions/{sid}/paper/submit"
 CUMULATIVE = "/api/v1/sessions/competency/cumulative"
 
 
-def _finalize_fixed(client, db_session, *, payload=None):
+def _settle(db_session):
+    """Run the maintenance worker's grading and AI-analysis steps to the end.
+
+    No sandbox runner or provider is injected: SQL grading fails terminally
+    (scored zero) and the analysis uses the deterministic rules, which is the
+    same publication path a real model takes.
+    """
+    from app.config import get_settings
+    from app.services import evaluation_service, grading_jobs
+
+    settings = get_settings().model_copy(update={"grading_job_max_attempts": 1})
+    db_session.commit()  # a fresh transaction sees jobs queued after it began
+    while grading_jobs.process_one(db_session, None, None, settings=settings):
+        db_session.commit()
+    while evaluation_service.process_one(db_session, None, settings):
+        db_session.commit()
+    db_session.expire_all()
+
+
+def _finalize_fixed(client, db_session, *, payload=None, settle=True):
     _, learner, concepts = fixture(db_session)
     if payload is None:
         state = _start(client, db_session, learner, concepts)
@@ -49,7 +68,12 @@ def _finalize_fixed(client, db_session, *, payload=None):
     submitted = client.post(SUBMIT.format(sid=sid), headers=auth, json={})
     assert submitted.status_code == 200, submitted.text
     db_session.expire_all()
-    return learner, sid, submitted.json()
+    if not settle:
+        return learner, sid, submitted.json()
+    _settle(db_session)
+    state = client.get(f"/api/v1/sessions/{sid}", headers=auth)
+    assert state.status_code == 200, state.text
+    return learner, sid, state.json()
 
 
 def _version(db_session, sid):
@@ -62,6 +86,30 @@ def _count(db_session, model, sid):
     return db_session.scalar(
         select(func.count()).select_from(model).where(model.session_id == sid)
     )
+
+
+def test_official_result_waits_for_grading_and_analysis(client, db_session):
+    """No partial "official" score: pending SQL is never frozen at zero."""
+    learner, sid, body = _finalize_fixed(client, db_session, settle=False)
+    session = db_session.get(AssessmentSession, sid)
+    assert session.release_status != "published"
+    assert session.current_result_version_id is None and _version(db_session, sid) is None
+    assert body.get("result_version") is None
+    view = client.get(f"/api/v1/evaluations/attempts/{sid}", headers=headers(learner))
+    assert view.status_code == 200, view.text
+    pending = view.json()
+    assert pending["status"] == "pending" and pending["score"] is None
+    assert pending["progress"]["stage"] == "grading"
+    assert pending["progress"]["answers_total"] == 3
+    assert pending["progress"]["graded"] == 2  # the two MCQs
+
+    _settle(db_session)
+    ready = client.get(f"/api/v1/evaluations/attempts/{sid}", headers=headers(learner)).json()
+    assert ready["status"] == "ready" and ready["final"] is True
+    assert ready["result_version"] == 1 and ready.get("progress") is None
+    assert ready["result"]["evaluation"]["summary"]
+    version = _version(db_session, sid)
+    assert Decimal(ready["score"]["earned"]) == version.total_score
 
 
 def test_finalize_creates_v1_official_and_pointer(client, db_session):
@@ -265,6 +313,7 @@ def test_finalized_fixed_without_v1_is_not_official(client, db_session, monkeypa
     submitted = client.post(SUBMIT.format(sid=sid), headers=auth, json={})
     assert submitted.status_code == 200, submitted.text
     db_session.expire_all()
+    _settle(db_session)
 
     session = db_session.get(AssessmentSession, sid)
     assert session.status == "completed"
@@ -310,30 +359,63 @@ def test_concurrent_finalize_waits_on_row_lock(client, db_session):
     worker.join()
     assert outcome.get("ok"), outcome
     db_session.expire_all()
+    _settle(db_session)
     assert _count(db_session, SessionResultVersion, sid) == 1
     assert _count(db_session, SessionResultPublication, sid) == 1
 
 
 def test_v1_failure_rolls_back_and_has_no_silent_retry(client, db_session, monkeypatch):
-    """A failed v1 write rolls back finalize; a later call retries explicitly."""
+    """A failed v1 write rolls back the publication; the lease retries it."""
     import app.services.result_version as versions
+    from app.config import get_settings
+    from app.models import EvaluationRecord
+    from app.services import evaluation_service, grading_jobs
 
     _, learner, concepts = fixture(db_session)
     sid, _ = _prepare_fixed_paper(client, db_session, learner, concepts)
+    finalize(db_session, db_session.get(AssessmentSession, sid))
+    settings = get_settings().model_copy(update={"grading_job_max_attempts": 1})
+    db_session.commit()
+    while grading_jobs.process_one(db_session, None, None, settings=settings):
+        db_session.commit()
 
     def fail(db, session):
         raise RuntimeError("v1 unavailable")
 
     monkeypatch.setattr(versions, "ensure_official_v1", fail)
     with pytest.raises(RuntimeError, match="v1 unavailable"):
-        finalize(db_session, db_session.get(AssessmentSession, sid))
+        evaluation_service.process_one(db_session, None, settings)
     db_session.rollback()
     db_session.expire_all()
-    assert db_session.get(AssessmentSession, sid).status == "in_progress"
+    session = db_session.get(AssessmentSession, sid)
+    assert session.status == "completed" and session.release_status != "published"
     assert _version(db_session, sid) is None
     assert _count(db_session, SessionResultPublication, sid) == 0
 
-    monkeypatch.undo()  # no automatic retry inside finalize
-    finalize(db_session, db_session.get(AssessmentSession, sid))
+    monkeypatch.undo()
+    row = db_session.scalar(select(EvaluationRecord).where(EvaluationRecord.session_id == sid))
+    row.lease_until = datetime.now(timezone.utc) - timedelta(seconds=1)  # lease expired
+    db_session.commit()
+    assert evaluation_service.process_one(db_session, None, settings)
     db_session.expire_all()
     assert _version(db_session, sid) is not None
+    assert db_session.get(AssessmentSession, sid).release_status == "published"
+
+
+def test_ai_official_results_stay_out_of_the_manual_queue(client, db_session):
+    """Fixed tests publish themselves: no manual approve/publish while grading."""
+    from test_adaptive_engine import _make_account
+
+    learner, sid, _ = _finalize_fixed(client, db_session, settle=False)
+    admin = _make_account(db_session, "queue-admin@test.dev", "Administrator")
+    db_session.commit()
+    queue = client.get("/api/v1/admin/grading-reviews", headers=headers(admin))
+    assert queue.status_code == 200, queue.text
+    assert sid not in [item["session_id"] for item in queue.json()]
+    revision = db_session.get(AssessmentSession, sid).review_revision
+    published = client.post(f"/api/v1/admin/grading-reviews/{sid}/publish",
+                            headers=headers(admin), json={"revision": revision})
+    assert published.status_code == 409, published.text
+    assert published.json()["error"]["code"] == "official_result_automatic"
+    _settle(db_session)
+    assert db_session.get(AssessmentSession, sid).release_status == "published"
