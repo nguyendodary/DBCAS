@@ -290,7 +290,7 @@ export function UsageMeter({ used, limit }) {
   )
 }
 
-export function DemoPlanPanel() {
+export function DemoPlanPanel({ className = '' }) {
   useLocale()
   const [plan, , meta] = useDemoPlan()
   const [open, setOpen] = useState(false)
@@ -300,7 +300,7 @@ export function DemoPlanPanel() {
     <section
       data-testid="demo-plan-panel"
       aria-label={t('ui.demo.planTitle')}
-      className={`surface-card flex flex-wrap items-center gap-x-6 gap-y-4 rounded-xl border bg-panel px-5 py-4 ${pro ? 'border-violet-400/30' : 'border-cyan-400/25'}`}
+      className={`surface-card flex flex-wrap items-center gap-x-6 gap-y-4 rounded-xl border bg-panel px-5 py-4 ${pro ? 'border-violet-400/30' : 'border-cyan-400/25'} ${className}`}
     >
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <span

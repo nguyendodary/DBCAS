@@ -3798,6 +3798,13 @@
   color: #f4f4f5;
 }
 
+/* The landing keeps its dark video/photo backdrop in light mode, so its base
+   colour must be dark too: text stays readable before the media paints, and
+   contrast checkers measure against the real backdrop instead of white. */
+:root[data-theme='light'] .landing {
+  background-color: #070708;
+}
+
 :root[data-theme='light'] .landing-header .brand-logo,
 :root[data-theme='light'] .landing-header .landing-nav-link {
   color: #e2e8f0;

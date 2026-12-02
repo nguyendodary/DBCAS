@@ -360,7 +360,8 @@
     "footerTagline": "Competency assessment platform",
     "copyright": "© {{year}} DBCAS",
     "bank": "Question bank & concepts/CLO",
-    "system": "System"
+    "system": "System",
+    "accountMenu": "Account menu"
   },
   "auth": {
     "welcome": "Welcome back",

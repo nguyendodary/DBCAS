@@ -131,7 +131,8 @@ test('first-time user: registration, role boundary, help discovery and accessibi
 
     // Public guide content covers learner and administrator roles plus support.
     await page.goto('/assessments')
-    await page.getByRole('button', { name: 'Log out', exact: true }).first().click()
+    await page.getByRole('button', { name: 'Account menu', exact: true }).click()
+    await page.getByRole('button', { name: 'Log out', exact: true }).click()
     await expect(page).toHaveURL(/\/login$/)
     await expect(page.getByRole('heading', { name: 'Sign in to DBCAS', exact: true })).toBeVisible()
     drawer = await openHelp(page)

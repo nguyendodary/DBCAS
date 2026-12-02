@@ -1,3 +1,4 @@
+import { useEffect, useId, useRef, useState } from 'react'
 import { t, useLocale } from '../i18n'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth'
@@ -40,66 +41,124 @@ const sideLinkCls = ({ isActive }) =>
 
 const topLinkCls = ({ isActive }) => `nav-pill ${isActive ? 'active' : ''}`
 
+// Account disclosure: opens on hover for pointers, on click/tap and keyboard
+// for everyone, and closes on Escape, outside interaction or navigation.
 function AccountMenu({ account, onLogout }) {
   useLocale()
   const [plan] = useDemoPlan()
+  const [open, setOpen] = useState(false)
+  const region = useRef(null)
+  const trigger = useRef(null)
+  const timer = useRef(null)
+  const hoverOpened = useRef(false)
+  const menuId = useId()
+  const location = useLocation()
   const name = account.full_name || account.email
   const initial = (name || '?').slice(0, 1).toUpperCase()
+  useEffect(() => {
+    const outside = (event) => {
+      if (!region.current?.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => {
+      clearTimeout(timer.current)
+      document.removeEventListener('pointerdown', outside)
+    }
+  }, [])
+  useEffect(() => setOpen(false), [location.pathname])
+  const itemCls =
+    'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-sub transition-colors hover:bg-surface-hover hover:text-ink'
   return (
-    <div className="group relative">
+    <div
+      ref={region}
+      className="relative"
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'touch') return
+        clearTimeout(timer.current)
+        if (!open) hoverOpened.current = true
+        setOpen(true)
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === 'touch') return
+        timer.current = setTimeout(() => {
+          hoverOpened.current = false
+          setOpen(false)
+        }, 150)
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && open) {
+          event.preventDefault()
+          setOpen(false)
+          trigger.current?.focus()
+        }
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+      }}
+    >
       <button
+        ref={trigger}
         type="button"
-        aria-label={name}
+        aria-label={t('nav.accountMenu')}
         title={name}
         aria-haspopup="true"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => {
+          // A click right after hover-open keeps the menu; otherwise it toggles.
+          if (hoverOpened.current) {
+            hoverOpened.current = false
+            setOpen(true)
+          } else setOpen((value) => !value)
+        }}
         className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-cyan-400/10 text-xs font-bold text-cyan-300 ring-1 ring-inset ring-cyan-400/25 transition duration-150 hover:bg-cyan-400/20 hover:ring-cyan-300/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
       >
         {initial}
       </button>
-      <div className="account-menu invisible absolute right-0 top-full z-50 mt-2 w-[min(19rem,calc(100vw-2rem))] translate-y-1 rounded-xl border border-edge2 bg-panel p-2.5 text-ink opacity-0 shadow-xl transition duration-150 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
-        <div className="flex min-w-0 items-center gap-3 px-1.5 py-1.5">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cyan-400/15 text-sm font-bold text-cyan-300 ring-1 ring-inset ring-cyan-400/30">
-            {initial}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold" title={name}>
-              {name}
-            </p>
-            {account.full_name && (
-              <p className="mt-0.5 truncate text-xs text-mute" title={account.email}>
-                {account.email}
+      {
+        <div
+          id={menuId}
+          hidden={!open}
+          className="account-menu absolute right-0 top-full z-50 mt-2 w-[min(19rem,calc(100vw-2rem))] rounded-xl border border-edge2 bg-panel p-2.5 text-ink shadow-xl"
+        >
+          <div className="flex min-w-0 items-center gap-3 px-1.5 py-1.5">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cyan-400/15 text-sm font-bold text-cyan-300 ring-1 ring-inset ring-cyan-400/30">
+              {initial}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold" title={name}>
+                {name}
               </p>
-            )}
+              {account.full_name && (
+                <p className="mt-0.5 truncate text-xs text-mute" title={account.email}>
+                  {account.email}
+                </p>
+              )}
+            </div>
           </div>
-        </div>
-        <div className="my-2 h-px bg-edge" />
-        <Link
-          to="/settings"
-          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-sub transition-colors hover:bg-surface-hover hover:text-ink"
-        >
-          <Icon name="settings" className="h-4 w-4" />
-          {t('nav.settings')}
-        </Link>
-        {demoFreeProEnabled() && (
-          <Link
-            to="/upgrade"
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-sub transition-colors hover:bg-surface-hover hover:text-ink"
-          >
-            <Icon name="spark" className="h-4 w-4" />
-            <span className="flex-1">{t('ui.demo.menuPlan')}</span>
-            <PlanBadge plan={plan} />
+          <div className="my-2 h-px bg-edge" />
+          <Link to="/settings" className={itemCls}>
+            <Icon name="settings" className="h-4 w-4" />
+            {t('nav.settings')}
           </Link>
-        )}
-        <div className="my-2 h-px bg-edge" />
-        <button
-          type="button"
-          onClick={onLogout}
-          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-rose-300 transition-colors hover:bg-rose-400/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400"
-        >
-          <Icon name="logout" className="h-4 w-4" />
-          {t('nav.logout')}
-        </button>
-      </div>
+          {demoFreeProEnabled() && (
+            <Link to="/upgrade" className={itemCls}>
+              <Icon name="spark" className="h-4 w-4" />
+              <span className="flex-1">{t('ui.demo.menuPlan')}</span>
+              <PlanBadge plan={plan} />
+            </Link>
+          )}
+          <div className="my-2 h-px bg-edge" />
+          <button
+            type="button"
+            onClick={onLogout}
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-rose-300 transition-colors hover:bg-rose-400/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400"
+          >
+            <Icon name="logout" className="h-4 w-4" />
+            {t('nav.logout')}
+          </button>
+        </div>
+      }
     </div>
   )
 }

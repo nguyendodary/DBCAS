@@ -317,6 +317,7 @@ export default function DashboardPage() {
   if (!finalized.length) {
     return (
       <DashboardState>
+        <DemoPlanPanel className="mb-6" />
         <EmptyState title={t('dashboard.empty')}>
           {sessions.some((s) => FINAL_STATES.has(s.status))
             ? t('supervisor.pendingHelp')

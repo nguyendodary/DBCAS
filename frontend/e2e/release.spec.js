@@ -68,6 +68,9 @@ async function login(page, email) {
 async function logout(page) {
   // Sign out through the real UI instead of clearing storage behind the auth
   // provider; that race can abort the next full-page navigation to /login.
+  // Learners sign out from the account menu; administrators from the sidebar.
+  const accountMenu = page.getByRole('button', { name: 'Account menu', exact: true })
+  if (await accountMenu.isVisible()) await accountMenu.click()
   await page.getByRole('button', { name: 'Log out', exact: true }).first().click()
   await expect(page).toHaveURL(/\/login$/)
   await expect(page.getByRole('heading', { name: 'Sign in to DBCAS', exact: true })).toBeVisible()

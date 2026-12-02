@@ -360,7 +360,8 @@
     "footerTagline": "Nền tảng đánh giá năng lực CSDL",
     "copyright": "© {{year}} DBCAS",
     "bank": "Ngân hàng & khái niệm/CLO",
-    "system": "Hệ thống"
+    "system": "Hệ thống",
+    "accountMenu": "Menu tài khoản"
   },
   "auth": {
     "welcome": "Chào mừng trở lại",
