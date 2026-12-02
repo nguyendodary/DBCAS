@@ -52,7 +52,10 @@ function AccountMenu({ account, onLogout }) {
             {(account.full_name || account.email || '?').slice(0, 1).toUpperCase()}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold" title={account.full_name || account.email}>
+            <p
+              className="truncate text-sm font-semibold"
+              title={account.full_name || account.email}
+            >
               {account.full_name || account.email}
             </p>
             {account.full_name && (

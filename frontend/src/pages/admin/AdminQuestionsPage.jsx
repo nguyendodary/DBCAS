@@ -81,8 +81,7 @@ export default function AdminQuestionsPage() {
         q: query,
       }).filter(([, value]) => value !== '' && value !== null),
     )
-    const isUnfilteredRequest =
-      !query && !filters.difficulty && !filters.concept_id && !filters.tag
+    const isUnfilteredRequest = !query && !filters.difficulty && !filters.concept_id && !filters.tag
     api
       .get('/admin/questions', { params, signal: controller.signal })
       .then((r) => {
