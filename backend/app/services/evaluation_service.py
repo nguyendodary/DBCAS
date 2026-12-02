@@ -436,7 +436,7 @@ def _view(db, learner_id, session_id=None, *, admin=False, retry=False):
     if session and not admin and session.release_status != "published":
         from .result_version import official_progress
         result.update(status="pending", dimensions={}, history=[], result=None, score=None,
-                      progress=official_progress(db, session))
+                      progress=official_progress(db, session, row))
     db.commit()
     return result
 

@@ -330,14 +330,19 @@ def _awaits_grading(attempt):
     return attempt.submitted_at is not None and attempt.score is None
 
 
-def official_progress(db, session):
-    """Real progress of an AI-official result that is not published yet."""
-    from .evaluation_service import ensure
+def official_progress(db, session, row=None):
+    """Real progress of an AI-official result that is not published yet.
 
+    Without ``row`` the evaluation is (re)synchronised with ``ensure``, which
+    locks it: only call that form while holding the session lock (lock order
+    session -> evaluation). A read-only caller passes the row it already has.
+    """
     attempts = list(db.scalars(
         select(Attempt).where(Attempt.session_id == session.session_id)))
     waiting = [a for a in attempts if _awaits_grading(a)]
-    row, _, _ = ensure(db, session.learner_id, session.session_id)
+    if row is None:
+        from .evaluation_service import ensure
+        row, _, _ = ensure(db, session.learner_id, session.session_id)
     if waiting:
         ai_step = "queued"
     elif row.status == "ready":
