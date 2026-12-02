@@ -114,7 +114,7 @@
     "automatedEvidence": "Nhận xét tự động và kết quả kiểm tra SQL",
     "finalScore": "Điểm đã duyệt",
     "comments": "Nhận xét của giảng viên",
-    "approve": "Duyệt điểm",
+    "approve": "Duyệt và công bố",
     "cumulative": "Đánh giá tổng thể",
     "cumulativeHelp": "Theo dõi điểm mạnh, kỹ năng cần cải thiện và bước học tiếp theo qua các bài chính thức đã công bố. Bài luyện tập và kết quả đang chấm hoặc chờ duyệt không được tính vào năng lực chính thức.",
     "publishedCount_one": "{{count}} bài đánh giá đã công bố",
@@ -154,7 +154,12 @@
       "inventory_exhausted": "Hoàn tất luyện tập thích ứng: đã dùng hết các câu hỏi riêng biệt phù hợp.",
       "time_limit": "Luyện tập thích ứng kết thúc: đã hết giờ.",
       "learner_finished": "Luyện tập thích ứng kết thúc theo yêu cầu của bạn."
-    }
+    },
+    "confirmScore": "Xác nhận điểm câu này",
+    "queues": "Hàng chờ duyệt",
+    "queueSubmissions": "Bài chờ duyệt",
+    "publishHint": "Xác nhận điểm từng câu SQL và tự luận bên dưới để mở nút công bố.",
+    "openSubmission": "Mở bài làm gần nhất"
   },
   "common": {
     "language": "Ngôn ngữ",
@@ -337,7 +342,8 @@
     "document_selection_required": "Hãy chọn ít nhất một tài liệu để tạo câu hỏi.",
     "too_many_eligible_chunks": "Các tài liệu đã chọn vượt quá giới hạn đoạn mỗi yêu cầu. Hãy chọn ít tài liệu hơn và thử lại.",
     "retrieval_timeout": "Truy xuất tài liệu quá thời gian. Hãy chọn ít tài liệu hơn và thử lại.",
-    "generation_cancelled": "Đã hủy tạo câu hỏi. Bạn có thể thử lại với lựa chọn như cũ."
+    "generation_cancelled": "Đã hủy tạo câu hỏi. Bạn có thể thử lại với lựa chọn như cũ.",
+    "official_result_automatic": "Kết quả bài kiểm tra cố định được tự động công bố sau khi chấm và AI phân tích xong; không cần duyệt thủ công."
   },
   "nav": {
     "primary": "Điều hướng chính",
@@ -1617,11 +1623,11 @@
     "start": "Bắt đầu",
     "fixed": {
       "title": "Bài kiểm tra",
-      "description": "Bài kiểm tra chỉ dùng ngân hàng câu hỏi, một mức độ khó. Chọn khái niệm và cơ cấu câu hỏi; điểm chỉ chính thức sau khi được duyệt.",
+      "description": "Bài kiểm tra chỉ dùng ngân hàng câu hỏi, một mức độ khó. Chọn khái niệm và cơ cấu câu hỏi; điểm chính thức được công bố tự động sau khi nộp.",
       "constraintsTitle": "Giới hạn của bài kiểm tra",
       "constraintBank": "Chỉ dùng ngân hàng câu hỏi",
       "constraintBand": "Đúng một mức độ khó",
-      "constraintScore": "Điểm chính thức chỉ sau khi quản trị viên công bố",
+      "constraintScore": "Điểm chính thức do hệ thống và AI chấm, công bố tự động; bạn có thể yêu cầu phúc khảo",
       "sourceNote": "Bài kiểm tra chỉ dùng ngân hàng câu hỏi đã kiểm chứng.",
       "difficultyNote": "Chọn một mức độ khó.",
       "mixTitle": "4. Cơ cấu câu hỏi",
@@ -1637,7 +1643,7 @@
       "mixSingleLimit": "Bài một loại câu chỉ cho tối đa {{limit}} câu {{type}}.",
       "mixTypeLimit": "Bài trộn cho tối đa {{limit}} câu {{type}}.",
       "mixTotalLimit": "Bài trộn cho tối đa {{limit}} câu.",
-      "startNote": "Mọi câu hỏi đều mở để di chuyển tự do. AI chấm sau khi nộp; quản trị viên kiểm tra và công bố điểm chính thức.",
+      "startNote": "Mọi câu hỏi đều mở để di chuyển tự do. Sau khi nộp, hệ thống chấm trắc nghiệm và SQL, AI phân tích bài và chấm tự luận, rồi công bố một điểm chính thức duy nhất (thường dưới một phút).",
       "resultLabel": "Điểm chính thức",
       "provisionalLabel": "Điểm tạm thời",
       "provisionalTitle": "Kết quả tạm thời — AI đã chấm, chưa được duyệt",
@@ -1777,7 +1783,8 @@
       "runSqlCheck": "Chạy SQL kiểm tra",
       "sqlSuccess": "Thành công · {{rows}} dòng · {{ms}} ms",
       "sqlFailure": "Không chạy được truy vấn. Chỉ dùng SELECT hợp lệ trên schema của câu hỏi.",
-      "saveApprove": "Lưu và duyệt"
+      "approveHelp": "Kiểm tra điểm từng câu ở trên (sửa nếu cần), rồi bấm một nút để công bố điểm và nhận xét cho người học.",
+      "editFeedback": "Sửa nhận xét trước khi công bố (không bắt buộc)"
     },
     "assessments": {
       "startError": "Chưa tạo được bài đánh giá. Hãy thử lại.",
@@ -1801,7 +1808,7 @@
       },
       "questionCount_one": "{{count}} câu",
       "questionCount_other": "{{count}} câu",
-      "mixTitle": "3. Cơ cấu câu hỏi",
+      "mixTitle": "4. Cơ cấu câu hỏi",
       "mixHelp": "Chọn số câu trắc nghiệm, SQL và tự luận cho bài này.",
       "mixTotal": "Tổng {{total}} câu trong bài.",
       "minimumThree": "Chế độ 2 cần ít nhất 3 câu.",
@@ -1860,7 +1867,29 @@
       "updatingBody": "Giảng viên vừa điều chỉnh điểm. Hệ thống đang tạo lại đánh giá AI cho bài làm; kết quả tạm thời cũ không còn hiệu lực.",
       "waitingLong": "Đánh giá đang mất nhiều thời gian. Bạn có thể thử lại hoặc quay về lịch sử.",
       "waitingAI": "Đang chờ AI đánh giá...",
-      "loading": "Đang tải..."
+      "loading": "Đang tải...",
+      "wait": {
+        "title": "AI đang phân tích bài làm của bạn",
+        "body": "Bạn có thể ở lại trang này: kết quả sẽ tự hiện khi xong. Thường mất dưới một phút.",
+        "stepSaved": "Đã lưu bài làm",
+        "stepGrading": "Chấm tự động trắc nghiệm và SQL ({{graded}}/{{total}} câu)",
+        "stepGradingPlain": "Chấm tự động trắc nghiệm và SQL",
+        "stepAnalysis": "AI phân tích bài làm và chấm tự luận",
+        "stepResult": "Tổng hợp một điểm cuối cùng và nhận xét",
+        "done": "xong",
+        "active": "đang thực hiện",
+        "next": "chưa bắt đầu",
+        "elapsed": "Đã chờ {{time}}",
+        "tipLabel": "Mẹo SQL trong lúc chờ",
+        "tip1": "WHERE lọc từng dòng trước khi nhóm; HAVING lọc các nhóm sau GROUP BY.",
+        "tip2": "So sánh với NULL phải dùng IS NULL hoặc IS NOT NULL, vì NULL = NULL không trả về TRUE.",
+        "tip3": "LEFT JOIN giữ mọi dòng của bảng bên trái, kể cả khi không có dòng khớp bên phải.",
+        "tip4": "COUNT(*) đếm mọi dòng; COUNT(cột) bỏ qua các giá trị NULL của cột đó.",
+        "tip5": "Chỉ mục giúp tìm kiếm nhanh hơn nhưng làm INSERT và UPDATE chậm hơn một chút.",
+        "tip6": "Dạng chuẩn 3 (3NF): mọi thuộc tính không khóa chỉ phụ thuộc vào khóa, không phụ thuộc bắc cầu.",
+        "tip7": "Giao dịch (transaction) đảm bảo ACID: một nhóm lệnh hoặc thành công trọn vẹn, hoặc không có tác dụng gì.",
+        "tip8": "Nên liệt kê rõ tên cột thay vì SELECT * để truy vấn dễ đọc và ổn định khi bảng thay đổi."
+      }
     },
     "demo": {
       "planTitle": "Gói demo",
@@ -1966,7 +1995,7 @@
     },
     "mode": {
       "bankTitle": "Chế độ 1 · Ngân hàng câu hỏi",
-      "bankDescription": "Bài kiểm tra cố định từ ngân hàng đã kiểm chứng; điểm chính thức sau khi duyệt.",
+      "bankDescription": "Bài kiểm tra cố định từ ngân hàng đã kiểm chứng; điểm chính thức công bố tự động sau khi nộp.",
       "aiTitle": "Chế độ 2 · AI tạo câu hỏi",
       "aiDescription": "Bài thích ứng; AI tạo từng câu kế tiếp và dự phòng bằng ngân hàng.",
       "aiConstraintsTitle": "Giới hạn của Chế độ 2",
@@ -1974,6 +2003,10 @@
       "aiConstraintBand": "Một band độ khó bắt đầu",
       "aiConstraintLive": "Câu AI mới cho mỗi bước tiếp theo",
       "aiConstraintFallback": "Dùng câu ngân hàng đã kiểm chứng khi AI không sẵn sàng"
+    },
+    "wake": {
+      "title": "Máy chủ demo đang khởi động…",
+      "body": "Gói miễn phí tạm nghỉ khi không có người dùng; lần mở đầu tiên có thể mất 1–2 phút. Trang sẽ tự tiếp tục, bạn không cần tải lại."
     }
   }
 }

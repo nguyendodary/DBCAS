@@ -79,6 +79,8 @@ async function visualFixture(page, { locale = 'en', theme = 'light', admin = tru
       trend: [{ date: '2026-11-10', mean_result_pct: 40.24 }],
     },
     '/admin/learners': [],
+    // The app pings the API on load to wake a sleeping demo host.
+    '/ping': { status: 'ok' },
     '/admin/analytics/statistics': {
       dimensions: {},
       graded_sessions: 0,

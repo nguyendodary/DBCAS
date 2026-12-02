@@ -1,9 +1,10 @@
 """V1 official result versions for FIXED TEST sessions (PR 3B-2).
 
-The AI score produced at finalization is the first (and, for now, only)
-official result. Evidence is written to the immutable 026 tables and the
-mutable publication is OFFICIAL immediately, so the learner sees the score
-without a human publication step. LEGACY sessions never enter this path.
+The AI score is the first official result. It is published once automatic
+grading and the AI analysis have finished (``publish_official_if_ready``):
+evidence is written to the immutable 026 tables and the publication becomes
+OFFICIAL without a human publication step. LEGACY sessions never enter this
+path.
 """
 import hashlib
 import json
@@ -322,3 +323,58 @@ def current_scores(db, session):
                == session.current_result_version_id)
     ).all()
     return {attempt_id: _decimal(score) for attempt_id, score in rows}
+
+
+def _awaits_grading(attempt):
+    """A submitted attempt still waiting for its machine or evaluator score."""
+    return attempt.submitted_at is not None and attempt.score is None
+
+
+def official_progress(db, session, row=None):
+    """Real progress of an AI-official result that is not published yet.
+
+    Without ``row`` the evaluation is (re)synchronised with ``ensure``, which
+    locks it: only call that form while holding the session lock (lock order
+    session -> evaluation). A read-only caller passes the row it already has.
+    """
+    attempts = list(db.scalars(
+        select(Attempt).where(Attempt.session_id == session.session_id)))
+    waiting = [a for a in attempts if _awaits_grading(a)]
+    if row is None:
+        from .evaluation_service import ensure
+        row, _, _ = ensure(db, session.learner_id, session.session_id)
+    if waiting:
+        ai_step = "queued"
+    elif row.status == "ready":
+        ai_step = "done"
+    elif row.status == "processing":
+        ai_step = "running"
+    else:
+        ai_step = "queued"
+    return {
+        "stage": "grading" if waiting else ("publishing" if ai_step == "done" else "analysis"),
+        "answers_total": len(attempts),
+        "graded": len(attempts) - len(waiting),
+        "ai_step": ai_step,
+    }
+
+
+def publish_official_if_ready(db, session):
+    """Publish V1 only once every score and the AI analysis are final.
+
+    Before this, a FIXED TEST published V1 at finalize, freezing pending SQL
+    and essay answers at zero: the learner saw one "official" score and the
+    history page a different one. The caller holds the session row lock.
+    """
+    if not is_ai_official(session) or session.current_result_version_id is not None:
+        return False
+    if session.status not in ("completed", "timed_out"):
+        return False
+    if official_progress(db, session)["stage"] != "publishing":
+        return False
+    ensure_official_v1(db, session)
+    if session.current_result_version_id is None:
+        return False
+    from .grading_review import transition
+    transition(db, session, "published")
+    return True

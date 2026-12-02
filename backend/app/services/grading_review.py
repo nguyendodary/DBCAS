@@ -95,8 +95,11 @@ def _session(db, session_id):
 
 def list_pending(db, *, limit=100, offset=0):
     from ..models import AssessmentSession
+    # AI-official FIXED tests publish themselves once grading and the AI
+    # analysis finish; disputes go through review requests, not this queue.
     sessions = list(db.scalars(select(AssessmentSession).where(
         AssessmentSession.status.notin_(["in_progress", "cancelled"]),
+        AssessmentSession.review_policy != "AI_OFFICIAL_REVIEW",
         ((AssessmentSession.result_release_policy == "HUMAN_VERIFIED") & (AssessmentSession.release_status != "published")) |
         (AssessmentSession.release_status.in_(["grading_failed", "pending_review"])))
         .order_by(AssessmentSession.submitted_at, AssessmentSession.session_id).limit(limit).offset(offset)))
@@ -293,7 +296,11 @@ def _practice_snapshot(db, session, payload, admin):
 
 
 def publish(db, session_id, payload, admin):
+    from .result_version import is_ai_official
     session = _session(db, session_id)
+    if is_ai_official(session):
+        raise AppError(409, "official_result_automatic",
+                       "This result is published automatically after grading and the AI analysis.")
     if session.learner_id == admin.account_id:
         raise AppError(403, "self_review_forbidden", "A grader cannot publish their own assessment")
     if is_published(session):

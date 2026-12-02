@@ -114,7 +114,7 @@
     "automatedEvidence": "Automated feedback and SQL evaluation",
     "finalScore": "Approved score",
     "comments": "Grader comments",
-    "approve": "Approve score",
+    "approve": "Approve and publish",
     "cumulative": "Cumulative competency",
     "cumulativeHelp": "See your strengths, skills to improve and next learning steps across published formal assessments. Practice sessions and results awaiting grading or review are excluded from official competency.",
     "publishedCount_one": "{{count}} published assessment",
@@ -154,7 +154,12 @@
       "inventory_exhausted": "Adaptive practice completed: all available distinct questions were used.",
       "time_limit": "Adaptive practice ended: time limit reached.",
       "learner_finished": "Adaptive practice ended at your request."
-    }
+    },
+    "confirmScore": "Confirm this score",
+    "queues": "Review queues",
+    "queueSubmissions": "Submissions to review",
+    "publishHint": "Confirm each SQL and essay score below to enable publishing.",
+    "openSubmission": "Open the latest submission"
   },
   "common": {
     "language": "Language",
@@ -337,7 +342,8 @@
     "document_selection_required": "Select at least one document to generate from.",
     "too_many_eligible_chunks": "The selected documents exceed the per-request chunk limit. Select fewer documents and retry.",
     "retrieval_timeout": "Document retrieval timed out. Select fewer documents and retry.",
-    "generation_cancelled": "Generation was cancelled. You can retry with the same selection."
+    "generation_cancelled": "Generation was cancelled. You can retry with the same selection.",
+    "official_result_automatic": "Fixed-test results are published automatically once grading and the AI analysis finish; no manual approval is needed."
   },
   "nav": {
     "primary": "Primary",
@@ -1617,11 +1623,11 @@
     "start": "Start",
     "fixed": {
       "title": "Test",
-      "description": "A bank-only test at one difficulty. Choose concepts and the question mix; the score is official only after review.",
+      "description": "A bank-only test at one difficulty. Choose concepts and the question mix; the official score is published automatically after you submit.",
       "constraintsTitle": "Test constraints",
       "constraintBank": "Question bank only",
       "constraintBand": "Exactly one difficulty band",
-      "constraintScore": "Official score only after administrator publication",
+      "constraintScore": "Official score graded by the system and AI, published automatically; you can request a review",
       "sourceNote": "This test uses the validated question bank only.",
       "difficultyNote": "Choose one difficulty band.",
       "mixTitle": "4. Question mix",
@@ -1637,7 +1643,7 @@
       "mixSingleLimit": "A single-type test allows at most {{limit}} {{type}} questions.",
       "mixTypeLimit": "A mixed test allows at most {{limit}} {{type}} questions.",
       "mixTotalLimit": "A mixed test allows at most {{limit}} questions.",
-      "startNote": "All questions open for free navigation. AI grades after submission; an administrator reviews and publishes the official score.",
+      "startNote": "All questions open for free navigation. After you submit, MCQ and SQL are graded, AI analyses the paper and scores essays, then one official score is published (usually under a minute).",
       "resultLabel": "Official score",
       "provisionalLabel": "Provisional score",
       "provisionalTitle": "Provisional result — AI graded, not yet approved",
@@ -1777,7 +1783,8 @@
       "runSqlCheck": "Run verification SQL",
       "sqlSuccess": "Success · {{rows}} rows · {{ms}} ms",
       "sqlFailure": "The query did not run. Use a valid SELECT on this question's schema.",
-      "saveApprove": "Save and approve"
+      "approveHelp": "Check each question score above (adjust it if needed), then press one button to publish the score and feedback to the learner.",
+      "editFeedback": "Edit the feedback before publishing (optional)"
     },
     "assessments": {
       "startError": "Could not create the assessment. Try again.",
@@ -1801,7 +1808,7 @@
       },
       "questionCount_one": "{{count}} question",
       "questionCount_other": "{{count}} questions",
-      "mixTitle": "3. Question mix",
+      "mixTitle": "4. Question mix",
       "mixHelp": "Choose how many MCQ, SQL and essay questions this session contains.",
       "mixTotal": "{{total}} questions in this session.",
       "minimumThree": "Mode 2 needs at least 3 questions.",
@@ -1860,7 +1867,29 @@
       "updatingBody": "The instructor just adjusted a score. The system is regenerating the AI evaluation; the previous provisional result is no longer valid.",
       "waitingLong": "The evaluation is taking a long time. Retry or return to your history.",
       "waitingAI": "Waiting for AI evaluation…",
-      "loading": "Loading…"
+      "loading": "Loading…",
+      "wait": {
+        "title": "The AI is analysing your work",
+        "body": "You can stay on this page: the result appears by itself when it is ready. It usually takes under a minute.",
+        "stepSaved": "Answers saved",
+        "stepGrading": "Automatic multiple-choice and SQL grading ({{graded}}/{{total}} questions)",
+        "stepGradingPlain": "Automatic multiple-choice and SQL grading",
+        "stepAnalysis": "AI analysis and essay scoring",
+        "stepResult": "One final score with feedback",
+        "done": "done",
+        "active": "in progress",
+        "next": "not started",
+        "elapsed": "Waiting for {{time}}",
+        "tipLabel": "SQL tip while you wait",
+        "tip1": "WHERE filters rows before grouping; HAVING filters groups after GROUP BY.",
+        "tip2": "Compare with NULL using IS NULL or IS NOT NULL: NULL = NULL is never TRUE.",
+        "tip3": "A LEFT JOIN keeps every row of the left table, even without a match on the right.",
+        "tip4": "COUNT(*) counts every row; COUNT(column) skips NULL values in that column.",
+        "tip5": "Indexes speed up lookups but make INSERT and UPDATE slightly slower.",
+        "tip6": "Third normal form (3NF): every non-key attribute depends on the key only, with no transitive dependency.",
+        "tip7": "Transactions are ACID: a group of statements either fully succeeds or has no effect at all.",
+        "tip8": "List column names instead of SELECT * so queries stay readable and stable when tables change."
+      }
     },
     "demo": {
       "planTitle": "Demo plan",
@@ -1966,7 +1995,7 @@
     },
     "mode": {
       "bankTitle": "Mode 1 · Question bank",
-      "bankDescription": "Fixed test from the validated bank; official score after review.",
+      "bankDescription": "Fixed test from the validated bank; the official score is published automatically after you submit.",
       "aiTitle": "Mode 2 · AI questions",
       "aiDescription": "Adaptive session; AI writes each next question and falls back to the bank.",
       "aiConstraintsTitle": "Mode 2 constraints",
@@ -1974,6 +2003,10 @@
       "aiConstraintBand": "One starting difficulty band",
       "aiConstraintLive": "A new AI question for every next step",
       "aiConstraintFallback": "Reviewed bank question when AI is unavailable"
+    },
+    "wake": {
+      "title": "The demo server is starting…",
+      "body": "The free plan sleeps when idle; the first visit can take 1–2 minutes. The page continues by itself, no need to reload."
     }
   }
 }
