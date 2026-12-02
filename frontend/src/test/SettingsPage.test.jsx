@@ -31,6 +31,6 @@ describe('SettingsPage', () => {
     })
     const { container } = renderSettings()
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
-    expect(Boolean(container.querySelector('.hero-band'))).toBe(!admin)
+    expect(Boolean(container.querySelector('.hero-band, .page-hero'))).toBe(!admin)
   })
 })

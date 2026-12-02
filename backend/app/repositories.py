@@ -26,7 +26,10 @@ from .models import (
     Concept,
     ConceptCompetency,
     ConceptDependency,
+    CourseDocument,
     CourseLearningOutcome,
+    DocumentChunk,
+    DocumentClo,
     LlmCache,
     McqOption,
     PasswordResetAudit,
@@ -39,6 +42,7 @@ from .models import (
     Role,
     Rubric,
     SqlTestDataset,
+    TabLeaveInterval,
     UserProfile,
 )
 
@@ -322,6 +326,35 @@ class AssessmentRepository:
             )
         )
 
+    def get_attempt_by_seq(self, session_id: int, seq_no: int) -> Optional[Attempt]:
+        """One frozen paper item by position; FIXED pre-creates every seq."""
+        return self.db.scalar(
+            select(Attempt)
+            .options(selectinload(Attempt.question).selectinload(Question.options))
+            .where(Attempt.session_id == session_id, Attempt.seq_no == seq_no)
+        )
+
+    def tab_leave_interval(self, leave_event_id):
+        return self.db.scalar(
+            select(TabLeaveInterval).where(
+                TabLeaveInterval.leave_event_id == leave_event_id)
+        )
+
+    def open_tab_leave_interval(self, session_id: int) -> Optional[TabLeaveInterval]:
+        """The one open leave interval, if the learner is still away."""
+        return self.db.scalar(
+            select(TabLeaveInterval)
+            .where(TabLeaveInterval.session_id == session_id,
+                   TabLeaveInterval.returned_at.is_(None))
+            .order_by(TabLeaveInterval.left_at.desc())
+        )
+
+    def tab_leave_return_event(self, return_event_id):
+        return self.db.scalar(
+            select(TabLeaveInterval).where(
+                TabLeaveInterval.return_event_id == return_event_id)
+        )
+
     # ----- assessment configuration (UC09) -----
 
     def get_assessment(self, assessment_id: int) -> Optional[Assessment]:
@@ -456,15 +489,18 @@ class AssessmentRepository:
 
     def create_session(
         self, assessment_id: int, learner_id: int, expires_at, *, started_at=None, locale="en",
-        result_release_policy="HUMAN_VERIFIED", start_request_id=None, blueprint_id=None
+        result_release_policy="HUMAN_VERIFIED", start_request_id=None, blueprint_id=None,
+        purpose="PRACTICE", review_policy="LEGACY",
     ) -> AssessmentSession:
         session = AssessmentSession(
             assessment_id=assessment_id,
             learner_id=learner_id,
             expires_at=expires_at,
             locale=locale,
+            purpose=purpose, purpose_source="SERVER",
             result_release_policy=result_release_policy, release_status="unsubmitted",
             start_request_id=start_request_id, blueprint_id=blueprint_id,
+            review_policy=review_policy,
         )
         if started_at is not None:
             session.started_at = started_at
@@ -488,9 +524,11 @@ class AssessmentRepository:
         return attempts
 
     def pending_attempt(self, session_id: int) -> Optional[Attempt]:
-        """The served-but-unanswered question, if one exists. The engine
-        serves the next question only after the pending one is graded, so
-        there is at most one."""
+        """The most recently served unanswered question, if one exists.
+
+        Fixed practice sessions may have several pending questions when the
+        learner opens them out of order, so callers must not assume there is
+        at most one."""
         return self.db.scalar(
             select(Attempt)
             .options(
@@ -983,6 +1021,72 @@ class CurriculumRepository:
     ) -> Optional[CloConcept]:
         return self.db.get(CloConcept, (clo_id, concept_id))
 
+
+class DocumentRepository:
+    """Admin course documents, their chunks and CLO attachments (migration 023)."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def create(self, **fields) -> CourseDocument:
+        document = CourseDocument(**fields)
+        self.db.add(document)
+        self.db.flush()
+        return document
+
+    def add_chunk(self, document_id: int, **fields) -> DocumentChunk:
+        chunk = DocumentChunk(document_id=document_id, **fields)
+        self.db.add(chunk)
+        return chunk
+
+    def get(self, document_id: int) -> Optional[CourseDocument]:
+        return self.db.scalar(
+            select(CourseDocument)
+            .options(
+                selectinload(CourseDocument.chunks),
+                selectinload(CourseDocument.clo_links).selectinload(DocumentClo.clo),
+            )
+            .where(CourseDocument.document_id == document_id)
+            .execution_options(populate_existing=True)
+        )
+
+    def list(self, status: Optional[str] = None):
+        chunk_count = (
+            select(func.count(DocumentChunk.chunk_id))
+            .where(DocumentChunk.document_id == CourseDocument.document_id)
+            .scalar_subquery()
+        )
+        stmt = select(CourseDocument, chunk_count).order_by(
+            CourseDocument.document_id.desc()
+        )
+        if status is not None:
+            stmt = stmt.where(CourseDocument.status == status)
+        return list(self.db.execute(stmt))
+
+    def replace_clos(self, document: CourseDocument, clo_ids: set[int], admin) -> None:
+        existing = {link.clo_id: link for link in document.clo_links}
+        for clo_id in sorted(clo_ids):
+            link = existing.get(clo_id)
+            if link is None:
+                self.db.add(
+                    DocumentClo(
+                        document_id=document.document_id,
+                        clo_id=clo_id,
+                        status="approved",
+                        approved_by=admin.account_id,
+                        approved_at=datetime.now(timezone.utc),
+                    )
+                )
+            elif link.status != "approved":
+                link.status = "approved"
+                link.approved_by = admin.account_id
+                link.approved_at = datetime.now(timezone.utc)
+        for clo_id, link in existing.items():
+            if clo_id not in clo_ids and link.status != "rejected":
+                link.status = "rejected"
+        self.db.flush()
+
+
 class QuestionRepository:
     """Question bank items with their child collections (UC07)."""
 
@@ -991,8 +1095,19 @@ class QuestionRepository:
 
     def _detail_loads(self):
         return (
-            selectinload(Question.options),
             selectinload(Question.datasets),
+            *self._list_loads(),
+        )
+
+    def _list_loads(self):
+        """Child collections used by the list serializer.
+
+        Options stay because the translation fingerprint hashes the canonical
+        option labels; datasets are detail-only and can carry large SQL
+        fixtures, so the list must not eager-load them.
+        """
+        return (
+            selectinload(Question.options),
             selectinload(Question.rubrics),
             selectinload(Question.translations),
             selectinload(Question.concept_tags).selectinload(
@@ -1012,7 +1127,7 @@ class QuestionRepository:
         clo_id: Optional[int] = None,
         topic: Optional[str] = None,
     ) -> list[Question]:
-        stmt = select(Question).options(*self._detail_loads())
+        stmt = select(Question).options(*self._list_loads())
         stmt = stmt.where(func.coalesce(Question.ai_review["purpose"].astext, "") != "learner_practice")
         if clo_id is not None:
             linked = select(CloConcept.concept_id).where(CloConcept.clo_id == clo_id, CloConcept.status == "confirmed")

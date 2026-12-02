@@ -35,14 +35,57 @@ def test_demo_seed_creates_real_published_evidence_and_preserves_edits(db_sessio
         assert len(attempts) == 13 and all(a.score is not None and a.question_snapshot for a in attempts)
         assert {a.question_snapshot["question_type"] for a in attempts} == {"mcq", "sql", "essay"}
     stats = dashboard(db_session, learner_id=learner.account_id)
-    assert stats["published_formal_sessions"] == 2
-    assert stats["dimensions"]["clos"] and stats["recommendations"]
+    assert stats["published_formal_sessions"] == 0
+    assert stats["dimensions"]["clos"] == [] and stats["recommendations"] == []
+    assert all(session.purpose == "PRACTICE" for session in sessions)
     learner.profile.full_name = "Updated by the learner"
     old_hash = learner.password_hash
     db_session.commit()
     assert seed_demo(db_session, sandbox_runner, deployment_mode="development") == {"created": False}
     assert learner.profile.full_name == "Updated by the learner" and learner.password_hash == old_hash
     assert db_session.scalar(select(func.count()).select_from(AssessmentSession)) == 4
+
+
+def test_demo_snapshot_rejects_missing_invalid_or_stale(tmp_path, db_session):
+    import psycopg
+    from app.config import get_settings
+    from app.seed_demo import SNAPSHOT_HEADER, _restore_snapshot, _schema_version
+
+    url = get_settings().database_url.replace("postgresql+psycopg://", "postgresql://", 1)
+    with psycopg.connect(url) as conn:
+        version = _schema_version(conn)
+
+    assert _restore_snapshot(url, str(tmp_path / "missing.sql"), version) is False
+
+    broken = tmp_path / "broken.sql"
+    broken.write_text(f"{SNAPSHOT_HEADER} {version}\nTHIS IS NOT SQL;\n", encoding="utf-8")
+    assert _restore_snapshot(url, str(broken), version) is False
+
+    stale = tmp_path / "stale.sql"
+    stale.write_text(f"{SNAPSHOT_HEADER} stale\nSELECT 1;\n", encoding="utf-8")
+    assert _restore_snapshot(url, str(stale), version) is False
+
+
+def test_demo_snapshot_accepts_versioned_multistatement_script(tmp_path, db_session):
+    import psycopg
+    from app.config import get_settings
+    from app.seed_demo import SNAPSHOT_HEADER, _restore_snapshot, _schema_version
+
+    url = get_settings().database_url.replace("postgresql+psycopg://", "postgresql://", 1)
+    with psycopg.connect(url) as conn:
+        version = _schema_version(conn)
+
+    snapshot = tmp_path / "valid.sql"
+    snapshot.write_text(
+        f"{SNAPSHOT_HEADER} {version}\n"
+        "\\restrict dummy-token\n"
+        "SELECT pg_catalog.set_config('search_path', '', false);\n"
+        "SET statement_timeout = 0;\n"
+        "SELECT 1;\n"
+        "\\unrestrict dummy-token\n",
+        encoding="utf-8",
+    )
+    assert _restore_snapshot(url, str(snapshot), version) is True
 
 
 @pytest.mark.parametrize("mode", ["production", "staging"])

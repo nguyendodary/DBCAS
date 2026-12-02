@@ -147,6 +147,9 @@ def result_for(attempt):
 
 def submit(db, session_id, learner, payload, runner=None, llm=None, *, idempotent=True):
     session = owned_locked_session(db, session_id, learner)
+    if (session.config_snapshot or {}).get("runner_mode") == "fixed":
+        raise AppError(409, "paper_requires_final_submit",
+                       "FIXED papers are graded only on final submit")
     repo = AssessmentRepository(db)
     attempt = _attempt(repo, session_id, payload.question_id)
     question = _snapshot(repo, attempt)
@@ -159,20 +162,22 @@ def submit(db, session_id, learner, payload, runner=None, llm=None, *, idempoten
     if question.question_type != "mcq" and not (next(iter(answer.values())) or "").strip():
         raise AppError(422, "empty_answer", "An answer is required for this question")
     submitted_at = repo.server_time()
-    try:
-        result = grade_attempt(repo, attempt, learner, answer, runner, llm)
-    except (LLMError, SandboxError) as exc:
-        if isinstance(exc, LLMError) and exc.code == LLMError.INVALID_RESPONSE and session.result_release_policy != "HUMAN_VERIFIED":
-            # Invalid scoring must not fabricate evidence or enter the cache.
-            raise exc.to_app_error()
-        _persist_answer(attempt, answer, submitted_at)
-        attempt.grading_detail = {"grader": "pending", "question_type": question.question_type, "status": "pending", "error_code": exc.code, "points_possible": str(question.points)}
-        if question.question_type == "essay" and exc.code == LLMError.NOT_CONFIGURED:
-            attempt.grading_detail = {**attempt.grading_detail, "awaiting_instructor": True}
-        repo.enqueue_grading(attempt)
-    else:
-        _persist_answer(attempt, answer, submitted_at)
-        persist_grade(attempt, result)
+    from .sandbox_diagnostics import operation
+    with operation(runner, "grading_submit"):
+        try:
+            result = grade_attempt(repo, attempt, learner, answer, runner, llm)
+        except (LLMError, SandboxError) as exc:
+            if isinstance(exc, LLMError) and exc.code == LLMError.INVALID_RESPONSE and session.result_release_policy != "HUMAN_VERIFIED":
+                # Invalid scoring must not fabricate evidence or enter the cache.
+                raise exc.to_app_error()
+            _persist_answer(attempt, answer, submitted_at)
+            attempt.grading_detail = {"grader": "pending", "question_type": question.question_type, "status": "pending", "error_code": exc.code, "points_possible": str(question.points)}
+            if question.question_type == "essay" and exc.code == LLMError.NOT_CONFIGURED:
+                attempt.grading_detail = {**attempt.grading_detail, "awaiting_instructor": True}
+            repo.enqueue_grading(attempt)
+        else:
+            _persist_answer(attempt, answer, submitted_at)
+            persist_grade(attempt, result)
     db.flush()
     return result_for(attempt)  # caller commits answer + next state together
 
@@ -186,7 +191,8 @@ def finalize(db, session, *, timed_out=False):
     now = repo.server_time()
     timed_out = timed_out or _expired(session, now)
     timestamp = session.expires_at if timed_out else now
-    if (session.config_snapshot or {}).get("learner_defined"):
+    if ((session.config_snapshot or {}).get("learner_defined")
+            and (session.config_snapshot or {}).get("runner_mode") not in ("adaptive", "ai_adaptive")):
         from .personalized_assessment import serve_planned
         served = {a.seq_no for a in repo.session_attempts(session.session_id)}
         for seq in range(1, session.config_snapshot["max_questions"] + 1):
@@ -222,8 +228,14 @@ def finalize(db, session, *, timed_out=False):
     db.flush()
     from .competency_service import detect_session_gaps
     detect_session_gaps(db, session, commit=False)
-    from .grading_review import reconcile
+    from .grading_review import reconcile, transition
     reconcile(db, session)
+    from .result_version import ensure_official_v1
+    ensure_official_v1(db, session)
+    if (getattr(session, "review_policy", "LEGACY") == "AI_OFFICIAL_REVIEW"
+            and session.current_result_version_id is not None):
+        # V1 is OFFICIAL at finalize: the learner sees the AI score now.
+        transition(db, session, "published")
     # Empty evidence/pending grades still need a durable finalization. Keep
     # session, drafts, jobs, competency and gaps inside the same transaction.
     db.commit()

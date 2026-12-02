@@ -26,6 +26,7 @@ Referenced by `package.json`, CI, application code, or another active script:
 - [crop_w2b.py](./crop_w2b.py)
 - [diagrams.mjs](./diagrams.mjs)
 - [doc_facts.py](./doc_facts.py)
+- [docs_qa_guard.py](./docs_qa_guard.py)
 - [env-check.mjs](./env-check.mjs)
 - [export_openapi.py](./export_openapi.py)
 - [generate_doc_diagrams.py](./generate_doc_diagrams.py)
@@ -52,8 +53,16 @@ Referenced by `package.json`, CI, application code, or another active script:
 - [trace_erd_w3a.py](./trace_erd_w3a.py)
 - [trace_figure.py](./trace_figure.py)
 - [validate_diagrams.py](./validate_diagrams.py)
+- [build_word_documents.py](./build_word_documents.py)
+- [docx_inplace.py](./docx_inplace.py)
 - [verify_docx.py](./verify_docx.py)
-- [verify_word.py](./verify_word.py)
+- [verify_word.py](./verify_word.py) — v1.1 → v1.2 comparison, now `docs:verify-word:v12`
+- [build_submission_docs.py](./build_submission_docs.py) — builds the five ver1.3 documents
+- [submission_style.py](./submission_style.py) — measured FITAI layout for that build
+- [submission_content/](./submission_content) — section content per document
+- [finalize_submission_docs.py](./finalize_submission_docs.py) — Word fields, PDF, page counts
+- [word_finalize.ps1](./word_finalize.ps1) — Word COM helper used by the finalizer
+- [verify_submission_docs.py](./verify_submission_docs.py) — layout, number and traceability gate
 
 ## Historical one-off scripts
 
@@ -74,7 +83,6 @@ Retained for reproducibility of dated document/diagram work; not called by the a
 - [build_trd_stage_a_w3b.py](./build_trd_stage_a_w3b.py)
 - [build_trd_stage_b_f6.py](./build_trd_stage_b_f6.py)
 - [build_trd_stage_b_w3b.py](./build_trd_stage_b_w3b.py)
-- [build_word_documents.py](./build_word_documents.py)
 - [calibrate_fonts.py](./calibrate_fonts.py)
 - [calibrate_letter_spacing_f2.py](./calibrate_letter_spacing_f2.py)
 - [capture_oauth.mjs](./capture_oauth.mjs)
@@ -89,7 +97,6 @@ Retained for reproducibility of dated document/diagram work; not called by the a
 - [check_stage_b_delta.py](./check_stage_b_delta.py)
 - [check_use_case_f1_delta.py](./check_use_case_f1_delta.py)
 - [check_use_case_stage_b_delta.py](./check_use_case_stage_b_delta.py)
-- [docx_inplace.py](./docx_inplace.py)
 - [docx_open_check.ps1](./docx_open_check.ps1)
 - [draw_trace_markers.py](./draw_trace_markers.py)
 - [export_one_pdf.ps1](./export_one_pdf.ps1)

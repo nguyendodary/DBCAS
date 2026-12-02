@@ -93,6 +93,7 @@ def _served_question(repo: AssessmentRepository, attempt: Attempt, locale="en") 
         seq_no=attempt.seq_no,
         question_id=q.question_id,
         question_type=q.question_type,
+        source=(attempt.question_snapshot or {}).get("source", "bank"),
         content_locale=getattr(q, "content_locale", "en"),
         prompt=q.prompt,
         difficulty_level=q.difficulty_level,
@@ -111,16 +112,47 @@ def _served_question(repo: AssessmentRepository, attempt: Attempt, locale="en") 
     )
 
 
+def _draft_has_answer(attempt) -> bool:
+    draft = attempt.draft_answer or {}
+    return any(value is not None and (not isinstance(value, str) or value.strip())
+               for value in draft.values())
+
+
+def progress(session: AssessmentSession, attempts: list[Attempt]):
+    """Dispatch frozen progress by runner mode; old sessions keep batch rules."""
+    runner_mode = (session.config_snapshot or {}).get("runner_mode")
+    if runner_mode == "ai_adaptive":
+        from .ai_adaptive import progress as ai_progress
+        return ai_progress(session, attempts)
+    if runner_mode == "adaptive":
+        from .continuous_adaptive import progress as continuous_progress
+        return continuous_progress(session, attempts)
+    from .batch_adaptive import progress as batch_progress
+    return batch_progress(session, attempts)
+
+
 def _state(
     repo: AssessmentRepository,
     session: AssessmentSession,
     assessment: Assessment = None,
     display_locale: str | None = None,
 ) -> SessionStateResult:
-    from .batch_adaptive import progress
+    from .result_version import version_meta
     assessment = assessment_view(session, repo)
     attempts = repo.session_attempts(session.session_id)
     pending = next((a for a in attempts if a.submitted_at is None), None)
+    snapshot = session.config_snapshot or {}
+    runner_mode = snapshot.get("runner_mode")
+    fixed = runner_mode == "fixed"
+    ability_estimate, study_suggestions = None, []
+    if runner_mode == "ai_adaptive":
+        from .ai_adaptive import estimate, study_suggestions as suggestions_for
+        ability_estimate = estimate(session, attempts)
+        study_suggestions = suggestions_for(repo.db, session)
+    elif runner_mode == "adaptive":
+        from .continuous_adaptive import estimate, study_suggestions as suggestions_for
+        ability_estimate = estimate(session, attempts)
+        study_suggestions = suggestions_for(repo.db, session)
     now = repo.server_time()
     expires_at = session.expires_at
     if expires_at.tzinfo is None:
@@ -133,6 +165,7 @@ def _state(
         session_id=session.session_id,
         assessment_id=session.assessment_id,
         assessment_title=assessment.title,
+        purpose=session.purpose,
         question_source=(session.config_snapshot or {}).get("source"),
         generation_fallback=(session.config_snapshot or {}).get("generation_fallback", False),
         bank_mixed=(session.config_snapshot or {}).get("bank_mixed", False),
@@ -146,9 +179,13 @@ def _state(
         result_release_policy=session.result_release_policy,
         release_status=session.release_status,
         selected_concept_ids=(session.config_snapshot or {}).get("selected_concept_ids", []),
-        difficulty=(session.config_snapshot or {}).get("difficulty"),
-        assembly_mode=(session.config_snapshot or {}).get("assembly_mode"),
+        difficulty=snapshot.get("difficulty"),
+        assembly_mode=snapshot.get("assembly_mode"),
+        runner_mode=runner_mode,
+        result_kind=snapshot.get("result_kind"),
         adaptive_progress=progress(session, attempts),
+        ability_estimate=ability_estimate,
+        study_suggestions=study_suggestions,
         status=session.status,
         started_at=started_at,
         expires_at=expires_at,
@@ -156,10 +193,13 @@ def _state(
         remaining_seconds=max(0, int((expires_at - now).total_seconds())),
         server_now=now,
         max_questions=assessment.max_questions,
-        served_count=len(attempts),
-        answered_count=sum(1 for a in attempts if a.submitted_at is not None),
+        served_count=(sum(1 for a in attempts if a.first_opened_at is not None)
+                      if fixed else len(attempts)),
+        answered_count=(sum(1 for a in attempts if _draft_has_answer(a))
+                        if fixed else sum(1 for a in attempts if a.submitted_at is not None)),
         current_question=_served_question(repo, pending, display_locale or session.locale or "en") if pending else None,
-        done=finalized or len(attempts) >= assessment.max_questions,
+        done=finalized if fixed else finalized or len(attempts) >= assessment.max_questions,
+        **version_meta(repo.db, session),
     )
 
 
@@ -418,8 +458,9 @@ def start_session(
     )
     from .question_localization import normalize_locale
     session = repo.create_session(assessment_id, learner.account_id, expires, started_at=started_at,
-                                  locale=normalize_locale(locale), result_release_policy=assessment.result_release_policy)
-    session.config_snapshot = capture_assessment(assessment)
+                                  locale=normalize_locale(locale), result_release_policy=assessment.result_release_policy,
+                                  purpose="TEST")
+    session.config_snapshot = {**capture_assessment(assessment), "purpose": "TEST"}
 
     question, detail = _pick(assessment, [], _eligible_pool(assessment, set(), repo, opening_only=True))
     if question is None:
@@ -435,19 +476,39 @@ def start_session(
 
 
 def serve_next(
-    db: Session, session_id: int, learner: Account, *, commit=True
+    db: Session, session_id: int, learner: Account, *, commit=True, runner=None, llm=None
 ) -> ServeResult:
     """Return the pending question, or adaptively serve the next one."""
     repo = AssessmentRepository(db)
     session = load_owned_active_session(repo, session_id, learner)
     assessment = assessment_view(session, repo)
+    snapshot = session.config_snapshot or {}
+    if snapshot.get("runner_mode") == "fixed":
+        raise AppError(409, "paper_requires_final_submit",
+                       "FIXED papers are graded only on final submit")
 
     attempts = repo.session_attempts(session_id)
     pending = next((a for a in attempts if a.submitted_at is None), None)
     if pending is not None:
         return ServeResult(done=False, question=_served_question(repo, pending, session.locale or "en"))
 
-    if (session.config_snapshot or {}).get("assembly_mode") == "ADAPTIVE":
+    if snapshot.get("runner_mode") == "ai_adaptive":
+        from .ai_adaptive import advance
+        attempt = advance(repo, session, attempts, runner=runner, llm=llm)
+        if commit:
+            db.commit()
+        return ServeResult(done=attempt is None,
+                           question=_served_question(repo, attempt, session.locale or "en") if attempt else None)
+
+    if snapshot.get("runner_mode") == "adaptive":
+        from .continuous_adaptive import advance
+        attempt = advance(repo, session, attempts)
+        if commit:
+            db.commit()
+        return ServeResult(done=attempt is None,
+                           question=_served_question(repo, attempt, session.locale or "en") if attempt else None)
+
+    if snapshot.get("assembly_mode") == "ADAPTIVE":
         from .batch_adaptive import advance
         attempt = advance(repo, session, attempts)
         if commit:
@@ -459,7 +520,18 @@ def serve_next(
 
     if (session.config_snapshot or {}).get("personalized"):
         from .personalized_assessment import serve_planned
-        attempt = serve_planned(repo, session, len(attempts) + 1)
+        if snapshot.get("learner_defined") and snapshot.get("assembly_mode") == "PRACTICE":
+            served_sequences = {item.seq_no for item in attempts}
+            next_sequence = next(
+                (seq for seq in range(1, assessment.max_questions + 1)
+                 if seq not in served_sequences),
+                None,
+            )
+            if next_sequence is None:
+                return ServeResult(done=True, question=None)
+        else:
+            next_sequence = len(attempts) + 1
+        attempt = serve_planned(repo, session, next_sequence)
         if commit:
             db.commit()
         return ServeResult(done=False, question=_served_question(repo, attempt, session.locale or "en"))
@@ -474,6 +546,43 @@ def serve_next(
     if commit:
         db.commit()
     return ServeResult(done=False, question=_served_question(repo, attempt, session.locale or "en"))
+
+
+def serve_planned_question(
+    db: Session, session_id: int, seq_no: int, learner: Account, display_locale=None
+) -> ServedQuestion:
+    """Serve or resume any planned question in a learner-defined practice.
+
+    The frozen practice plan already fixes the question at ``seq_no``; opening
+    it never changes the other questions, the timer or the grading rules.
+    Re-opening an existing sequence returns the same attempt, so navigation
+    cannot create duplicate attempts for one plan slot.
+    """
+    repo = AssessmentRepository(db)
+    session = load_owned_active_session(repo, session_id, learner)
+    snapshot = session.config_snapshot or {}
+    if not snapshot.get("learner_defined") or snapshot.get("assembly_mode") != "PRACTICE":
+        raise AppError(
+            409,
+            "question_navigation_unavailable",
+            "Questions can only be selected directly in a fixed practice session",
+        )
+    plan = snapshot.get("question_plan") or []
+    if seq_no < 1 or seq_no > len(plan):
+        raise AppError(
+            404, "question_not_found", "Question not found in this practice session"
+        )
+
+    attempts = repo.session_attempts(session_id)
+    attempt = next((item for item in attempts if item.seq_no == seq_no), None)
+    if attempt is None:
+        from .personalized_assessment import serve_planned
+
+        attempt = serve_planned(repo, session, seq_no)
+        db.commit()
+    question = _served_question(repo, attempt, display_locale or session.locale or "en")
+    question.score = None
+    return question
 
 
 def _serve(
@@ -566,10 +675,16 @@ def get_evidence(
     db: Session, session_id: int, learner: Account, display_locale: str | None = None
 ) -> EvidenceResult:
     """UC18 — per-question evidence records, finalized sessions only."""
-    from .batch_adaptive import progress
     repo = AssessmentRepository(db)
-    session = load_owned_finalized_session(repo, session_id, learner, allow_provisional=True)
+    session = load_owned_finalized_session(repo, session_id, learner,
+                                           allow_provisional=True, allow_estimated=True)
     attempts = repo.session_attempts(session.session_id)
+    adaptive = (session.config_snapshot or {}).get("runner_mode") == "adaptive"
+    ability_estimate, study_suggestions = None, []
+    if adaptive:
+        from .continuous_adaptive import estimate, study_suggestions as suggestions_for
+        ability_estimate = estimate(session, attempts)
+        study_suggestions = suggestions_for(db, session)
     items = []
     for a in attempts:
         q = question_view(a, display_locale or session.locale or "en")
@@ -625,5 +740,7 @@ def get_evidence(
     return EvidenceResult(
         session_id=session.session_id, status=session.status,
         provisional=session.release_status in ("provisional_ai", "pending_review"),
+        result_kind=(session.config_snapshot or {}).get("result_kind"),
+        ability_estimate=ability_estimate, study_suggestions=study_suggestions,
         items=items, adaptive_progress=progress(session, attempts)
     )

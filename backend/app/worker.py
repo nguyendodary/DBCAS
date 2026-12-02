@@ -10,7 +10,9 @@ import threading
 
 from .config import get_settings
 from .db import get_session_factory
+from .services.ai_stage_service import purge_expired_llm_cache, purge_expired_prompt_content
 from .services.assessment_lifecycle import sweep_expired
+from .services.review_flow import reclaim_and_expire
 from .services.grading_jobs import process_one
 from .services.llm import build_llm_service
 from .services.sandbox_runner import build_sandbox_runner
@@ -22,7 +24,21 @@ def maintenance_tick(*, allow_provider_calls=None):
         allow_provider_calls = settings.auto_grade_essays
     include_essay = bool(allow_provider_calls and settings.llm_api_key and settings.llm_base_url and settings.llm_model)
     with get_session_factory()() as db:
+        # 60-day retention: prompt text and cached responses are purged with
+        # their own audits. No prompt text or key is ever logged here.
+        purge_expired_prompt_content(db)
+        purge_expired_llm_cache(db)
         sweep_expired(db)
+        # Review cases: expired claims return to the queue; old cases expire.
+        # Never approves or rejects on the learner's behalf.
+        reclaim_and_expire(db)
+        db.commit()
+        if settings.sandbox_broker:
+            # B2 reaper: only the broker owns and removes its own executors.
+            from .services.broker.client import get_broker_service
+            service = get_broker_service(settings)
+            if service is not None:
+                service.reap()
         runner = build_sandbox_runner(settings)
         for _ in range(10):
             llm = build_llm_service(settings, db) if include_essay else None

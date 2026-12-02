@@ -1,9 +1,11 @@
 from typing import Literal
-from fastapi import APIRouter, Depends, Query
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, Query, Response
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..deps import LearnerOnly, get_llm_service, get_sandbox_runner
+from ..deps import CurrentAccount, LearnerOnly, get_llm_service, get_sandbox_runner
 from ..models import Account
 from ..repositories import AssessmentRepository
 from ..schemas import (
@@ -21,6 +23,10 @@ from ..schemas import (
     DraftSaveRequest, DraftResult, SubmissionResult,
     CumulativeCompetencyResult,
     ServedQuestion,
+    PaperDraftResult, PaperDraftSaveRequest, PaperFlagRequest, PaperFlagResult,
+    PaperMetadata, PaperQuestionView, PaperSubmitRequest, PaperSubmitResult,
+    PaperTabLeaveRequest, PaperTabLeaveState,
+    ReviewRequestCreate, ReviewRequestView, UserReviewRequestView,
 )
 from ..services import (
     adaptive_engine,
@@ -30,6 +36,7 @@ from ..services import (
     session_service,
     sql_service,
     assessment_lifecycle,
+    fixed_paper,
 )
 from ..services.llm import LLMService
 from ..services.sandbox_runner import SandboxRunner
@@ -61,6 +68,42 @@ def cumulative_competency(learner: Account = LearnerOnly, db: Session = Depends(
     return profile(db, learner.account_id)
 
 
+@router.post(
+    "/{session_id}/review-request", response_model=UserReviewRequestView,
+    responses={201: {"model": UserReviewRequestView, "description": "Review request created"}},
+)
+def create_review_request(
+    session_id: int,
+    payload: ReviewRequestCreate,
+    response: Response,
+    idempotency_key: UUID = Header(alias="Idempotency-Key"),
+    learner: Account = LearnerOnly,
+    db: Session = Depends(get_db),
+):
+    """Request one review of the official v1 result (7-day server-clock window).
+
+    ``Idempotency-Key`` is the UUID request key: a replay returns 200 with the
+    same case, a new key for an existing case returns 409.
+    """
+    from ..services import review_flow
+    status_code, body = review_flow.request_review(
+        db, session_id, learner, idempotency_key, payload.reason
+    )
+    response.status_code = status_code
+    return body
+
+
+@router.get("/{session_id}/review-request", response_model=UserReviewRequestView | ReviewRequestView)
+def get_review_request(
+    session_id: int,
+    account: Account = CurrentAccount,
+    db: Session = Depends(get_db),
+):
+    """The owner receives the User view. Administrators retain the review case view."""
+    from ..services import review_flow
+    return review_flow.get_review(db, session_id, account)
+
+
 @router.put("/{session_id}/draft", response_model=DraftResult)
 def save_answer_draft(session_id: int, payload: DraftSaveRequest, learner: Account = LearnerOnly, db: Session = Depends(get_db)):
     """Save an ungraded, revision-controlled draft of the served answer."""
@@ -72,11 +115,52 @@ def get_answer_draft(session_id: int, question_id: int, learner: Account = Learn
     return assessment_lifecycle.get_draft(db, session_id, learner, question_id)
 
 
+@router.get("/{session_id}/paper", response_model=PaperMetadata)
+def get_paper(session_id: int, learner: Account = LearnerOnly, db: Session = Depends(get_db)):
+    """FIXED only: paper metadata; no prompts, options, keys or scores."""
+    return fixed_paper.paper_metadata(db, session_id, learner)
+
+
+@router.post("/{session_id}/paper/submit", response_model=PaperSubmitResult)
+def submit_paper(session_id: int, payload: PaperSubmitRequest | None = None, learner: Account = LearnerOnly,
+                 db: Session = Depends(get_db)):
+    """FIXED only: finalize the whole paper once; later calls return the summary."""
+    return fixed_paper.final_submit(db, session_id, learner, payload or PaperSubmitRequest())
+
+
+@router.post("/{session_id}/paper/tab-leave", response_model=PaperTabLeaveState)
+def report_paper_tab_leave(session_id: int, payload: PaperTabLeaveRequest,
+                           learner: Account = LearnerOnly, db: Session = Depends(get_db)):
+    """FIXED only: report focus leave/return; the server owns the counter."""
+    return fixed_paper.report_tab_leave(db, session_id, learner, payload)
+
+
+@router.get("/{session_id}/paper/{seq_no}", response_model=PaperQuestionView)
+def get_paper_question(session_id: int, seq_no: int, learner: Account = LearnerOnly, db: Session = Depends(get_db)):
+    """FIXED only: sanitized question and saved draft; records the first open."""
+    return fixed_paper.paper_question(db, session_id, seq_no, learner)
+
+
+@router.put("/{session_id}/paper/{seq_no}/draft", response_model=PaperDraftResult)
+def save_paper_draft(session_id: int, seq_no: int, payload: PaperDraftSaveRequest, learner: Account = LearnerOnly,
+                     db: Session = Depends(get_db)):
+    """FIXED only: save an ungraded, revision-controlled draft by seq."""
+    return fixed_paper.save_draft(db, session_id, seq_no, learner, payload)
+
+
+@router.put("/{session_id}/paper/{seq_no}/flag", response_model=PaperFlagResult)
+def set_paper_flag(session_id: int, seq_no: int, payload: PaperFlagRequest, learner: Account = LearnerOnly,
+                   db: Session = Depends(get_db)):
+    """FIXED only: flag a question with its own optimistic revision."""
+    return fixed_paper.set_flag(db, session_id, seq_no, learner, payload)
+
+
 @router.post("/{session_id}/submit", response_model=SubmissionResult)
 def submit_and_advance(session_id: int, payload: SubmitAnswerRequest, learner: Account = LearnerOnly,
                        db: Session = Depends(get_db), runner: SandboxRunner = Depends(get_sandbox_runner), llm: LLMService = Depends(get_llm_service)):
     """Commit the answer and authoritative next state together; retry is safe."""
     from ..config import get_settings
+    generation_llm = llm
     if get_settings().auto_grade_essays and llm.is_configured():
         llm = None  # The local maintenance worker grades the durable essay job.
     answer = assessment_lifecycle.submit(db, session_id, learner, payload, runner, llm)
@@ -85,7 +169,8 @@ def submit_and_advance(session_id: int, payload: SubmitAnswerRequest, learner: A
         if adaptive_engine._expired(session, AssessmentRepository(db).server_time()):
             assessment_lifecycle.finalize(db, session, timed_out=True)
         else:
-            adaptive_engine.serve_next(db, session_id, learner, commit=False)
+            adaptive_engine.serve_next(db, session_id, learner, commit=False,
+                                       runner=runner, llm=generation_llm)
     db.commit()
     return SubmissionResult(answer=answer, state=adaptive_engine.get_state(db, session_id, learner))
 
@@ -126,12 +211,25 @@ def get_served_questions(
 @router.post("/{session_id}/serve-next", response_model=ServeResult)
 def serve_next_question(
     session_id: int,
+    seq_no: int | None = Query(None, ge=1),
     learner: Account = LearnerOnly,
     db: Session = Depends(get_db),
+    runner=Depends(get_sandbox_runner),
+    llm=Depends(get_llm_service),
+    display_locale: Literal["en", "vi"] | None = None,
 ):
     """UC12/FR-15 — return the pending question or adaptively serve the
-    next one; every new serve is audited in selection_log."""
-    return adaptive_engine.serve_next(db, session_id, learner)
+    next one; every new serve is audited in selection_log.
+
+    ``seq_no`` opens one frozen plan slot in a learner-defined practice
+    without changing the other questions or the grading rules.
+    """
+    if seq_no is not None:
+        question = adaptive_engine.serve_planned_question(
+            db, session_id, seq_no, learner, display_locale
+        )
+        return ServeResult(done=False, question=question)
+    return adaptive_engine.serve_next(db, session_id, learner, runner=runner, llm=llm)
 
 
 @router.post("/{session_id}/finish", response_model=SessionStateResult)
@@ -225,4 +323,6 @@ def run_sql(
 ):
     """UC13 — run the learner's query in the sandbox on the question's
     primary test dataset. Not graded; submission goes through /answers."""
-    return sql_service.run_learner_sql(db, session_id, learner, payload, runner)
+    from ..services.sandbox_diagnostics import operation
+    with operation(runner, "user_sql_run"):
+        return sql_service.run_learner_sql(db, session_id, learner, payload, runner)

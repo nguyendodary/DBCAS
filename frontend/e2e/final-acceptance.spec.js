@@ -1,4 +1,6 @@
+import en from '../src/i18n/en.json' with { type: 'json' }
 import { start as beginPractice, approveWithApi } from './practice-harness.js'
+import { expectQuestionComments } from './locale-helpers.js'
 import { test, expect, request as apiRequest } from './browser-fixture.js'
 import { successfulGetPathsFrom, unexpectedWebkitPageErrors } from './requestFailurePolicy.js'
 import { readFile } from 'node:fs/promises'
@@ -243,9 +245,7 @@ test('final acceptance: single, multiple and comprehensive skills, resume, retri
       await expect(page).toHaveURL(new RegExp(`/evaluations/${sid}$`))
       await approveWithApi(page, sid)
       await page.reload()
-      await expect(page.getByRole('heading', { name: 'Nhận xét từng câu' })).toBeVisible({
-        timeout: 45000,
-      })
+      await expectQuestionComments(page, sid, { locale: 'en' })
       const evidence = await call(`/api/v1/sessions/${sid}/evidence`, learner)
       expect(evidence.items).toHaveLength(count)
       for (const answer of answers)
@@ -268,15 +268,20 @@ test('final acceptance: single, multiple and comprehensive skills, resume, retri
       expect(Number(record.overall_result_pct)).toBe(100)
     }
     await page.goto('/competency')
-    await expect(page.getByRole('heading', { name: 'Nhận xét', exact: true })).toBeVisible({
+    await expect(
+      page.getByRole('heading', { name: en.ui.evaluation.commentsTitle, exact: true }),
+    ).toBeVisible({
       timeout: 45000,
     })
-    await expect(page.getByRole('heading', { name: 'Xu hướng qua các bài' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: en.ui.charts.trendTitle })).toBeVisible()
+    expect(history.every((record) => record.purpose === 'PRACTICE')).toBe(true)
     const cumulative = await call('/api/v1/sessions/competency/cumulative', learner)
-    expect(cumulative.summary.finalized_assessments).toBe(3)
-    expect(cumulative.concepts.length).toBeGreaterThan(0)
+    expect(cumulative.summary.finalized_assessments).toBe(0)
+    expect(cumulative.concepts).toEqual([])
     await page.reload()
-    await expect(page.getByRole('heading', { name: 'Nhận xét', exact: true })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: en.ui.evaluation.commentsTitle, exact: true }),
+    ).toBeVisible()
     expect(await call('/api/v1/sessions/competency/cumulative', learner)).toEqual(cumulative)
     expect(
       unexpectedWebkitPageErrors(errors, {

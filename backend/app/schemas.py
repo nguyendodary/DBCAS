@@ -208,6 +208,26 @@ class AccountRoleAuditItem(BaseModel):
 # ---------- sessions ----------
 
 
+class AbilityEstimate(BaseModel):
+    """Estimated adaptive ability; deliberately not an official score."""
+
+    band: Literal["EASY", "MEDIUM", "HARD"]
+    index: float = Field(ge=1, le=5)
+    confidence: Literal["low", "medium", "high"]
+    evidence_count: int = Field(ge=0)
+    provisional: bool = True
+
+
+class StudySuggestion(BaseModel):
+    """A below-benchmark concept reused from the existing gap path."""
+
+    concept_id: int
+    concept_code: str
+    concept_name: str
+    subject_area: str
+    reason: str = "below_target"
+
+
 class SessionSummary(BaseModel):
     """One of the learner's own sessions — history list and pickers."""
 
@@ -215,13 +235,17 @@ class SessionSummary(BaseModel):
     assessment_id: Optional[int]
     assessment_title: str
     status: str  # 'in_progress' | 'completed' | 'timed_out'
+    purpose: Literal["TEST", "PRACTICE"] = "PRACTICE"
     locale: str = "en"
     result_release_policy: ReleasePolicy = "HUMAN_VERIFIED"
     release_status: str = "published"
     selected_concept_ids: list[int] = []
     difficulty: Optional[str] = None
     assembly_mode: Optional[str] = None
+    runner_mode: Optional[str] = None
+    result_kind: Optional[str] = None
     adaptive_progress: Optional[dict] = None
+    ability_estimate: Optional[AbilityEstimate] = None
     started_at: datetime
     expires_at: datetime
     submitted_at: Optional[datetime] = None
@@ -233,6 +257,16 @@ class SessionSummary(BaseModel):
     overall_result_pct: Optional[Decimal] = None
     concepts: list["ConceptCompetencyItem"] = []
     provisional: bool = False
+    # FIXED-paper integrity state; also exposed to the admin drill-down.
+    tab_leave_count: int = 0
+    cancelled_at: Optional[datetime] = None
+    cancel_reason: Optional[str] = None
+    # PR 3B-2 result metadata; defaulted so LEGACY responses stay identical.
+    result_version: Optional[int] = None
+    is_current: bool = False
+    review_status: Optional[str] = None
+    review_window_expires_at: Optional[datetime] = None
+    can_request_review: bool = False
 
 
 # ---------- assessment / grading ----------
@@ -322,12 +356,26 @@ class CumulativeConceptItem(ConceptCompetencyItem):
     meeting_target_assessments: int = 0
 
 
+class CumulativeAdaptiveItem(BaseModel):
+    """One published continuous-adaptive TEST estimate; never merged with %."""
+
+    session_id: int
+    assessment_title: str
+    started_at: datetime
+    submitted_at: Optional[datetime] = None
+    band: str
+    ability_index: float
+    confidence: str
+    evidence_count: int
+
+
 class CumulativeCompetencyResult(BaseModel):
     learner_id: int
     concepts: list[CumulativeConceptItem]
     gaps: list[CumulativeConceptItem]
     categories: list[CompetencyCategory] = []
     summary: ProfileSummary = ProfileSummary()
+    adaptive_estimates: list[CumulativeAdaptiveItem] = []
 
 
 # ---------- skill gaps (UC17) ----------
@@ -459,6 +507,21 @@ class RunSqlRequest(BaseModel):
     sql: str = Field(min_length=1, max_length=SQL_ANSWER_MAX_LEN)
 
 
+class StatementResult(BaseModel):
+    """One statement's outcome in a multi-statement run (additive contract)."""
+
+    index: int
+    kind: str = "read_only"
+    command: str = ""
+    row_count: int = 0
+    columns: list[str] = Field(default_factory=list)
+    column_types: list[str] = Field(default_factory=list)
+    rows: list[list] = Field(default_factory=list)
+    execution_time_ms: int = 0
+    error_type: Optional[str] = None
+    error_message: Optional[str] = None
+
+
 class SqlRunResult(BaseModel):
     column_types: list[str] = Field(default_factory=list)
     """Sanitized sandbox execution result — no container or server details."""
@@ -470,6 +533,12 @@ class SqlRunResult(BaseModel):
     execution_time_ms: int = 0
     error_type: Optional[str] = None
     error_message: Optional[str] = None
+    # Additive fields — old clients ignore them and keep working unchanged.
+    mode: str = "read_only"
+    statements: list[StatementResult] = Field(default_factory=list)
+    error_statement_index: Optional[int] = None
+    error_line: Optional[int] = None
+    error_column: Optional[int] = None
 
 
 # ---------- admin cohort analytics (UC11 / Admin story 9) ----------
@@ -928,6 +997,7 @@ class ServedQuestion(BaseModel):
     seq_no: int
     question_id: int
     question_type: str  # 'mcq' | 'sql' | 'essay'
+    source: str = "bank"
     content_locale: str = "en"
     prompt: str
     difficulty_level: int
@@ -949,6 +1019,7 @@ class SessionStateResult(BaseModel):
     session_id: int
     assessment_id: Optional[int]
     assessment_title: str
+    purpose: Literal["TEST", "PRACTICE"] = "PRACTICE"
     question_source: Optional[str] = None
     generation_fallback: bool = False
     bank_mixed: bool = False
@@ -964,7 +1035,11 @@ class SessionStateResult(BaseModel):
     selected_concept_ids: list[int] = []
     difficulty: Optional[str] = None
     assembly_mode: Optional[str] = None
+    runner_mode: Optional[str] = None
+    result_kind: Optional[str] = None
     adaptive_progress: Optional[dict] = None
+    ability_estimate: Optional[AbilityEstimate] = None
+    study_suggestions: list[StudySuggestion] = []
     status: str
     started_at: datetime
     expires_at: datetime
@@ -976,6 +1051,11 @@ class SessionStateResult(BaseModel):
     answered_count: int
     current_question: Optional[ServedQuestion] = None
     done: bool  # finalized or max_questions reached
+    result_version: Optional[int] = None
+    is_current: bool = False
+    review_status: Optional[str] = None
+    review_window_expires_at: Optional[datetime] = None
+    can_request_review: bool = False
 
 
 class SubmissionResult(BaseModel):
@@ -989,6 +1069,145 @@ class ServeResult(BaseModel):
 
     done: bool
     question: Optional[ServedQuestion] = None
+
+
+# ---------- FIXED paper: free navigation, single final submit ----------
+
+
+class PaperDraftSaveRequest(BaseModel):
+    """By-seq draft save; reuses the legacy answer validation and revision chain."""
+
+    model_config = ConfigDict(extra="forbid")
+    selected_option_id: Optional[int] = None
+    sql_answer: Optional[str] = Field(default=None, max_length=SQL_ANSWER_MAX_LEN)
+    essay_answer: Optional[str] = Field(default=None, max_length=30000)
+    revision: int = Field(ge=1)
+
+
+class PaperFlagRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    flagged: bool
+    revision: int = Field(ge=0)
+
+
+class PaperQuestionMeta(BaseModel):
+    """Palette metadata only — no prompt, options, keys or scores."""
+
+    seq_no: int
+    question_id: int
+    question_type: str
+    answered: bool = False
+    flagged: bool = False
+    opened: bool = False
+    draft_revision: int = 0
+
+
+class PaperMetadata(BaseModel):
+    session_id: int
+    runner_mode: str = "fixed"
+    status: str
+    assessment_title: str
+    started_at: datetime
+    expires_at: datetime
+    server_now: datetime
+    remaining_seconds: int
+    question_count: int
+    answered_count: int
+    flagged_count: int
+    last_opened_seq: Optional[int] = None
+    questions: list[PaperQuestionMeta] = Field(default_factory=list)
+    tab_leave_count: int = 0
+    tab_leave_grace_seconds: int = 3
+    tab_leave_violation_limit: int = 3
+
+
+class PaperTabLeaveRequest(BaseModel):
+    """Client-reported focus event; the server supplies both timestamps."""
+
+    model_config = ConfigDict(extra="forbid")
+    event: Literal["leave", "return"]
+    event_id: UUID
+    leave_event_id: Optional[UUID] = None
+
+
+class PaperTabLeaveState(BaseModel):
+    """Authoritative anti-cheat state after one reported event."""
+
+    session_id: int
+    status: str
+    violation_count: int
+    violation_limit: int
+    grace_seconds: int
+    counted: bool = False
+    warning_level: int = 0
+    cancelled: bool = False
+    cancel_reason: Optional[str] = None
+    server_now: datetime
+
+
+class PaperOption(BaseModel):
+    """No is_correct — correctness is never exposed before final submit."""
+
+    option_id: int
+    option_label: str
+    option_text: str
+
+
+class PaperQuestionView(BaseModel):
+    """Sanitized question content for one seq; the learner's own draft only."""
+
+    seq_no: int
+    question_id: int
+    question_type: str
+    content_locale: str = "en"
+    prompt: str
+    options: list[PaperOption] = Field(default_factory=list)
+    schema_sql: Optional[str] = None
+    draft: Optional[dict] = None
+    draft_revision: int = 0
+    answered: bool = False
+    flagged: bool = False
+    flag_revision: int = 0
+    first_opened_at: Optional[datetime] = None
+    remaining_seconds: int
+    server_now: datetime
+
+
+class PaperDraftResult(BaseModel):
+    seq_no: int
+    revision: int
+    saved_at: Optional[datetime] = None
+    answered: bool = False
+
+
+class PaperFlagResult(BaseModel):
+    seq_no: int
+    flagged: bool
+    revision: int
+
+
+class PaperSubmitRequest(BaseModel):
+    """Optional idempotency key; repeated final submit returns the summary."""
+
+    model_config = ConfigDict(extra="forbid")
+    request_id: Optional[UUID] = None
+
+
+class PaperSubmitResult(BaseModel):
+    status: str
+    submitted_at: Optional[datetime] = None
+    answered_count: int
+    unanswered_count: int
+    flagged_count: int
+    final: bool = True
+    next: str
+    cancelled: bool = False
+    cancel_reason: Optional[str] = None
+    result_version: Optional[int] = None
+    is_current: bool = False
+    review_status: Optional[str] = None
+    review_window_expires_at: Optional[datetime] = None
+    can_request_review: bool = False
 
 
 class EvidenceRubric(BaseModel):
@@ -1027,7 +1246,10 @@ class EvidenceResult(BaseModel):
     session_id: int
     status: str
     provisional: bool = False
+    result_kind: Optional[str] = None
     adaptive_progress: Optional[dict] = None
+    ability_estimate: Optional[AbilityEstimate] = None
+    study_suggestions: list[StudySuggestion] = []
     items: list[EvidenceItem]
 
 
@@ -1096,3 +1318,237 @@ class QuestionCandidateItem(BaseModel):
 class QuestionCandidateDetail(QuestionCandidateItem):
     payload: dict
     validation_detail: Optional[dict] = None
+    # Surfaced next to the question so a reviewer can judge the citation
+    # without unpacking the draft payload.
+    quote: Optional[str] = None
+    citation_support: Optional[Literal["ok", "weak"]] = None
+    citation_warning: Optional[str] = None
+
+
+# ---------- admin course documents (migration 023) ----------
+
+
+class DocumentUploadRequest(BaseModel):
+    """A TXT/MD/PDF supplied as base64; the server never stores the file."""
+
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1, max_length=300)
+    filename: str = Field(min_length=1, max_length=255)
+    content_base64: str = Field(min_length=4)
+    clo_ids: list[Annotated[int, Field(strict=True, gt=0)]] = Field(default_factory=list, max_length=50)
+
+
+class DocumentCloSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    clo_ids: list[Annotated[int, Field(strict=True, gt=0)]] = Field(default_factory=list, max_length=50)
+
+
+class DocumentApprovalRequest(BaseModel):
+    """Explicit admin confirmation required before a document can generate drafts.
+
+    The confirmation event is recorded on approval through the existing
+    ``approved_by`` (admin id) and ``approved_at`` (timestamp) columns; no new
+    migration is needed.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    confirm_no_personal_data: Literal[True]
+
+    @field_validator("confirm_no_personal_data", mode="before")
+    @classmethod
+    def explicit_confirmation(cls, value):
+        if type(value) is not bool or value is not True:
+            raise ValueError("An explicit 'no personal data' confirmation is required")
+        return value
+
+
+class DocumentCandidateGenerateRequest(BaseModel):
+    """Draft questions from explicitly selected, approved chunks for one CLO."""
+
+    model_config = ConfigDict(extra="forbid")
+    clo_id: int = Field(gt=0, strict=True)
+    concept_id: int = Field(gt=0, strict=True)
+    document_ids: list[Annotated[int, Field(strict=True, gt=0)]] = Field(min_length=1, max_length=20)
+    question_type: Literal["mcq", "sql", "essay"]
+    count: int = Field(default=1, ge=1, le=3, strict=True)
+    request_id: Optional[UUID] = None
+    difficulty: Literal["EASY", "MEDIUM", "HARD"] = "EASY"
+    locale: Literal["en", "vi"] = "en"
+
+
+class DocumentChunkResult(BaseModel):
+    chunk_id: int
+    ordinal: int
+    page_from: Optional[int] = None
+    page_to: Optional[int] = None
+    heading: Optional[str] = None
+    text: str
+    text_hash: str
+    char_count: int
+
+
+class DocumentCloResult(BaseModel):
+    clo_id: int
+    clo_code: str
+    title: str
+    status: str
+
+
+class DocumentSummary(BaseModel):
+    document_id: int
+    title: str
+    mime_type: str
+    original_filename: Optional[str] = None
+    sha256: str
+    char_count: int
+    page_count: Optional[int] = None
+    chunk_count: int
+    status: str
+    text_policy_version: str
+    uploaded_by: int
+    uploaded_at: datetime
+    approved_at: Optional[datetime] = None
+
+
+class DocumentDetail(DocumentSummary):
+    chunks: list[DocumentChunkResult] = []
+    clos: list[DocumentCloResult] = []
+
+# ---------- PR 3B-3: review requests and administrator queue ----------
+
+
+class ReviewRequestCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=10, max_length=2000)
+
+
+class ReviewRequestView(BaseModel):
+    review_request_id: int
+    session_id: int
+    learner_id: int
+    origin: str
+    status: str
+    reason: str
+    base_result_version_id: int
+    requested_at: datetime
+    window_expires_at: Optional[datetime] = None
+    claimed_by: Optional[int] = None
+    claimed_at: Optional[datetime] = None
+    claim_expires_at: Optional[datetime] = None
+    resolved_by: Optional[int] = None
+    resolved_at: Optional[datetime] = None
+    resolution_note: Optional[str] = None
+    regraded_result_version_id: Optional[int] = None
+    revision: int
+
+
+class UserReviewRequestView(BaseModel):
+    review_request_id: int
+    session_id: int
+    learner_id: int
+    origin: str
+    status: str
+    reason: str
+    base_result_version_id: int
+    requested_at: datetime
+    window_expires_at: Optional[datetime] = None
+    claimed_at: Optional[datetime] = None
+    claim_expires_at: Optional[datetime] = None
+    resolved_at: Optional[datetime] = None
+    regraded_result_version_id: Optional[int] = None
+    revision: int
+    v2_state: Literal["NONE", "ANALYSIS_PENDING", "ANALYSIS_FAILED_V1_KEPT", "OFFICIAL"] = Field(
+        json_schema_extra={"readOnly": True},
+    )
+
+
+class ReviewQueueItem(ReviewRequestView):
+    learner_name: str
+    learner_email: str
+    session_status: str
+
+
+class QuestionReportView(BaseModel):
+    question_report_id: int
+    attempt_id: int
+    question_id: int
+    category: str
+    details: str
+    status: str
+    resolution_note: Optional[str] = None
+    resolved_by: Optional[int] = None
+    resolved_at: Optional[datetime] = None
+
+
+class ReviewDeviationView(BaseModel):
+    deviation_id: int
+    attempt_id: int
+    criterion_snapshot_id: Optional[int] = None
+    ai_score: Decimal
+    reviewed_score: Decimal
+    max_points: Decimal
+    deviation_ratio: Decimal
+    reason: str
+    first_reviewer_id: int
+    second_reviewer_id: Optional[int] = None
+    confirmation: str
+    created_at: datetime
+
+
+class ReviewRequestDetail(ReviewQueueItem):
+    base_result_version: Optional[int] = None
+    base_publication: Optional[str] = None
+    published_at: Optional[datetime] = None
+    assessment_title: Optional[str] = None
+    analysis_status: Optional[str] = None
+    question_reports: list[QuestionReportView] = []
+    deviations: list[ReviewDeviationView] = []
+
+
+class ReviewClaimRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int = Field(ge=0)
+
+
+class ReviewCriterionScore(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    attempt_id: int
+    criterion_snapshot_id: int
+    score: Decimal
+    reason: str = Field(min_length=10, max_length=2000)
+
+
+class ReviewDecisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int = Field(ge=0)
+    outcome: Literal["REJECT", "APPROVE"]
+    note: str = Field(min_length=10, max_length=2000)
+    criterion_scores: list[ReviewCriterionScore] = []
+
+
+class QuestionReportCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    attempt_id: int
+    category: Literal["WRONG_ANSWER", "WRONG_QUESTION", "AMBIGUOUS", "TECHNICAL"]
+    details: str = Field(min_length=10, max_length=2000)
+
+
+class QuestionReportResolve(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["ACCEPTED", "REJECTED"]
+    note: str = Field(min_length=10, max_length=2000)
+
+
+class ReviewDeviationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    attempt_id: int
+    criterion_snapshot_id: Optional[int] = None
+    reviewed_score: Decimal
+    reason: str = Field(min_length=10, max_length=4000)
+    second_reviewer_id: Optional[int] = None
+
+
+class ReviewDeviationConfirmation(BaseModel):
+    deviation_id: int
+    confirmed_by: int
+    confirmed_at: datetime

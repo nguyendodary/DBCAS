@@ -1,41 +1,89 @@
 """Published multi-assessment evidence; deterministic and provider independent."""
 from collections import defaultdict
 from decimal import Decimal, ROUND_HALF_UP
+from types import SimpleNamespace
 
 from ..repositories import AssessmentRepository, CompetencyRepository
 from .competency_service import _aggregate, category_display
 from .evidence_context import concept_context, targets_for_session
 from .grading_review import is_published
+from .result_version import current_scores, is_ai_official
 
 CENT = Decimal("0.01")
 
 
+def is_test_evidence(session):
+    """Only server-created TEST rows count; backfill is history-only."""
+    return session.purpose == "TEST" and session.purpose_source == "SERVER"
+
+
+def is_adaptive_estimate(session):
+    snapshot = session.config_snapshot or {}
+    return is_test_evidence(session) and (
+        snapshot.get("result_kind") == "estimated_ability"
+        and snapshot.get("runner_mode") == "adaptive"
+    )
+
+
 def is_official(session):
-    """Practice runs are learning evidence and never official competency.
+    """Table 1: published server TEST rows with an official percentage.
 
-    Legacy sessions without an assembly mode retain their historical formal
-    treatment; explicit PRACTICE and ADAPTIVE selections are excluded.
+    Continuous adaptive rows go to the separate estimated-ability table.
+    Formal adaptive sessions are intentionally in neither table in this PR.
     """
-    return bool((session.config_snapshot or {}).get("learner_defined")) or (session.config_snapshot or {}).get("assembly_mode") not in ("PRACTICE", "ADAPTIVE")
+    snapshot = session.config_snapshot or {}
+    official_pointer = (is_ai_official(session)
+                        and getattr(session, "current_result_version_id", None) is not None)
+    return (
+        is_test_evidence(session)
+        and (is_published(session) or official_pointer)
+        and not is_adaptive_estimate(session)
+        and snapshot.get("assembly_mode") != "ADAPTIVE"
+    )
 
 
-def aggregate_sessions(sessions, attempts_by_session, targets_by_session):
+def is_pending_official(session):
+    """Pending counterpart of table 1, used by dashboard counts."""
+    snapshot = session.config_snapshot or {}
+    return (
+        is_test_evidence(session)
+        and not is_published(session)
+        and not is_adaptive_estimate(session)
+        and snapshot.get("assembly_mode") != "ADAPTIVE"
+    )
+
+
+def aggregate_sessions(sessions, attempts_by_session, targets_by_session,
+                       version_scores_by_session=None):
     """Pool point totals, not session percentages; keep evidence provenance.
 
     Repeated assessments count as separate observations without silently
     replacing earlier evidence. A multi-tag item contributes fully to each
     confirmed concept, following the established session scoring formula.
     Benchmarks are weighted by possible points where a target was defined.
-    Practice sessions are excluded so practice scores never enter official
-    competency.
+    Only published server TEST rows are included, so learning-only PRACTICE
+    sessions never enter official competency. AI-official sessions take their
+    scores from the current result version; LEGACY sessions keep attempt.score.
     """
     totals = {}
+    version_scores_by_session = version_scores_by_session or {}
     for session in sorted(sessions, key=lambda s: (s.started_at, s.session_id)):
-        if not is_published(session) or not is_official(session):
+        if not is_official(session):
             continue
-        evidence = [a for a in attempts_by_session.get(session.session_id, [])
-                    if a.submitted_at is not None and a.score is not None
-                    and a.grading_status == "graded"]
+        scores = version_scores_by_session.get(session.session_id) or {}
+        if scores:
+            evidence = []
+            for attempt in attempts_by_session.get(session.session_id, []):
+                if (attempt.submitted_at is None
+                        or attempt.attempt_id not in scores):
+                    continue
+                scored = SimpleNamespace(**vars(attempt))
+                scored.score = scores[attempt.attempt_id]
+                evidence.append(scored)
+        else:
+            evidence = [a for a in attempts_by_session.get(session.session_id, [])
+                        if a.submitted_at is not None and a.score is not None
+                        and a.grading_status == "graded"]
         agg = _aggregate(evidence)
         targets = targets_by_session.get(session.session_id, {})
         for cid, item in agg.items():
@@ -62,15 +110,46 @@ def aggregate_sessions(sessions, attempts_by_session, targets_by_session):
 
 
 def profile(db, learner_id):
-    from ..schemas import CumulativeCompetencyResult, CumulativeConceptItem, ProfileSummary
+    from ..schemas import (
+        CumulativeAdaptiveItem,
+        CumulativeCompetencyResult,
+        CumulativeConceptItem,
+        ProfileSummary,
+    )
+    from .continuous_adaptive import estimate
+
     repo = AssessmentRepository(db)
-    sessions = [s for s in repo.sessions_for_learner(learner_id)
-                if is_published(s) and is_official(s)]
+    all_sessions = repo.sessions_for_learner(learner_id)
+    sessions = [s for s in all_sessions if is_official(s)]
+    adaptive_sessions = [s for s in all_sessions
+                         if is_adaptive_estimate(s) and is_published(s)]
     grouped = defaultdict(list)
-    for attempt in repo.history_attempts([s.session_id for s in sessions]):
+    for attempt in repo.history_attempts(
+        [s.session_id for s in sessions] + [s.session_id for s in adaptive_sessions]
+    ):
         grouped[attempt.session_id].append(attempt)
     targets = {s.session_id: targets_for_session(s, CompetencyRepository(db)) for s in sessions}
-    totals = aggregate_sessions(sessions, grouped, targets)
+    version_scores = {s.session_id: current_scores(db, s) for s in sessions}
+    totals = aggregate_sessions(sessions, grouped, targets, version_scores)
+    adaptive_estimates = []
+    for session in adaptive_sessions:
+        estimate_result = estimate(session, grouped.get(session.session_id, []))
+        if estimate_result is None:
+            continue
+        adaptive_estimates.append(
+            CumulativeAdaptiveItem(
+                session_id=session.session_id,
+                assessment_title=(session.config_snapshot or {}).get(
+                    "title", session.assessment.title if session.assessment else ""
+                ),
+                started_at=session.started_at,
+                submitted_at=session.submitted_at,
+                band=estimate_result["band"],
+                ability_index=estimate_result["index"],
+                confidence=estimate_result["confidence"],
+                evidence_count=estimate_result["evidence_count"],
+            )
+        )
     items = []
     for cid, slot in sorted(totals.items()):
         c = slot["concept"]
@@ -86,6 +165,7 @@ def profile(db, learner_id):
     gaps = sorted([i for i in items if i.below_target], key=lambda i: (-(i.target_pct - i.competency_pct), i.concept_id))
     return CumulativeCompetencyResult(learner_id=learner_id, concepts=items, gaps=gaps,
         categories=category_display(items),
+        adaptive_estimates=adaptive_estimates,
         summary=ProfileSummary(assessed_concepts=len(items), benchmarked_concepts=len(benchmarked),
             meeting_target=sum(not i.below_target for i in benchmarked),
             unbenchmarked_concepts=len(items) - len(benchmarked), finalized_assessments=len(sessions)))

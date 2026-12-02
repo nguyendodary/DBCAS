@@ -1,4 +1,5 @@
 import { start as beginPractice, approveWithApi } from './practice-harness.js'
+import { commentsHeading, languageMenuItem, expectQuestionComments } from './locale-helpers.js'
 import { test, expect } from './browser-fixture.js'
 import fs from 'node:fs/promises'
 
@@ -96,12 +97,7 @@ for (const locale of ['en', 'vi'])
         const selected = await page.getByRole('radio').first().inputValue()
         for (const uiLocale of [locale === 'vi' ? 'en' : 'vi', locale]) {
           await page.getByRole('button', { name: /^(Language|Ngôn ngữ)$/ }).click()
-          await page
-            .getByRole('menuitemradio', {
-              name: uiLocale === 'vi' ? 'Tiếng Việt' : 'English',
-              exact: true,
-            })
-            .click()
+          await languageMenuItem(page, uiLocale).click()
           const projected = await api(`/api/v1/sessions/${sid}?display_locale=${uiLocale}`)
           await expect(
             page.getByText(projected.current_question.prompt, { exact: true }),
@@ -177,16 +173,13 @@ for (const locale of ['en', 'vi'])
     for (const [index, item] of evidence.items.entries())
       await expect(historyCards.nth(index).getByText(item.prompt, { exact: true })).toBeVisible()
     await page.goto(`/evaluations/${sid}`)
-    await expect(page.getByRole('heading', { name: 'Nhận xét từng câu' })).toBeVisible()
+    await expectQuestionComments(page, sid, { locale })
     const evaluation = await api(`/api/v1/evaluations/attempts/${sid}`)
     expect(evaluation.result.evaluation.question_comments).toHaveLength(13)
     expect(evaluation.result.evaluation.question_comments.map((item) => item.question_id)).toEqual(
       evidence.items.map((item) => item.question_id),
     )
-    const feedbackRows = page
-      .getByRole('heading', { name: 'Nhận xét từng câu' })
-      .locator('..')
-      .locator('ol > li')
+    const feedbackRows = commentsHeading(page, locale).locator('..').locator('ol > li')
     await expect(feedbackRows).toHaveCount(13)
     for (const [index, comment] of evaluation.result.evaluation.question_comments.entries())
       await expect(

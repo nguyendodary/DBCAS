@@ -5,7 +5,9 @@
   "description": "Local DBCAS practice app and quality checks.",
   "scripts": {
     "start": "node scripts/local.mjs",
+    "demo:snapshot": "node scripts/demo-seed-snapshot.mjs",
     "env:check": "node scripts/env-check.mjs",
+    "llm:check": "node scripts/llm-check.mjs",
     "secrets:scan": "node scripts/run_py.mjs scripts/scan_secrets.py",
     "test:secrets": "node scripts/run_py.mjs -m unittest discover -s scripts/tests -p test_secret_scan.py",
     "stop": "node scripts/local.mjs stop",
@@ -21,7 +23,10 @@
     "ui:contrast": "node scripts/check_contrast.mjs",
     "inventory:check": "node scripts/inventory.mjs check",
     "inventory:write": "node scripts/inventory.mjs write",
-    "docs:verify-word": "node scripts/run_py.mjs --prefer-tools scripts/verify_word.py"
+    "docs:verify-word": "node scripts/run_py.mjs scripts/verify_submission_docs.py",
+    "docs:build": "node scripts/run_py.mjs scripts/build_submission_docs.py",
+    "docs:finalize": "node scripts/run_py.mjs scripts/finalize_submission_docs.py",
+    "docs:verify-word:v12": "node scripts/run_py.mjs --prefer-tools scripts/verify_word.py"
   },
   "devDependencies": {
     "@mermaid-js/mermaid-cli": "12.2.0",

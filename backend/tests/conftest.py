@@ -27,12 +27,35 @@ TEST_RUN_ID = os.environ.setdefault("DBCAS_TEST_RUN_ID", uuid.uuid4().hex)
 def _docker_ok() -> bool:
     if not shutil.which("docker"):
         return False
-    try:
-        docker_command("info", timeout=15)
-        return True
-    except Exception as exc:
-        print(f"Docker readiness failed: {exc}", file=sys.stderr)
-        return False
+    started = time.monotonic()
+    deadline = started + 60
+    delay = 1
+    attempt = 0
+    while (remaining := deadline - time.monotonic()) > 0:
+        attempt += 1
+        attempt_started = time.monotonic()
+        try:
+            docker_command("info", timeout=min(15, remaining))
+        except Exception as exc:
+            now = time.monotonic()
+            print(
+                f"Docker readiness attempt {attempt} failed after {now - attempt_started:.1f}s "
+                f"(elapsed {now - started:.1f}s): {exc}",
+                file=sys.stderr,
+            )
+            remaining = deadline - now
+            if remaining > 0:
+                time.sleep(min(delay, remaining))
+                delay = min(delay * 2, 8)
+        else:
+            now = time.monotonic()
+            print(
+                f"Docker readiness attempt {attempt} succeeded after {now - attempt_started:.1f}s "
+                f"(elapsed {now - started:.1f}s)",
+                file=sys.stderr,
+            )
+            return True
+    return False
 
 
 def _run_postgres_container(
@@ -118,7 +141,9 @@ def _start_test_sandbox() -> str:
     docker_command("build", "-q", "-t", "dbcas-sandbox-test", str(ROOT / "sandbox"), timeout=180)
     name = f"dbcas-sandbox-{uuid.uuid4().hex[:8]}"
     admin_dsn = _run_postgres_container(
-        name, "dbcas-sandbox-test", {"SANDBOX_LEARNER_PASSWORD": "test"}, "postgres"
+        name, "dbcas-sandbox-test",
+        {"SANDBOX_LEARNER_PASSWORD": "test", "SANDBOX_WRITABLE_PASSWORD": "learner_rw_dev"},
+        "postgres",
     )
     # The init script creates learner_ro after the server accepts TCP — wait
     # for the role to actually authenticate before tests use it.
@@ -142,10 +167,15 @@ if _docker_ok():
     os.environ["SANDBOX_URL"] = _sandbox_admin_dsn.replace(
         "postgres:test@", "learner_ro:test@"
     )
+    # Demo writable role uses its documented default password in the test image.
+    os.environ["SANDBOX_WRITABLE_URL"] = _sandbox_admin_dsn.replace(
+        "postgres:test@", "learner_rw:learner_rw_dev@"
+    )
     os.environ["JWT_SECRET"] = "test-secret-not-for-production-123456"
     os.environ["ACCESS_TOKEN_EXPIRE_MINUTES"] = "60"
     # Local credentials never enter the automated application's configuration.
     # Integration tests explicitly inject a real service with MockTransport.
+    os.environ["LLM_PROVIDER"] = "openai_compatible"
     os.environ["LLM_API_KEY"] = ""
     os.environ["LLM_BASE_URL"] = ""
     os.environ["LLM_MODEL"] = ""
@@ -194,11 +224,12 @@ def clean_db():
             "password_reset_audit", "password_reset_token",
             "grading_job", "oauth_handoff", "login_throttle",
             "attempt", "selection_log", "question_candidate",
+            "question_evidence", "document_clo", "document_chunk", "course_document",
             "concept_competency", "competency_gap",
             "assessment_session", "assessment_blueprint",
             "assessment_concept", "assessment",
             "mcq_option", "sql_test_dataset", "rubric", "llm_cache",
-            "question_concept", "concept_dependency", "clo_concept",
+            "question_clo", "question_concept", "concept_dependency", "clo_concept",
             "course_learning_outcome",
             "concept", "question",
             "account_role", "user_profile", "account_identity",

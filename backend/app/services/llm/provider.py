@@ -13,7 +13,7 @@ immediately.
 """
 
 import logging
-from copy import deepcopy
+from copy import copy, deepcopy
 import time
 from dataclasses import dataclass
 from typing import Any, Optional, Protocol
@@ -69,6 +69,13 @@ class StructuredRequest:
     max_tokens: Optional[int] = None
 
 
+# Optional request fields that a compatible provider may reject with 400/422.
+# They are retried once without these fields; domain validation is unchanged.
+OPTIONAL_REQUEST_FIELDS = frozenset({
+    "response_format", "seed", "max_tokens", "max_completion_tokens", "reasoning_effort",
+})
+
+
 class LLMProvider(Protocol):
     """What grading services depend on — swap implementations freely."""
 
@@ -104,9 +111,10 @@ class ChatCompletionsProvider:
         self._sleep = sleeper
 
     def with_budget(self, *, timeout_seconds, max_retries):
-        return ChatCompletionsProvider(self._base_url, self._api_key,
-            timeout_seconds=min(self._timeout, timeout_seconds), max_retries=min(self._max_retries, max_retries),
-            backoff_seconds=self._backoff, transport=self._transport, sleeper=self._sleep)
+        provider = copy(self)
+        provider._timeout = min(self._timeout, timeout_seconds)
+        provider._max_retries = max(0, min(self._max_retries, max_retries))
+        return provider
 
     # ---------- public API ----------
 
@@ -140,19 +148,8 @@ class ChatCompletionsProvider:
             if "max_tokens" in body:
                 body["max_completion_tokens"] = body.pop("max_tokens")
 
-        # OpenRouter can route a strict JSON task to a reasoning model which
-        # consumes the entire output allowance without producing an answer.
-        # Ask for the smallest visible reasoning budget up front: the current
-        # free model rejects reasoning-disabled requests with HTTP 400, and a
-        # protocol retry would silently consume another metered call. Other
-        # compatible endpoints must never receive vendor-only parameters.
-        if urlsplit(self._base_url).hostname == "openrouter.ai":
-            # A default seed is optional and excludes otherwise compatible
-            # endpoints when require_parameters enforces structured output.
-            body.pop("seed", None)
-            body["reasoning"] = {"effort": "minimal"}
-            body["provider"] = {"require_parameters": True}
-
+        # No vendor-specific parameters are sent to any compatible provider.
+        # Optional fields rejected with 400/422 are dropped by _post_with_retries.
         response = self._post_with_retries(body)
         return self._extract_content(response)
 
@@ -169,6 +166,7 @@ class ChatCompletionsProvider:
             "Content-Type": "application/json",
         }
         attempt = 0
+        optional_retried = False
         while True:
             attempt += 1
             try:
@@ -183,7 +181,7 @@ class ChatCompletionsProvider:
                 raise LLMError(
                     LLMError.TIMEOUT,
                     "The AI grading service timed out",
-                )
+                ) from None
             except httpx.HTTPError:
                 if attempt <= self._max_retries:
                     self._sleep(self._backoff * attempt)
@@ -191,7 +189,7 @@ class ChatCompletionsProvider:
                 raise LLMError(
                     LLMError.UNAVAILABLE,
                     "The AI grading service is unavailable",
-                )
+                ) from None
 
             if resp.status_code < 400:
                 try:
@@ -200,16 +198,13 @@ class ChatCompletionsProvider:
                     raise LLMError(
                         LLMError.INVALID_RESPONSE,
                         "The AI grading service returned an unreadable response",
-                    )
+                    ) from None
                 if not isinstance(payload, dict):
                     raise LLMError(LLMError.INVALID_RESPONSE, "The AI grading service returned a malformed response")
                 # Some compatible gateways report an upstream failure in an
                 # HTTP 200 envelope. It is never a successful completion.
                 if payload.get("error"):
-                    error = payload["error"]
-                    code = error.get("code") if isinstance(error, dict) else None
-                    kind = LLMError.RATE_LIMITED if code == 429 else LLMError.PROVIDER_ERROR
-                    raise LLMError(kind, "The AI provider did not complete the request")
+                    self._raise_envelope_error(payload["error"])
                 return payload
 
             if resp.status_code in (401, 403):
@@ -217,6 +212,24 @@ class ChatCompletionsProvider:
                     LLMError.AUTH_FAILED,
                     "The AI grading service rejected the configured credentials",
                 )
+            if resp.status_code == 402:
+                raise LLMError(
+                    LLMError.INSUFFICIENT_CREDITS,
+                    "The AI grading service has insufficient credits",
+                )
+            if resp.status_code == 408:
+                raise LLMError(LLMError.TIMEOUT, "The AI grading service timed out")
+            if resp.status_code in (400, 422) and not optional_retried:
+                present = sorted(OPTIONAL_REQUEST_FIELDS.intersection(body))
+                if present:
+                    optional_retried = True
+                    logger.warning(
+                        "LLM provider rejected optional fields %s (HTTP %s); retrying once without them",
+                        ",".join(present), resp.status_code,
+                    )
+                    for field in present:
+                        body.pop(field)
+                    continue
             if resp.status_code == 429:
                 if attempt <= self._max_retries:
                     self._sleep(self._backoff * attempt)
@@ -234,6 +247,22 @@ class ChatCompletionsProvider:
                 LLMError.PROVIDER_ERROR,
                 f"The AI grading service rejected the request (HTTP {resp.status_code})",
             )
+
+    @staticmethod
+    def _raise_envelope_error(error):
+        """Map an error inside an HTTP 200 envelope without logging its content."""
+        code = error.get("code") if isinstance(error, dict) else None
+        if code in (401, 403):
+            kind = LLMError.AUTH_FAILED
+        elif code == 402:
+            kind = LLMError.INSUFFICIENT_CREDITS
+        elif code in (408, "llm_timeout"):
+            kind = LLMError.TIMEOUT
+        elif code == 429:
+            kind = LLMError.RATE_LIMITED
+        else:
+            kind = LLMError.PROVIDER_ERROR
+        raise LLMError(kind, "The AI provider did not complete the request")
 
     @staticmethod
     def _extract_content(payload: dict) -> str:

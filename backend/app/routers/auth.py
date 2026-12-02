@@ -104,7 +104,7 @@ def request_password_reset(
     throttle: LoginThrottle = Depends(get_password_reset_throttle),
     mailer: Mailer = Depends(get_mailer),
 ):
-    """Start self-service recovery (dev inbox: Mailpit at 127.0.0.1:8026).
+    """Start self-service recovery (dev inbox: the Compose Mailpit web UI).
 
     A syntactically valid email always receives 202 with the same body, so
     the response cannot be used to enumerate known, unknown or disabled
@@ -134,6 +134,16 @@ def request_password_reset(
             throttle.check(key, view)
             # Every request consumes quota — unknown addresses included.
             throttle.record_failure(key, view)
+    # Never answer "a link is on its way" while the relay is down. The probe
+    # is address-independent, so it does not reveal whether an account exists,
+    # and it runs after the throttle so requests cannot drive unbounded SMTP
+    # connections.
+    if not mailer.relay_available():
+        raise AppError(
+            503,
+            "password_reset_unavailable",
+            "Password reset email is temporarily unavailable on this server",
+        )
     issued = password_reset.request_reset(db, payload.email, settings)
     if issued is not None:
         token, email = issued

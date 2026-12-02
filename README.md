@@ -2,17 +2,29 @@
 
 ## Khởi động từ một clone bình thường
 
-Cần Node.js 24 và Docker Desktop/Engine (Linux containers, Compose v2).
-Hướng dẫn áp dụng cho nhánh đang xem và cho `main` sau khi PR tích hợp được duyệt.
+Cần Node.js 24 và Docker Desktop/Engine (Linux containers, Compose v2). Trên
+Windows, SQL DML chạy trong sandbox ephemeral cần **WSL2** (CLI Docker qua WSL);
+SELECT và phần còn lại chạy được với Docker Desktop thường.
+Hướng dẫn áp dụng cho `develop2`; `main` chỉ nhận bản phát hành đã duyệt.
+
+Trên Windows, nếu `npm start` báo `Không đọc được group Docker socket`, CLI
+Docker native không trả được GID của socket. Lấy GID qua WSL rồi thêm
+`LOCAL_DOCKER_GID=<gid>` vào `.env` và chạy lại:
+
+```bash
+wsl -e docker run --rm --network none --entrypoint stat -v /var/run/docker.sock:/var/run/docker.sock postgres:17 -c "%g" /var/run/docker.sock
+```
+
+Khi GID đúng, `/readiness` trả `sandbox: true`. Không cần đặt biến này nếu
+`npm start` tự dò được GID.
 
 ```bash
 git clone https://github.com/nguyendodary/DBCAS.git
 cd DBCAS
+git switch develop2
 npm start
 ```
 
-Trước khi PR #1 được merge, chọn nhánh PR bằng
-`git switch integration/develop2-to-main-20261114` sau khi clone để kiểm tra bản này.
 Clone mới không cần `.env` có sẵn; launcher tạo khóa JWT/mật khẩu DB ngẫu nhiên.
 Chỉ sửa `.env` tại thư mục repo đang chạy lệnh. Với worktree liên kết, tạo riêng
 tệp này từ `.env.example`; launcher không tự tạo môi trường thứ hai cho worktree.
@@ -22,17 +34,27 @@ Kiểm tra tên biến và định dạng key mà không in giá trị:
 
 ```bash
 npm run env:check
+npm run llm:check   # GET /models + 1 chat JSON; không in key
 ```
 
-1. Mở http://localhost:18080 · API http://localhost:18000/docs · Hộp thư http://localhost:18025.
-2. Demo `admin@dbcas.local`, `learner@dbcas.local` · mật khẩu chung `Demo12345!`.
-3. Kết quả chỉ được công bố sau khi quản trị viên duyệt. Prompt Builder dùng template xác định.
+Khối AI trong `.env` chỉ có một bộ `LLM_*`: `LLM_API_KEY`, `LLM_BASE_URL`,
+`LLM_MODEL` (tuỳ chọn `LLM_TIMEOUT_SECONDS`, `LLM_PROVIDER`). Đổi provider chỉ
+bằng các biến này, không sửa code; `LLM_PROVIDER` không phân biệt hoa/thường,
+giá trị lạ được coi là `openai_compatible` và ghi log cảnh báo. Ví dụ base URL:
+Mistral `https://api.mistral.ai/v1`, OpenAI `https://api.openai.com/v1`,
+OpenRouter `https://openrouter.ai/api/v1`. Thiếu key thì AI tắt êm và dùng
+quy tắc/ngân hàng dự phòng.
 
-Tài khoản/mật khẩu demo chỉ dành cho development. Staging/production từ chối
-các mật khẩu công khai hiện tại và cũ, kể cả trên tài khoản bị vô hiệu hóa;
-phải đổi mật khẩu trước khi chuyển DB demo sang môi trường triển khai. Các
-khóa cấu hình cũng không được dùng lại giá trị demo. Chạy `npm run secrets:scan`
-trước khi chia sẻ thay đổi; hook kiểm tra cả nội dung đang stage.
+1. Mở http://localhost:18080 · API http://localhost:18000/docs · Mailpit UI http://localhost:18025 (SMTP localhost:11025).
+2. Demo `admin@dbcas.local`, `learner@dbcas.local` · mật khẩu chung `Demo12345!`.
+3. Bài FIXED (Test) công bố điểm AI ngay khi kết thúc; bài legacy/practice chờ quản trị viên duyệt. Prompt Builder dùng template xác định.
+
+**Mật khẩu mặc định `change_me`, `Demo12345!` và `Admin123!` chỉ dùng cho demo
+local.** Staging/production từ chối các mật khẩu công khai hiện tại và cũ, kể cả
+trên tài khoản bị vô hiệu hóa; phải đổi trước khi chuyển DB demo sang triển
+khai. Các khóa cấu hình cũng không được dùng lại giá trị demo. Chạy
+`npm run secrets:scan` trước khi chia sẻ thay đổi; hook kiểm tra cả nội dung
+đang stage.
 
 ## Nâng cấp dữ liệu và sao lưu
 
@@ -69,23 +91,47 @@ bằng `npm --prefix frontend run brand:icons`. Khóa logo React dùng chung là
 [`frontend/src/components/BrandLogo.jsx`](frontend/src/components/BrandLogo.jsx).
 Không thêm file logo SVG thứ hai và không gõ lại chữ DBCAS trong trang/component.
 
-Người học mở **Luyện tập**, chọn khái niệm, độ khó và nguồn **ngân hàng** hoặc
-**AI tạo câu hỏi**, rồi **Bắt đầu**. Chọn **1–13 câu**, mặc định 5 câu/30 phút.
-Kế hoạch đủ số câu được đóng băng trước câu đầu; nếu ngân hàng thiếu phạm vi
-hẹp, hệ thống mở rộng có kiểm soát và thông báo phần mở rộng.
-Không có đề dựng sẵn; demo có ngân hàng, CLO/khái niệm, ba người học và bốn bài
-lịch sử. `linh@dbcas.local`, `minh@dbcas.local` cũng dùng mật khẩu demo ở trên.
+Người học mở **Luyện tập** và chọn một trong hai chế độ:
+
+| Chế độ | Nguồn câu | Cấu hình | Giới hạn (giữ nguyên `practice_config.py`) |
+|---|---|---|---|
+| Chế độ 1 | Ngân hàng đã kiểm chứng | FIXED, 1 khái niệm/độ khó, cơ cấu MCQ/SQL/tự luận | Một loại: MCQ 50, SQL 5, tự luận 10; trộn: 20/2/3, tổng 25 |
+| Chế độ 2 | AI tạo từng câu khi làm bài | ADAPTIVE + `source=ai`, 1 khái niệm/band, cơ cấu như trên | Giống Chế độ 1; tối thiểu 3 câu; timeout AI 10 s mặc định |
+
+Chế độ 2 gọi AI cho mỗi câu kế tiếp theo ngôn ngữ giao diện (`en`/`vi`), tăng/giảm
+một mức độ khó trong band đã chọn, sinh sẵn câu kế tiếp trong lúc học viên làm câu
+hiện tại. AI lỗi/timeout hoặc không có key thì dùng câu ngân hàng cùng concept/độ
+khó; học viên không thấy lỗi. Câu AI được gắn nhãn **AI**, lưu snapshot vào
+`attempt` và đưa vào hàng đợi `question_candidate` để quản trị viên
+validate/approve/reject bằng luồng sẵn có. Không có đề dựng sẵn; demo có ngân
+hàng, CLO/khái niệm, ba người học và bốn bài lịch sử. `linh@dbcas.local`,
+`minh@dbcas.local` cũng dùng mật khẩu demo ở trên.
+
+Free/Pro là mô phỏng UI, bật mặc định trong demo: gói Free chỉ mở Chế độ 1 và hiện
+"5 bài/ngày"; gói Pro mở Chế độ 2 và không giới hạn. Nút **Nâng cấp Pro (Demo)** mở
+hộp thoại đơn hàng mô phỏng (xem lại → đang xử lý → biên nhận) rồi lưu gói trong
+`localStorage` (`dbcas_demo_plan`, `dbcas_demo_plan_meta`). Trang `/upgrade` so sánh
+gói, cho chuyển về Free và hiện lịch sử sử dụng mẫu; quản trị viên có trang
+`/admin/costs` với doanh thu, chi phí AI theo tính năng và đơn Pro từ dữ liệu mẫu tĩnh.
+Không có API, migration, thông tin thẻ hay thanh toán thật.
 
 Câu trả lời tự lưu nháp, tiếp tục được sau tải lại. SQL chạy trong sandbox tạm,
-chỉ SELECT, không mạng, có giới hạn thời gian/tài nguyên. Kết thúc bài → **Xem
-đánh giá**; **Đánh giá tổng thể** tổng hợp các bài đã công bố, hiển thị riêng số
-bài còn chờ. Chưa có bài có nút bắt đầu; một bài chưa có xu hướng.
+mặc định chỉ SELECT, không mạng, có giới hạn thời gian/tài nguyên. Hồ sơ demo
+`DBCAS_DEMO_PROFILE=writable` mở thêm DDL/DML trong container dùng một lần, luôn
+rollback. Với bài DML, đáp án học viên và đáp án tham chiếu chạy trên cùng dataset;
+điểm là so sánh trạng thái các bảng sau khi chạy (SELECT giữ cách chấm cũ). Ngân
+hàng demo có sẵn câu INSERT/UPDATE/DELETE và CREATE/ALTER/DROP bảng tạm làm dự
+phòng; câu DML do AI sinh bắt buộc chạy thử đáp án tham chiếu trước khi phục vụ.
+Kết thúc bài → **Xem đánh giá**; **Đánh giá tổng thể** tổng hợp các bài đã công
+bố, hiển thị riêng số bài còn chờ. Chưa có bài có nút bắt đầu; một bài chưa có xu
+hướng.
 
-Mọi bài nộp đều qua một quy trình duy nhất: AI chấm và đánh giá sơ bộ, sau đó
-quản trị viên mở **Duyệt bài**, kiểm tra đáp án/SQL/AI, có thể sửa bất kỳ điểm nào
-với lý do rồi **Duyệt**. Người học thấy trạng thái chờ duyệt, không thấy điểm trước
-khi công bố. Kết quả có dấu đã duyệt/đã điều chỉnh; thống kê và xếp hạng chỉ dùng
-kết quả đã duyệt. Các bài cũ giữ policy đã snapshot trong lịch sử.
+Bài FIXED (Test) dùng một kết quả AI chính thức (V1) công bố khi kết thúc; bài
+legacy/practice dùng quy trình AI chấm sơ bộ rồi quản trị viên mở **Duyệt bài**,
+kiểm tra đáp án/SQL/AI, có thể sửa điểm với lý do rồi **Duyệt**. Người học bài
+legacy thấy trạng thái chờ duyệt, không thấy điểm trước khi công bố. Kết quả có
+dấu đã duyệt/đã điều chỉnh; thống kê và xếp hạng chỉ dùng kết quả đã duyệt. Các
+bài cũ giữ policy đã snapshot trong lịch sử.
 
 ## Đăng nhập Google / GitHub (tùy chọn)
 
@@ -118,7 +164,7 @@ sang `127.0.0.1` giữa luồng. Bản Vite phải đặt `FRONTEND_URL` và hai
    [Hướng dẫn chính thức](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app).
 3. Chạy lại `npm start`; `/api/v1/auth/oauth/providers` chỉ công khai tên và
    trạng thái, không trả secret. Email đã được provider xác minh sẽ liên kết
-   tài khoản hiện có; người mới nhận vai trò Learner. Handoff dùng một lần;
+   tài khoản hiện có; người mới nhận vai trò User. Handoff dùng một lần;
    phiên có refresh token xoay vòng và đăng xuất thu hồi phiên.
 
 ## AI tùy chọn
@@ -127,11 +173,40 @@ AI #1 chỉ chuyển dữ liệu bài đã kết thúc thành **một prompt**, 
 dùng template xác định. Evaluator nhận đúng prompt đã xây.
 AI #2 đánh giá JSON, đồng thời là provider cho sinh câu hỏi. Không key hoặc API
 lỗi thì dùng quy tắc/mẫu dự phòng, ghi rõ trên kết quả. Không cần key để chạy demo.
-Đặt `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` trong `.env` để dùng API tương thích
-Chat Completions. Không commit `.env`; giao diện chỉ hiển thị trạng thái cấu hình.
+Đặt `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` trong `.env` để dùng **bất kỳ**
+provider tương thích Chat Completions (Mistral, OpenAI, OpenRouter, Gemini,
+Groq...). Chỉ cần đổi các biến này — không sửa code. `LLM_PROVIDER` không bắt
+buộc, không phân biệt hoa/thường; giá trị lạ được coi là `openai_compatible`
+và ghi log cảnh báo, không âm thầm tắt AI. Thiếu key thì AI tắt êm và dùng
+quy tắc/ngân hàng dự phòng. Tham số tùy chọn không được provider hỗ trợ
+(`response_format`, `seed`, ...) sẽ được thử lại một lần không có các tham số đó.
+Chạy `npm run llm:check` để kiểm tra base URL, model và một request JSON tối
+thiểu (không in key). Không commit `.env`; giao diện chỉ hiển thị trạng thái
+cấu hình.
 
 Nghiên cứu model local cho Prompt Builder đã dừng và không được triển khai;
 xem [pipeline và quyết định](docs/ai-pipeline.md).
+
+### Sinh câu hỏi từ tài liệu (admin)
+
+Luồng sinh câu hỏi có LLM không áp dụng mục tiêu 500 ms của request thường.
+Mỗi yêu cầu phải **chọn rõ tài liệu**; hệ thống chỉ xếp hạng chunk của những
+tài liệu được chọn, giới hạn 5.000 chunk đủ điều kiện và đặt thời gian chờ
+câu truy vấn truy xuất là 5 s (quá hạn trả lỗi sạch, kết nối vẫn dùng lại
+được). Công việc chạy ngoài luồng sự kiện, có giới hạn và hủy được khi client
+ngắt kết nối. Tăng tốc bằng index/search tiền xử lý là thay đổi riêng, cần
+được phê duyệt riêng.
+
+Trước khi sinh, admin phê duyệt tài liệu phải gửi
+`confirm_no_personal_data=true`; thời điểm và người phê duyệt được ghi qua
+`approved_by`/`approved_at`. Khử nhận dạng chỉ là biện pháp tốt nhất và
+**không đảm bảo loại bỏ được tên hay mọi dữ liệu cá nhân**, nên confirmation
+của admin là bảo vệ chính.
+
+Mỗi bản nháp có trường `citation_support` (`ok`|`weak`) kèm câu trích dẫn trên
+API phê duyệt. Đây là cảnh báo tự động dựa trên độ trùng từ và kiểu mệnh đề
+SQL; **con người là người cuối cùng kiểm tra** trích dẫn có hỗ trợ câu hỏi hay
+không. Cảnh báo `weak` không tự động duyệt cũng không chặn phê duyệt.
 
 ## Dừng và kiểm thử
 
@@ -178,7 +253,7 @@ Kiểm toán OAuth/20261112: [nguyên nhân và regression](docs/qa/root-cause-a
 
 Kiểm toán cuối 20261113: [W1 learner](docs/qa/final-20261113/w1-learner.md)
 **30/30**, [W3 backend/AI](docs/qa/final-20261113/w3-backend-ai.md) ma trận
-**2.291.100/0**, ngân hàng **5.482/0 invalid**;
+**2.291.100/0**, ngân hàng **4.046/0 invalid** (số liệu source hiện tại, gồm 4 câu DML demo);
 [logo/thương hiệu](docs/qa/logo-20261113/inventory.md) 22 ảnh / 0 lỗi;
 [W5 dọn dẹp](docs/qa/final-20261113/w5-cleanup-inventory.md) 84 đường dẫn đã
 quarantine; [W6 tài liệu](docs/qa/final-20261113/w6-documents.md) Word **3/3**,

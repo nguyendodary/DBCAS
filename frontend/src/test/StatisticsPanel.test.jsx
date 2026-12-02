@@ -45,7 +45,7 @@ it('shows real own rank and competency dimensions without a peer roster', async 
   )
   expect(screen.getByText('CLO1 · Querying')).toBeVisible()
   expect(screen.getByRole('link', { name: /Nov/ })).toHaveAttribute('href', '/history/9')
-  expect(screen.queryByText('Learner ranking')).not.toBeInTheDocument()
+  expect(screen.queryByText('User ranking')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Export CSV report' })).not.toBeInTheDocument()
 })
 
@@ -73,6 +73,20 @@ it('uses the administrator assessment filter and exports an actual named ranking
     '/admin/learners/77/competency',
   )
   expect(statisticsCsv(stats, { 77: 'Learner Linh' })).toContain('"1","Learner Linh","75"')
+})
+
+it('exports learner and CLO rows for a published formal session', () => {
+  const formal = {
+    ...stats,
+    dimensions: {
+      ...stats.dimensions,
+      clos: [{ ...metric, key: 'CLO-PURPOSE', label: 'CLO-PURPOSE - Purpose evidence' }],
+    },
+    ranking: [{ ...metric, learner_id: 77, rank: 1 }],
+  }
+  const csv = statisticsCsv(formal, { 77: 'Learner Linh' })
+  expect(csv).toContain('"Learning outcomes","CLO-PURPOSE - Purpose evidence"')
+  expect(csv).toContain('"1","Learner Linh","75"')
 })
 
 it('retries a failed statistics load with one click', async () => {

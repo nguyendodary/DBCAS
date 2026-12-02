@@ -30,6 +30,41 @@ DBCAS targets Python 3.13, Node 24, PostgreSQL 17 and Docker Compose. Use a
 virtual environment. The release backend image pins the documented Python
 minor version; a different host interpreter must be reported in verification.
 
+## Demo-only writable SQL profile
+
+The default stack keeps `SANDBOX_WRITABLE=false` and
+`SANDBOX_MULTI_STATEMENT=false`. For a synthetic demo that needs
+`CREATE`/`INSERT`/`SELECT` in one run:
+
+```bash
+DBCAS_DEMO_PROFILE=writable npm start
+```
+
+This adds `docker-compose.demo-writable.yml` only when explicitly requested.
+It enables the disposable ephemeral executor; the startup guard still refuses
+writable SQL outside development/demo without `SANDBOX_MODE=ephemeral`. Every
+script runs in one transaction that is always rolled back, in a container with
+`--network none`, read-only rootfs, dropped capabilities and a bounded TTL.
+Grading remains result-based; no new `docker.sock` mount is added.
+
+## Demo seed snapshot (synthetic data only)
+
+The full demo seed takes about 120–170 s because it grades synthetic SQL in the
+sandbox. After a successful `npm start` with the demo data present, build a
+versioned data-only snapshot once:
+
+```bash
+npm run demo:snapshot          # writes .demo-seed.sql (gitignored)
+```
+
+`npm start` automatically uses the snapshot when `.demo-seed.sql` exists. The
+snapshot carries the applied migration version; a missing, corrupt or stale
+snapshot is rejected and the full seed runs instead. Rows recreated by schema
+initialization (`role`, `system_setting`, `schema_migration`) are excluded.
+Regenerate it whenever
+`app/seed_demo.py`, the demo bank, or the migration chain changes. The file is
+synthetic demo data only and must never contain student data.
+
 ## Windows development setup
 
 Run from the repository root. Create `.env` from `.env.example` only if it

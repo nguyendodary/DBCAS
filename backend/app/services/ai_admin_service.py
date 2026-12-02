@@ -37,6 +37,8 @@ from ..models import (
     Account,
     Concept,
     QuestionCandidate,
+    QuestionClo,
+    QuestionEvidence,
 )
 from ..repositories import CurriculumRepository, QuestionRepository, SecurityRepository
 from ..schemas import (
@@ -384,10 +386,25 @@ def _candidate_dto(row: QuestionCandidate) -> QuestionCandidateItem:
 
 
 def _candidate_detail(row: QuestionCandidate) -> QuestionCandidateDetail:
+    payload = row.payload or {}
+    grounding = payload.get("_grounding") if isinstance(payload, dict) else {}
+    grounding = grounding if isinstance(grounding, dict) else {}
+    quote = grounding.get("quote") or (
+        payload.get("quote") if isinstance(payload, dict) else None
+    )
+    support = payload.get("citation_support") if isinstance(payload, dict) else None
+    support = support if support in ("ok", "weak") else None
+    warning = None
+    if support == "weak":
+        from .document_generation import CITATION_WEAK_WARNING
+        warning = CITATION_WEAK_WARNING
     return QuestionCandidateDetail(
         **_candidate_dto(row).model_dump(),
-        payload=row.payload or {},
+        payload=payload,
         validation_detail=row.validation_detail,
+        quote=quote,
+        citation_support=support,
+        citation_warning=warning,
     )
 
 
@@ -458,9 +475,9 @@ def _completeness_problems(qtype: str, payload: dict) -> list[str]:
             if not isinstance(d.get("setup_sql"), str) or not d["setup_sql"].strip():
                 problems.append(f"datasets[{i}] needs setup_sql")
             er = d.get("expected_result")
-            if not isinstance(er, dict) or "rows" not in er:
+            if not isinstance(er, dict) or ("rows" not in er and "tables" not in er):
                 problems.append(
-                    f"datasets[{i}].expected_result must contain 'rows'"
+                    f"datasets[{i}].expected_result must contain 'rows' or 'tables'"
                 )
         from .bank_validation import sql_fixture_problems
         problems.extend(sql_fixture_problems([
@@ -494,8 +511,9 @@ def _run_sql_checks(
     results: list[dict] = []
     for ds in payload.get("datasets") or []:
         entry = {"dataset": ds.get("dataset_name") or "?"}
+        expected_state = sql_result.parse_expected_state(ds.get("expected_result"))
         expected = sql_result.parse_expected(ds.get("expected_result"))
-        if expected is None:
+        if expected is None and expected_state is None:
             entry["status"] = "error"
             entry["error_type"] = "invalid_expected_result"
             results.append(entry)
@@ -503,7 +521,13 @@ def _run_sql_checks(
         schema = None
         try:
             schema = runner.provision_dataset(ds.get("setup_sql") or "")
-            outcome_result = runner.execute(ref, schema=schema)
+            if expected_state is not None:
+                outcome_result = runner.execute_writable_script(
+                    ref, schema=schema,
+                    capture_tables=[table.table for table in expected_state.tables],
+                )
+            else:
+                outcome_result = runner.execute(ref, schema=schema)
         except SandboxError as exc:
             entry["status"] = "error"
             entry["error_type"] = getattr(exc, "code", "sandbox_error")
@@ -524,9 +548,12 @@ def _run_sql_checks(
             entry["error_type"] = outcome_result.error_type
             results.append(entry)
             continue
-        outcome = sql_result.compare(
-            outcome_result.columns, outcome_result.rows, expected, outcome_result.column_types
-        )
+        if expected_state is not None:
+            outcome = sql_result.compare_state(outcome_result.table_states, expected_state)
+        else:
+            outcome = sql_result.compare(
+                outcome_result.columns, outcome_result.rows, expected, outcome_result.column_types
+            )
         entry["status"] = outcome.status
         results.append(entry)
     return results
@@ -582,8 +609,13 @@ def _validate_candidate(
             )
             ok = ok and passed
     detail["ok"] = ok
+    from . import document_generation
     from .governed_generation import digest, provenance_check
-    provenance = provenance_check(repo, row)
+    provenance = (
+        document_generation.provenance_check(repo, row)
+        if document_generation.is_document_grounded(payload)
+        else provenance_check(repo, row)
+    )
     detail["checks"].append(provenance)
     detail["ok"] = ok and provenance["ok"]
     detail["content_hash"] = digest(payload)
@@ -648,9 +680,18 @@ def approve_candidate(
             "Candidate must pass the pre-review checks first",
         )
     payload = row.payload or {}
+    from . import document_generation
     from .governed_generation import digest
+    raw_grounding = payload.get("_grounding")
+    grounding = raw_grounding if isinstance(raw_grounding, dict) else {}
+    grounded = document_generation.is_document_grounded(payload)
     if review is None or not review.reviewed or review.content_hash != digest(payload):
         raise AppError(409, "candidate_review_required", "Review the current answer, rubric, concept, difficulty and sources before approval")
+    if grounded:
+        document_generation.lock_grounding(
+            db, grounding.get("clo_id"), grounding.get("concept_id"),
+            [grounding.get("document_id")], [grounding.get("chunk_id")],
+        )
     # Repeat all eligibility checks under the publication lock. Validation is
     # evidence about a draft, never permanent permission to publish it later.
     db.scalar(select(Concept).where(Concept.concept_id == row.concept_id)
@@ -658,6 +699,14 @@ def approve_candidate(
     current = _validate_candidate(repo, row, runner)
     if not current["ok"]:
         raise AppError(409, "candidate_checks_changed", "Draft checks no longer pass. Revalidate and review the candidate.")
+    if grounded:
+        evidence_problems = document_generation.evidence_problems(db, grounding)
+        if evidence_problems:
+            raise AppError(
+                409, "grounding_context_changed",
+                "The cited CLO or document evidence is no longer valid: "
+                + "; ".join(evidence_problems),
+            )
     problems = _completeness_problems(row.question_type, payload)
     if problems:
         raise AppError(
@@ -680,7 +729,7 @@ def approve_candidate(
         created_by=admin.account_id,
         original_locale=payload.get("original_locale", "en"),
         explanation=payload.get("explanation"),
-        source_refs=payload.get("source_refs", []),
+        source_refs=[] if grounded else payload.get("source_refs", []),
         ai_review={"generation": payload.get("_generation"), "human_review": {
             "reviewer_id": admin.account_id, "reviewed_at": datetime.now(timezone.utc).isoformat(),
             "content_hash": review.content_hash, "decision": "approved"}},
@@ -715,6 +764,23 @@ def approve_candidate(
         confirmed=True,
         is_required=bool(payload.get("is_required_concept")),
     )
+    if grounded:
+        db.add(QuestionClo(
+            question_id=question.question_id,
+            clo_id=grounding["clo_id"],
+            is_primary=True,
+            status="confirmed",
+            tag_source="ai",
+            confirmed_at=datetime.now(timezone.utc),
+        ))
+        db.add(QuestionEvidence(
+            question_id=question.question_id,
+            chunk_id=grounding["chunk_id"],
+            quote=grounding["quote"],
+            start_offset=grounding.get("start_offset"),
+            end_offset=grounding.get("end_offset"),
+            source_hash=grounding["source_hash"],
+        ))
     row.validation_status = "validated"
     row.promoted_question_id = question.question_id
     row.validation_detail = {**current, "review": question.ai_review["human_review"]}

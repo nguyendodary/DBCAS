@@ -1,4 +1,5 @@
 // Separate opt-in acceptance. Never load credentials into browser storage or traces.
+import { approvalButton, expectQuestionComments } from './locale-helpers.js'
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import {
@@ -108,9 +109,7 @@ test('real provider: one AI attempt evaluated through Prompt Builder and Evaluat
     'Generation retries must stay inside the four-call run budget',
   ).toBeLessThanOrEqual(2)
   const { sid } = await take(page, state)
-  await expect(page.getByRole('heading', { name: 'Nhận xét từng câu', exact: true })).toBeVisible({
-    timeout: 90000,
-  })
+  await expectQuestionComments(page, sid)
   const attempt = await api(page, `/evaluations/attempts/${sid}`)
   expect(attempt.result.evaluator_fallback, 'Evaluator must run on the real model').toBe(false)
   expect(attempt.result.prompt_hash).toBeTruthy()
@@ -187,7 +186,7 @@ test('real provider: three attempts, automatic release, admin approval and overa
         expect(provisional).toHaveProperty('result')
         expect(await api(admin, '/admin/analytics/cohort')).toEqual(cohort)
         await admin.goto(`/admin/grading/${sid}`)
-        await expect(admin.getByRole('button', { name: 'Duyệt', exact: true })).toBeEnabled({
+        await expect(approvalButton(admin)).toBeEnabled({
           timeout: 90000,
         })
         await admin.getByRole('button', { name: 'Chạy SQL kiểm tra', exact: true }).click()
@@ -198,11 +197,13 @@ test('real provider: three attempts, automatic release, admin approval and overa
           .getByLabel('Lý do điều chỉnh')
           .fill('Kiểm thử đối chiếu rubric và đồng bộ điểm đã duyệt.')
         await form.getByRole('button', { name: 'Lưu điểm điều chỉnh' }).click()
-        await expect(admin.getByRole('button', { name: 'Duyệt', exact: true })).toBeEnabled({
+        await expect(approvalButton(admin)).toBeEnabled({
           timeout: 90000,
         })
-        await admin.getByRole('button', { name: 'Duyệt', exact: true }).click()
-        await expect(learner.getByText(/Đã được giảng viên duyệt/)).toBeVisible({ timeout: 90000 })
+        await approvalButton(admin).click()
+        await expect(learner.getByText(/Đã được (?:giảng viên|quản trị viên) duyệt/)).toBeVisible({
+          timeout: 90000,
+        })
         const review = await api(admin, `/admin/grading-reviews/${sid}`)
         expect(review.score_edits).toHaveLength(1)
         expect(review.score_edits[0].reason).toContain('rubric')
@@ -210,9 +211,7 @@ test('real provider: three attempts, automatic release, admin approval and overa
           cohort.finalized_sessions + 1,
         )
       }
-      await expect(
-        learner.getByRole('heading', { name: 'Nhận xét từng câu', exact: true }),
-      ).toBeVisible({ timeout: 90000 })
+      await expectQuestionComments(learner, sid)
       const attempt = await api(learner, `/evaluations/attempts/${sid}`)
       expect(
         attempt.result.evaluator_fallback,

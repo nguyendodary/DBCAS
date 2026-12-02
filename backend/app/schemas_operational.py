@@ -94,7 +94,7 @@ class QuestionResult(BaseModel):
 
 
 class EvaluationView(BaseModel):
-    status: Literal["empty", "pending", "processing", "updating", "provisional", "ready", "failed"]
+    status: Literal["empty", "pending", "processing", "updating", "provisional", "ready", "failed", "cancelled"]
     provisional: bool = False
     final: bool = False
     attempt_count: int
@@ -112,6 +112,13 @@ class EvaluationView(BaseModel):
     uncovered_concepts: list[dict[str, Any]] = []
     question_results: list[QuestionResult] = []
     concept_results: list[ConceptResult] = []
+    cancel_reason: str | None = None
+    cancelled_at: datetime | None = None
+    tab_leave_count: int = 0
+    result_version: int | None = None
+    is_current: bool = False
+    review_status: str | None = None
+    can_request_review: bool = False
 
 
 class AwaitingApproval(BaseModel):
@@ -196,3 +203,16 @@ class GradingDetail(GradingSummary):
     score_edits: list[ScoreEdit]
     manual_review_required: bool
     events: list[ReleaseEvent]
+
+
+class AdminPromptView(BaseModel):
+    """Administrator-only metadata plus the retained prompt text (PR 3B-4)."""
+
+    prompt_record_id: int
+    stage: str
+    prompt_hash: str
+    prompt_text: str | None
+    model_identifier: str | None
+    created_at: datetime
+    expires_at: datetime
+    purged_at: datetime | None = None

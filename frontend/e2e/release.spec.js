@@ -1,4 +1,6 @@
+import en from '../src/i18n/en.json' with { type: 'json' }
 import { start as beginPractice, approveWithApi } from './practice-harness.js'
+import { languageMenuItem, expectQuestionComments } from './locale-helpers.js'
 import { test, expect, request as apiRequest } from './browser-fixture.js'
 import AxeBuilder from '@axe-core/playwright'
 import fs from 'node:fs/promises'
@@ -66,7 +68,14 @@ async function login(page, email) {
 async function logout(page) {
   // Sign out through the real UI instead of clearing storage behind the auth
   // provider; that race can abort the next full-page navigation to /login.
-  await page.getByRole('button', { name: 'Log out', exact: true }).first().click()
+  // Learners sign out from the account menu; administrators from the sidebar.
+  const accountMenu = page.getByRole('button', { name: 'Account menu', exact: true })
+  const visibleLogout = page
+    .getByRole('button', { name: 'Log out', exact: true })
+    .filter({ visible: true })
+  await expect(accountMenu.or(visibleLogout).first()).toBeVisible()
+  if (await accountMenu.isVisible()) await accountMenu.click()
+  await visibleLogout.first().click()
   await expect(page).toHaveURL(/\/login$/)
   await expect(page.getByRole('heading', { name: 'Sign in to DBCAS', exact: true })).toBeVisible()
 }
@@ -248,7 +257,9 @@ test('learner completes bank practice, drafts, recovery and evidence', async ({
         ).toBeChecked()
         await checkBothThemes(page, 'exam-mcq')
         await page.goto('/assessments')
-        await page.getByRole('link', { name: 'Tiếp tục bài làm', exact: true }).click()
+        await page
+          .getByRole('link', { name: en.ui.assessments.activeContinue, exact: true })
+          .click()
         await expect(page).toHaveURL(new RegExp(`/exam/${sid}$`))
       } else {
         await expect(
@@ -337,9 +348,7 @@ test('learner completes bank practice, drafts, recovery and evidence', async ({
   await expect(page).toHaveURL(new RegExp(`/evaluations/${sid}$`))
   await approveWithApi(page, sid)
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Nhận xét từng câu', exact: true })).toBeVisible({
-    timeout: 45000,
-  })
+  await expectQuestionComments(page, sid, { locale: 'en' })
   const evidence = await request(page, `/api/v1/sessions/${sid}/evidence`)
   expect(evidence.items).toHaveLength(13)
   expect(evidence.items.every((i) => i.score !== null && i.submitted_at !== null)).toBe(true)
@@ -638,7 +647,8 @@ test('admin completes provisioning, curriculum, human AI review, activation and 
   expect(removed.status()).toBe(404)
   await page.goto('/admin')
   await expect(page.getByLabel('Analytics assessment')).toHaveCount(0)
-  await expect(page.locator('.app-sidebar nav').getByRole('link')).toHaveCount(5)
+  // The demo-only cost report link is not part of the product navigation.
+  await expect(page.locator('.app-sidebar nav a:not([href="/admin/costs"])')).toHaveCount(6)
   await checkPage(page, 'admin-analytics')
   expect(
     unexpectedWebkitPageErrors(errors, {
@@ -969,7 +979,7 @@ test('normal motion stays bounded and keyboard focus remains visible', async ({
   const language = page.getByRole('button', { name: 'Language', exact: true })
   await language.focus()
   await page.keyboard.press('ArrowDown')
-  await expect(page.getByRole('menuitemradio', { name: 'Tiếng Việt' })).toBeFocused()
+  await expect(languageMenuItem(page, 'vi')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(language).toBeFocused()
   await expect(page.getByRole('menu')).toBeHidden()
@@ -1022,7 +1032,7 @@ test('normal motion stays bounded and keyboard focus remains visible', async ({
     await touchPage.goto('/')
     await touchPage.getByRole('button', { name: 'Language', exact: true }).tap()
     await expect(touchPage.getByRole('menu')).toBeVisible()
-    await touchPage.getByRole('menuitemradio', { name: 'Tiếng Việt' }).tap()
+    await languageMenuItem(touchPage, 'vi').tap()
     await expect(touchPage.getByRole('menu')).toBeHidden()
     await touchPage.reload()
     await expect(touchPage.locator('html')).toHaveAttribute('lang', 'vi')

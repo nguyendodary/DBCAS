@@ -14,6 +14,7 @@ import { Badge, Card, CardTitle, Icon, ScoreBar, btnPrimary } from '../component
 import heroBg from '../assets/brand/nen1.jpg'
 import heroVideo from '../assets/brand/video1.mp4'
 import BackgroundVideo from '../components/BackgroundVideo'
+import { DemoPlanPanel } from '../demo/freePro'
 
 const FINAL_STATES = new Set(['completed', 'timed_out'])
 
@@ -49,7 +50,7 @@ function DashboardHero({
             </h1>
             <p className="mt-1.5 text-xs text-sub">{t('dashboard.subtitle')}</p>
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-2.5">
+          <div className="flex flex-wrap items-center justify-start gap-2.5 sm:justify-end">
             <Link to="/assessments" className={btnPrimary}>
               {t('dashboard.startAssessment')}
               <Icon name="arrowRight" className="h-4 w-4" />
@@ -316,6 +317,7 @@ export default function DashboardPage() {
   if (!finalized.length) {
     return (
       <DashboardState>
+        <DemoPlanPanel className="mb-6" />
         <EmptyState title={t('dashboard.empty')}>
           {sessions.some((s) => FINAL_STATES.has(s.status))
             ? t('supervisor.pendingHelp')
@@ -365,6 +367,7 @@ export default function DashboardPage() {
       />
 
       <div className="content-wrap flex flex-col gap-7 py-8">
+        <DemoPlanPanel />
         {selectedSession?.pending_grading_count > 0 && (
           <p role="status" className="text-sm text-sub">
             {t('dashboard.pending')}

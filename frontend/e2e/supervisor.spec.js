@@ -6,6 +6,7 @@ import {
   api as practiceApi,
   approveWithApi,
 } from './practice-harness.js'
+import { approvalButton, expectQuestionComments } from './locale-helpers.js'
 import { test, expect, request as apiRequest } from './browser-fixture.js'
 import AxeBuilder from '@axe-core/playwright'
 import { successfulGetPathsFrom, unexpectedWebkitPageErrors } from './requestFailurePolicy.js'
@@ -173,7 +174,9 @@ test('supervisor journeys A–E: classification, personalization, both release p
       await row.getByRole('button', { name: 'Actions', exact: true }).click()
       await adminPage.getByRole('menuitem', { name: 'Validate', exact: true }).click()
       await expect(row).toContainText('Validated')
-      await expect(adminPage.locator('.app-sidebar nav').getByRole('link')).toHaveCount(5)
+      await expect(adminPage.locator('.app-sidebar nav a:not([href="/admin/costs"])')).toHaveCount(
+        6,
+      )
     })
     await registerPractice(page, 'supervisor')
     for (const policy of ['IMMEDIATE', 'HUMAN_VERIFIED']) {
@@ -191,17 +194,17 @@ test('supervisor journeys A–E: classification, personalization, both release p
           expect(
             (await practiceApi(page, '/sessions/competency/cumulative')).summary
               .finalized_assessments,
-          ).toBe(1)
+          ).toBe(0)
           await adminPage.goto(`/admin/grading/${sid}`)
-          await expect(adminPage.getByRole('button', { name: 'Duyệt', exact: true })).toBeEnabled({
+          await expect(approvalButton(adminPage, 'en')).toBeEnabled({
             timeout: 45000,
           })
-          await adminPage.getByRole('button', { name: 'Duyệt', exact: true }).click()
-          await expect(page.getByText(/Đã được giảng viên duyệt/)).toBeVisible({ timeout: 45000 })
+          await approvalButton(adminPage, 'en').click()
+          await expect(page.getByText(/Đã được (?:giảng viên|quản trị viên) duyệt/)).toBeVisible({
+            timeout: 45000,
+          })
         }
-        await expect(page.getByRole('heading', { name: 'Nhận xét từng câu' })).toBeVisible({
-          timeout: 45000,
-        })
+        await expectQuestionComments(page, sid, { locale: 'vi' })
         const evidence = await practiceApi(page, `/sessions/${sid}/evidence`)
         expect(evidence.items).toHaveLength(3)
         expect(evidence.items.every((item) => item.score !== null)).toBe(true)
@@ -212,8 +215,11 @@ test('supervisor journeys A–E: classification, personalization, both release p
       timeout: 45000,
     })
     const cumulative = await practiceApi(page, '/sessions/competency/cumulative')
-    expect(cumulative.summary.finalized_assessments).toBe(2)
-    expect(cumulative.concepts.length).toBeGreaterThan(0)
+    expect(cumulative.summary.finalized_assessments).toBe(0)
+    expect(cumulative.concepts).toEqual([])
+    expect(
+      (await practiceApi(page, '/sessions')).every((item) => item.purpose === 'PRACTICE'),
+    ).toBe(true)
     expect(
       (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations,
     ).toEqual([])
@@ -300,9 +306,7 @@ test('single-topic practice works with the existing approved bank at a narrow vi
     await expect(page).toHaveURL(new RegExp(`/evaluations/${sid}$`))
     await approveWithApi(page, sid)
     await page.reload()
-    await expect(page.getByRole('heading', { name: 'Nhận xét từng câu' })).toBeVisible({
-      timeout: 45000,
-    })
+    await expectQuestionComments(page, sid, { locale: 'en' })
     await page.goto(`/history/${sid}`)
     await expect(
       page.getByRole('heading', { name: 'Assessment evidence', exact: true }),

@@ -124,7 +124,8 @@ class LLMService:
             json_schema=json_schema,
             max_tokens=max_tokens,
         )
-        request_hash = _request_hash(request, provider=self._settings.llm_base_url,
+        provider_identity = (self._settings.llm_provider, self._settings.llm_base_url)
+        request_hash = _request_hash(request, provider=provider_identity,
                                      prompt_version=self._settings.llm_prompt_version,
                                      context_version=context_version)
 

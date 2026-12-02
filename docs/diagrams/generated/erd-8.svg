@@ -1,38 +1,77 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="950" height="732" viewBox="0 0 950 732" role="img" aria-label="Entity Relationship Diagram — DBCAS (8/9)">
-<title>Entity Relationship Diagram — DBCAS (8/9)</title><desc>Bảng quan hệ: mọi khóa ngoại với hướng, cột và cardinality</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="950" height="1164" viewBox="0 0 950 1164" role="img" aria-label="Entity Relationship Diagram — DBCAS (8/14)">
+<title>Entity Relationship Diagram — DBCAS (8/14)</title><desc>41 bảng thật, thuộc tính PK/FK/kiểu/null; legacy/retired = assessment, assessment_blueprint, assessment_concept, assessment_question</desc>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#34495e"/></marker><marker id="arrow-light" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#9aa7b4"/></marker></defs>
-<rect width="950" height="732" fill="#ffffff"/>
-<text x="24" y="34" font-family="Arial" font-size="26" font-weight="bold" fill="#10254f">Entity Relationship Diagram — DBCAS (8/9)</text>
+<rect width="950" height="1164" fill="#ffffff"/>
+<text x="24" y="34" font-family="Arial" font-size="26" font-weight="bold" fill="#10254f">Entity Relationship Diagram — DBCAS (8/14)</text>
 <text x="30" y="64" font-family="Arial" font-size="13" fill="#5c6c7c">PK = primary key · FK = foreign key · NULL = nullable · legacy/retired tables are shaded amber.</text>
-<g id="relationship-panel"><rect x="30" y="92" width="890" height="28" fill="#10254f"/><text x="40" y="111" font-family="Arial" font-size="14" font-weight="bold" fill="#ffffff">Foreign keys (59) — source → destination, cardinality, ON DELETE/UPDATE</text></g>
-<g id="fk_account_identity_account_id_fkey"><text x="40" y="132" font-family="Consolas,monospace" font-size="14" fill="#26384a">account_identity_account_id_fkey: account_identity(account_id) → account(account_id) [1:0..N] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (account_id) REFERENCES account(account_id)</title></g>
-<g id="fk_account_role_account_id_fkey"><text x="40" y="151" font-family="Consolas,monospace" font-size="14" fill="#26384a">account_role_account_id_fkey: account_role(account_id) → account(account_id) [1:0..1] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (account_id) REFERENCES account(account_id)</title></g>
-<g id="fk_account_role_role_id_fkey"><text x="40" y="170" font-family="Consolas,monospace" font-size="14" fill="#26384a">account_role_role_id_fkey: account_role(role_id) → role(role_id) [1:0..1] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (role_id) REFERENCES role(role_id)</title></g>
-<g id="fk_account_role_audit_actor_account_id_fkey"><text x="40" y="189" font-family="Consolas,monospace" font-size="14" fill="#26384a">account_role_audit_actor_account_id_fkey: account_role_audit(actor_account_id) → account(account_id) [0..1:0..N] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (actor_account_id) REFERENCES account(account_id)</title></g>
-<g id="fk_account_role_audit_target_account_id_fkey"><text x="40" y="208" font-family="Consolas,monospace" font-size="14" fill="#26384a">account_role_audit_target_account_id_fkey: account_role_audit(target_account_id) → account(account_id) [1:0..N] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (target_account_id) REFERENCES account(account_id)</title></g>
-<g id="fk_adaptive_event_session_id_fkey"><text x="40" y="227" font-family="Consolas,monospace" font-size="14" fill="#26384a">adaptive_event_session_id_fkey: adaptive_event(session_id) → assessment_session(session_id) [1:0..1] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (session_id) REFERENCES assessment_session(session_id)</title></g>
-<g id="fk_assessment_created_by_fkey"><text x="40" y="246" font-family="Consolas,monospace" font-size="14" fill="#26384a">assessment_created_by_fkey: assessment(created_by) → account(account_id) [1:0..N] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (created_by) REFERENCES account(account_id)</title></g>
-<g id="fk_assessment_family_id_fkey"><text x="40" y="265" font-family="Consolas,monospace" font-size="14" fill="#26384a">assessment_family_id_fkey: assessment(family_id) → assessment(assessment_id) [0..1:0..N] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (family_id) REFERENCES assessment(assessment_id)</title></g>
-<g id="fk_assessment_blueprint_approved_by_fkey"><text x="40" y="284" font-family="Consolas,monospace" font-size="14" fill="#26384a">assessment_blueprint_approved_by_fkey: assessment_blueprint(approved_by) → account(account_id) [0..1:0..N] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (approved_by) REFERENCES account(account_id)</title></g>
-<g id="fk_assessment_blueprint_assessment_id_fkey"><text x="40" y="303" font-family="Consolas,monospace" font-size="14" fill="#26384a">assessment_blueprint_assessment_id_fkey: assessment_blueprint(assessment_id) → assessment(assessment_id) [1:0..1] ON DELETE/UPDATE CASCADE/NO ACTION</text><title>FOREIGN KEY (assessment_id) REFERENCES assessment(assessment_id) ON DELETE CASCADE</title></g>
-<g id="fk_assessment_concept_assessment_id_fkey"><text x="40" y="322" font-family="Consolas,monospace" font-size="14" fill="#26384a">assessment_concept_assessment_id_fkey: assessment_concept(assessment_id) → assessment(assessment_id) [1:0..1] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (assessment_id) REFERENCES assessment(assessment_id)</title></g>
-<g id="fk_assessment_concept_concept_id_fkey"><text x="40" y="341" font-family="Consolas,monospace" font-size="14" fill="#26384a">assessment_concept_concept_id_fkey: assessment_concept(concept_id) → concept(concept_id) [1:0..1] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (concept_id) REFERENCES concept(concept_id)</title></g>
-<g id="fk_assessment_question_assessment_id_fkey"><text x="40" y="360" font-family="Consolas,monospace" font-size="14" fill="#26384a">assessment_question_assessment_id_fkey: assessment_question(assessment_id) → assessment(assessment_id) [1:0..1] ON DELETE/UPDATE CASCADE/NO ACTION</text><title>FOREIGN KEY (assessment_id) REFERENCES assessment(assessment_id) ON DELETE CASCADE</title></g>
-<g id="fk_assessment_question_question_id_fkey"><text x="40" y="379" font-family="Consolas,monospace" font-size="14" fill="#26384a">assessment_question_question_id_fkey: assessment_question(question_id) → question(question_id) [1:0..1] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (question_id) REFERENCES question(question_id)</title></g>
-<g id="fk_assessment_session_assessment_id_fkey"><text x="40" y="398" font-family="Consolas,monospace" font-size="14" fill="#26384a">assessment_session_assessment_id_fkey: assessment_session(assessment_id) → assessment(assessment_id) [0..1:0..N] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (assessment_id) REFERENCES assessment(assessment_id)</title></g>
-<g id="fk_assessment_session_blueprint_id_fkey"><text x="40" y="417" font-family="Consolas,monospace" font-size="14" fill="#26384a">assessment_session_blueprint_id_fkey: assessment_session(blueprint_id) → assessment_blueprint(blueprint_id) [0..1:0..N] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (blueprint_id) REFERENCES assessment_blueprint(blueprint_id)</title></g>
-<g id="fk_assessment_session_learner_id_fkey"><text x="40" y="436" font-family="Consolas,monospace" font-size="14" fill="#26384a">assessment_session_learner_id_fkey: assessment_session(learner_id) → account(account_id) [1:0..1] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (learner_id) REFERENCES account(account_id)</title></g>
-<g id="fk_attempt_question_id_fkey"><text x="40" y="455" font-family="Consolas,monospace" font-size="14" fill="#26384a">attempt_question_id_fkey: attempt(question_id) → question(question_id) [1:0..N] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (question_id) REFERENCES question(question_id)</title></g>
-<g id="fk_attempt_selected_option_id_fkey"><text x="40" y="474" font-family="Consolas,monospace" font-size="14" fill="#26384a">attempt_selected_option_id_fkey: attempt(selected_option_id) → mcq_option(option_id) [0..1:0..N] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (selected_option_id) REFERENCES mcq_option(option_id)</title></g>
-<g id="fk_attempt_session_id_fkey"><text x="40" y="493" font-family="Consolas,monospace" font-size="14" fill="#26384a">attempt_session_id_fkey: attempt(session_id) → assessment_session(session_id) [1:0..1] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (session_id) REFERENCES assessment_session(session_id)</title></g>
-<g id="fk_clo_concept_clo_id_fkey"><text x="40" y="512" font-family="Consolas,monospace" font-size="14" fill="#26384a">clo_concept_clo_id_fkey: clo_concept(clo_id) → course_learning_outcome(clo_id) [1:0..1] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (clo_id) REFERENCES course_learning_outcome(clo_id)</title></g>
-<g id="fk_clo_concept_concept_id_fkey"><text x="40" y="531" font-family="Consolas,monospace" font-size="14" fill="#26384a">clo_concept_concept_id_fkey: clo_concept(concept_id) → concept(concept_id) [1:0..1] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (concept_id) REFERENCES concept(concept_id)</title></g>
-<g id="fk_competency_gap_concept_id_fkey"><text x="40" y="550" font-family="Consolas,monospace" font-size="14" fill="#26384a">competency_gap_concept_id_fkey: competency_gap(concept_id) → concept(concept_id) [1:0..1] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (concept_id) REFERENCES concept(concept_id)</title></g>
-<g id="fk_competency_gap_session_id_fkey"><text x="40" y="569" font-family="Consolas,monospace" font-size="14" fill="#26384a">competency_gap_session_id_fkey: competency_gap(session_id) → assessment_session(session_id) [1:0..1] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (session_id) REFERENCES assessment_session(session_id)</title></g>
-<g id="fk_concept_competency_concept_id_fkey"><text x="40" y="588" font-family="Consolas,monospace" font-size="14" fill="#26384a">concept_competency_concept_id_fkey: concept_competency(concept_id) → concept(concept_id) [1:0..1] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (concept_id) REFERENCES concept(concept_id)</title></g>
-<g id="fk_concept_competency_session_id_fkey"><text x="40" y="607" font-family="Consolas,monospace" font-size="14" fill="#26384a">concept_competency_session_id_fkey: concept_competency(session_id) → assessment_session(session_id) [1:0..1] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (session_id) REFERENCES assessment_session(session_id)</title></g>
-<g id="fk_concept_dependency_concept_id_fkey"><text x="40" y="626" font-family="Consolas,monospace" font-size="14" fill="#26384a">concept_dependency_concept_id_fkey: concept_dependency(concept_id) → concept(concept_id) [1:0..1] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (concept_id) REFERENCES concept(concept_id)</title></g>
-<g id="fk_concept_dependency_prerequisite_concept_id_fkey"><text x="40" y="645" font-family="Consolas,monospace" font-size="14" fill="#26384a">concept_dependency_prerequisite_concept_id_fkey: concept_dependency(prerequisite_concept_id) → concept(concept_id) [1:0..1] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (prerequisite_concept_id) REFERENCES concept(concept_id)</title></g>
-<g id="fk_course_learning_outcome_created_by_fkey"><text x="40" y="664" font-family="Consolas,monospace" font-size="14" fill="#26384a">course_learning_outcome_created_by_fkey: course_learning_outcome(created_by) → account(account_id) [1:0..N] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (created_by) REFERENCES account(account_id)</title></g>
-<g id="fk_evaluation_record_learner_id_fkey"><text x="40" y="683" font-family="Consolas,monospace" font-size="14" fill="#26384a">evaluation_record_learner_id_fkey: evaluation_record(learner_id) → account(account_id) [1:0..1] ON DELETE/UPDATE NO ACTION/NO ACTION</text><title>FOREIGN KEY (learner_id) REFERENCES account(account_id)</title></g>
+<g id="table_retention_purge_audit"><rect x="30" y="92" width="430" height="210" fill="#ffffff" stroke="#34495e" stroke-width="1.4"/><rect x="30" y="92" width="430" height="28" fill="#dceaf7"/><text x="38" y="111" font-family="Arial" font-size="14" font-weight="bold" fill="#10254f">retention_purge_audit</text>
+<text x="38" y="140" font-family="Consolas,monospace" font-size="15" fill="#26384a">purge_audit_id: bigint PK NOT NULL</text>
+<text x="38" y="160" font-family="Consolas,monospace" font-size="15" fill="#26384a">object_type: character varying(20) NOT NULL</text>
+<text x="38" y="180" font-family="Consolas,monospace" font-size="15" fill="#26384a">object_id: text NOT NULL</text>
+<text x="38" y="200" font-family="Consolas,monospace" font-size="15" fill="#26384a">content_hash: character(64) NULL</text>
+<text x="38" y="220" font-family="Consolas,monospace" font-size="15" fill="#26384a">purged_at: timestamp with time zone NOT NULL</text>
+<text x="38" y="240" font-family="Consolas,monospace" font-size="15" fill="#26384a">purge_reason: character varying(40) NOT NULL</text>
+<text x="38" y="260" font-family="Consolas,monospace" font-size="15" fill="#26384a">actor: character varying(80) NOT NULL</text>
+<text x="38" y="280" font-family="Consolas,monospace" font-size="15" fill="#26384a">created_at: timestamp with time zone NOT NULL</text>
+</g>
+<g id="table_review_deviation"><rect x="490" y="92" width="430" height="330" fill="#ffffff" stroke="#34495e" stroke-width="1.4"/><rect x="490" y="92" width="430" height="28" fill="#dceaf7"/><text x="498" y="111" font-family="Arial" font-size="14" font-weight="bold" fill="#10254f">review_deviation</text>
+<text x="498" y="140" font-family="Consolas,monospace" font-size="15" fill="#26384a">deviation_id: bigint PK NOT NULL</text>
+<text x="498" y="160" font-family="Consolas,monospace" font-size="15" fill="#26384a">review_request_id: bigint FK NOT NULL</text>
+<text x="498" y="180" font-family="Consolas,monospace" font-size="15" fill="#26384a">session_id: integer FK NOT NULL</text>
+<text x="498" y="200" font-family="Consolas,monospace" font-size="15" fill="#26384a">attempt_id: integer FK NOT NULL</text>
+<text x="498" y="220" font-family="Consolas,monospace" font-size="15" fill="#26384a">criterion_snapshot_id: bigint FK NULL</text>
+<text x="498" y="240" font-family="Consolas,monospace" font-size="15" fill="#26384a">ai_score: numeric NOT NULL</text>
+<text x="498" y="260" font-family="Consolas,monospace" font-size="15" fill="#26384a">reviewed_score: numeric NOT NULL</text>
+<text x="498" y="280" font-family="Consolas,monospace" font-size="15" fill="#26384a">max_points: numeric NOT NULL</text>
+<text x="498" y="300" font-family="Consolas,monospace" font-size="15" fill="#26384a">deviation_ratio: numeric NOT NULL</text>
+<text x="498" y="320" font-family="Consolas,monospace" font-size="15" fill="#26384a">reason: character varying(4000) NOT NULL</text>
+<text x="498" y="340" font-family="Consolas,monospace" font-size="15" fill="#26384a">first_reviewer_id: integer FK NOT NULL</text>
+<text x="498" y="360" font-family="Consolas,monospace" font-size="15" fill="#26384a">second_reviewer_id: integer FK NULL</text>
+<text x="498" y="380" font-family="Consolas,monospace" font-size="15" fill="#26384a">confirmation: character varying(24) NOT NULL</text>
+<text x="498" y="400" font-family="Consolas,monospace" font-size="15" fill="#26384a">created_at: timestamp with time zone NOT NULL</text>
+</g>
+<g id="table_review_request"><rect x="30" y="446" width="430" height="450" fill="#ffffff" stroke="#34495e" stroke-width="1.4"/><rect x="30" y="446" width="430" height="28" fill="#dceaf7"/><text x="38" y="465" font-family="Arial" font-size="14" font-weight="bold" fill="#10254f">review_request</text>
+<text x="38" y="494" font-family="Consolas,monospace" font-size="15" fill="#26384a">review_request_id: bigint PK NOT NULL</text>
+<text x="38" y="514" font-family="Consolas,monospace" font-size="15" fill="#26384a">session_id: integer FK NOT NULL</text>
+<text x="38" y="534" font-family="Consolas,monospace" font-size="15" fill="#26384a">learner_id: integer FK NOT NULL</text>
+<text x="38" y="554" font-family="Consolas,monospace" font-size="15" fill="#26384a">requested_by: integer FK NOT NULL</text>
+<text x="38" y="574" font-family="Consolas,monospace" font-size="15" fill="#26384a">origin: character varying(12) NOT NULL</text>
+<text x="38" y="594" font-family="Consolas,monospace" font-size="15" fill="#26384a">request_key: uuid NOT NULL</text>
+<text x="38" y="614" font-family="Consolas,monospace" font-size="15" fill="#26384a">reason: character varying(2000) NOT NULL</text>
+<text x="38" y="634" font-family="Consolas,monospace" font-size="15" fill="#26384a">status: character varying(20) NOT NULL</text>
+<text x="38" y="654" font-family="Consolas,monospace" font-size="15" fill="#26384a">base_result_version_id: bigint FK NOT NULL</text>
+<text x="38" y="674" font-family="Consolas,monospace" font-size="15" fill="#26384a">requested_at: timestamp with time zone NOT NULL</text>
+<text x="38" y="694" font-family="Consolas,monospace" font-size="15" fill="#26384a">window_expires_at: timestamp with time zone NULL</text>
+<text x="38" y="714" font-family="Consolas,monospace" font-size="15" fill="#26384a">claimed_by: integer FK NULL</text>
+<text x="38" y="734" font-family="Consolas,monospace" font-size="15" fill="#26384a">claimed_at: timestamp with time zone NULL</text>
+<text x="38" y="754" font-family="Consolas,monospace" font-size="15" fill="#26384a">claim_expires_at: timestamp with time zone NULL</text>
+<text x="38" y="774" font-family="Consolas,monospace" font-size="15" fill="#26384a">resolved_by: integer FK NULL</text>
+<text x="38" y="794" font-family="Consolas,monospace" font-size="15" fill="#26384a">resolved_at: timestamp with time zone NULL</text>
+<text x="38" y="814" font-family="Consolas,monospace" font-size="15" fill="#26384a">resolution_note: character varying(2000) NULL</text>
+<text x="38" y="834" font-family="Consolas,monospace" font-size="15" fill="#26384a">regraded_result_version_id: bigint FK NULL</text>
+<text x="38" y="854" font-family="Consolas,monospace" font-size="15" fill="#26384a">revision: integer NOT NULL</text>
+<text x="38" y="874" font-family="Consolas,monospace" font-size="15" fill="#26384a">created_at: timestamp with time zone NOT NULL</text>
+</g>
+<g id="table_role"><rect x="490" y="446" width="430" height="110" fill="#ffffff" stroke="#34495e" stroke-width="1.4"/><rect x="490" y="446" width="430" height="28" fill="#dceaf7"/><text x="498" y="465" font-family="Arial" font-size="14" font-weight="bold" fill="#10254f">role</text>
+<text x="498" y="494" font-family="Consolas,monospace" font-size="15" fill="#26384a">role_id: integer PK NOT NULL</text>
+<text x="498" y="514" font-family="Consolas,monospace" font-size="15" fill="#26384a">role_name: character varying(50) NOT NULL</text>
+<text x="498" y="534" font-family="Consolas,monospace" font-size="15" fill="#26384a">description: text NULL</text>
+</g>
+<g id="table_rubric"><rect x="30" y="920" width="430" height="170" fill="#ffffff" stroke="#34495e" stroke-width="1.4"/><rect x="30" y="920" width="430" height="28" fill="#dceaf7"/><text x="38" y="939" font-family="Arial" font-size="14" font-weight="bold" fill="#10254f">rubric</text>
+<text x="38" y="968" font-family="Consolas,monospace" font-size="15" fill="#26384a">rubric_id: integer PK NOT NULL</text>
+<text x="38" y="988" font-family="Consolas,monospace" font-size="15" fill="#26384a">question_id: integer FK NOT NULL</text>
+<text x="38" y="1008" font-family="Consolas,monospace" font-size="15" fill="#26384a">level_name: character varying(30) NOT NULL</text>
+<text x="38" y="1028" font-family="Consolas,monospace" font-size="15" fill="#26384a">min_score: numeric NOT NULL</text>
+<text x="38" y="1048" font-family="Consolas,monospace" font-size="15" fill="#26384a">max_score: numeric NOT NULL</text>
+<text x="38" y="1068" font-family="Consolas,monospace" font-size="15" fill="#26384a">criteria: text NOT NULL</text>
+</g>
+<g id="table_selection_log"><rect x="490" y="920" width="430" height="190" fill="#ffffff" stroke="#34495e" stroke-width="1.4"/><rect x="490" y="920" width="430" height="28" fill="#dceaf7"/><text x="498" y="939" font-family="Arial" font-size="14" font-weight="bold" fill="#10254f">selection_log</text>
+<text x="498" y="968" font-family="Consolas,monospace" font-size="15" fill="#26384a">log_id: integer PK NOT NULL</text>
+<text x="498" y="988" font-family="Consolas,monospace" font-size="15" fill="#26384a">session_id: integer FK NOT NULL</text>
+<text x="498" y="1008" font-family="Consolas,monospace" font-size="15" fill="#26384a">seq_no: smallint NOT NULL</text>
+<text x="498" y="1028" font-family="Consolas,monospace" font-size="15" fill="#26384a">question_id: integer FK NOT NULL</text>
+<text x="498" y="1048" font-family="Consolas,monospace" font-size="15" fill="#26384a">is_fallback: boolean NOT NULL</text>
+<text x="498" y="1068" font-family="Consolas,monospace" font-size="15" fill="#26384a">decision_detail: jsonb NULL</text>
+<text x="498" y="1088" font-family="Consolas,monospace" font-size="15" fill="#26384a">created_at: timestamp with time zone NOT NULL</text>
+</g>
 </svg>

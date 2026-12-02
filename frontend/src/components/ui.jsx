@@ -123,6 +123,7 @@ const STATUS_TONES = {
   in_progress: 'blue',
   completed: 'green',
   timed_out: 'amber',
+  cancelled: 'red',
   draft: 'gray',
   active: 'green',
   closed: 'gray',
@@ -313,24 +314,27 @@ export function focusDialogTrigger(event) {
   event.currentTarget.focus()
 }
 
-// Accessible, viewport-level confirmation dialog.
-export function ConfirmDialog({
+// Accessible, viewport-level modal shell: portal, focus trap, Escape and
+// backdrop dismissal, background inert and scroll lock. `busy` blocks
+// dismissal while an action is in flight.
+export function Modal({
   open,
   title,
+  description,
   children,
-  confirmLabel,
-  cancelLabel = t('common.keepGoing'),
+  footer,
   busy = false,
-  onConfirm,
-  onCancel,
+  onClose,
+  size = 'sm',
+  className = '',
 }) {
   useLocale()
   const dialogRef = useRef(null)
   const backdropRef = useRef(null)
   const titleId = useId()
   const descriptionId = useId()
-  const cancelRef = useRef(onCancel)
-  cancelRef.current = busy ? () => {} : onCancel
+  const cancelRef = useRef(onClose)
+  cancelRef.current = busy ? () => {} : onClose
   useEffect(() => {
     if (!open) return
     const previous = document.activeElement
@@ -415,12 +419,13 @@ export function ConfirmDialog({
     }
   }, [open])
   if (!open) return null
+  const widths = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl' }
   return createPortal(
     <div
       ref={backdropRef}
       className="dialog-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
       role="presentation"
-      onClick={busy ? undefined : onCancel}
+      onClick={busy ? undefined : onClose}
     >
       <div
         ref={dialogRef}
@@ -428,17 +433,45 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
+        aria-busy={busy || undefined}
         tabIndex={-1}
-        className="dialog-enter max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-xl border border-edge2 bg-panel p-6 focus:outline-none"
+        className={`dialog-enter max-h-[calc(100dvh-2rem)] w-full ${widths[size] || widths.sm} overflow-y-auto rounded-xl border border-edge2 bg-panel p-6 focus:outline-none ${className}`}
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id={titleId} className="text-base font-semibold text-ink">
           {title}
         </h2>
         <div id={descriptionId} className="mt-2 text-sm text-sub">
-          {children}
+          {description ?? children}
         </div>
-        <div className="mt-4 flex justify-end gap-2">
+        {description != null && children}
+        {footer && <div className="mt-5 flex flex-wrap justify-end gap-2">{footer}</div>}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+// Accessible, viewport-level confirmation dialog.
+export function ConfirmDialog({
+  open,
+  title,
+  children,
+  confirmLabel,
+  cancelLabel = t('common.keepGoing'),
+  busy = false,
+  onConfirm,
+  onCancel,
+}) {
+  useLocale()
+  return (
+    <Modal
+      open={open}
+      title={title}
+      busy={busy}
+      onClose={onCancel}
+      footer={
+        <>
           <button type="button" onClick={onCancel} disabled={busy} className={btnGhost}>
             {cancelLabel}
           </button>
@@ -451,10 +484,11 @@ export function ConfirmDialog({
           >
             {confirmLabel}
           </button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+        </>
+      }
+    >
+      {children}
+    </Modal>
   )
 }
 
@@ -551,7 +585,9 @@ export function SkillTrack({ value, target, tone, className = '' }) {
 }
 
 // Dark hero band — the learner prototype's greeting band with stats.
-// Always dark: it is a brand surface, like the auth side panel.
+// Always dark: it is a brand surface, like the auth side panel. `wide`
+// renders the full-bleed photo/video hero used by the learner dashboard so
+// every learner page opens on the same surface.
 export function HeroBand({
   eyebrow,
   title,
@@ -559,26 +595,54 @@ export function HeroBand({
   aside,
   headingLevel = 1,
   className = '',
+  wide = className.includes('hero-band-wide'),
+  narrow = false,
   videoSrc,
   videoPoster,
   children,
 }) {
   const Heading = `h${headingLevel}`
+  const body = (
+    <div className="relative flex flex-wrap items-end justify-between gap-6">
+      <div className="min-w-0 max-w-2xl">
+        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
+        <Heading
+          className={
+            wide
+              ? 'mt-2 text-2xl font-extrabold leading-snug tracking-[-1px] lg:text-display'
+              : 'mt-3 text-2xl font-bold tracking-tight sm:text-3xl'
+          }
+        >
+          {title}
+        </Heading>
+        {subtitle && <p className="hero-sub mt-2 max-w-xl text-sm leading-relaxed">{subtitle}</p>}
+        {children}
+      </div>
+      {aside && <div className="flex flex-wrap items-center gap-3 sm:gap-6">{aside}</div>}
+    </div>
+  )
+  if (wide) {
+    return (
+      <section
+        className={`hero-photo page-hero ${className.replace('hero-band-wide', '')}`}
+        style={videoPoster ? { '--hero-img': `url(${videoPoster})` } : undefined}
+      >
+        {videoSrc && <BackgroundVideo className="hero-video" src={videoSrc} poster={videoPoster} />}
+        <div
+          className={`content-wrap hero-photo-inner ${narrow ? `mx-auto ${narrow === true ? 'max-w-4xl' : narrow}` : ''}`}
+        >
+          {body}
+        </div>
+      </section>
+    )
+  }
   return (
     <section className={`hero-band p-6 sm:p-8 ${className}`}>
       {videoSrc && (
         <BackgroundVideo className="hero-band-video" src={videoSrc} poster={videoPoster} />
       )}
       {videoSrc && <div className="hero-band-video-overlay" aria-hidden="true" />}
-      <div className="relative flex flex-wrap items-end justify-between gap-6">
-        <div className="min-w-0 max-w-2xl">
-          {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-          <Heading className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">{title}</Heading>
-          {subtitle && <p className="hero-sub mt-2 max-w-xl text-sm leading-relaxed">{subtitle}</p>}
-          {children}
-        </div>
-        {aside && <div className="flex flex-wrap items-center gap-6 sm:gap-8">{aside}</div>}
-      </div>
+      {body}
     </section>
   )
 }

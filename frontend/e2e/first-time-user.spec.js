@@ -1,4 +1,5 @@
 import { test, expect, request as apiRequest } from './browser-fixture.js'
+import { languageMenuItem, expectQuestionComments } from './locale-helpers.js'
 import AxeBuilder from '@axe-core/playwright'
 
 const API = 'http://127.0.0.1:8100'
@@ -48,7 +49,7 @@ test('first-time user: registration, role boundary, help discovery and accessibi
     await expect(dialog).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Language', exact: true }).click()
-    await page.getByRole('menuitemradio', { name: 'Tiếng Việt', exact: true }).click()
+    await languageMenuItem(page, 'vi').click()
     const viDialog = await openHelp(page)
     await expect(
       viDialog.getByRole('heading', { name: 'Cách sử dụng DBCAS', exact: true }),
@@ -56,7 +57,7 @@ test('first-time user: registration, role boundary, help discovery and accessibi
     await expect(viDialog.getByText('Hướng dẫn trong ứng dụng', { exact: true })).toBeVisible()
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Ngôn ngữ', exact: true }).click()
-    await page.getByRole('menuitemradio', { name: 'English', exact: true }).click()
+    await languageMenuItem(page, 'en').click()
 
     await page.getByLabel('Full name', { exact: true }).fill('First-time Learner')
     await page.getByLabel('Email', { exact: true }).fill(email)
@@ -103,7 +104,7 @@ test('first-time user: registration, role boundary, help discovery and accessibi
     await page.goto('/dashboard')
     await expect(page.getByRole('heading', { name: 'My competency', exact: true })).toBeVisible()
     let drawer = await openHelp(page)
-    await expect(drawer.getByRole('heading', { name: 'Learner guide', exact: true })).toBeVisible()
+    await expect(drawer.getByRole('heading', { name: 'User guide', exact: true })).toBeVisible()
     await expect(
       drawer.getByRole('heading', { name: 'Administrator guide', exact: true }),
     ).toHaveCount(0)
@@ -130,7 +131,8 @@ test('first-time user: registration, role boundary, help discovery and accessibi
 
     // Public guide content covers learner and administrator roles plus support.
     await page.goto('/assessments')
-    await page.getByRole('button', { name: 'Log out', exact: true }).first().click()
+    await page.getByRole('button', { name: 'Account menu', exact: true }).click()
+    await page.getByRole('button', { name: 'Log out', exact: true }).click()
     await expect(page).toHaveURL(/\/login$/)
     await expect(page.getByRole('heading', { name: 'Sign in to DBCAS', exact: true })).toBeVisible()
     drawer = await openHelp(page)
@@ -204,9 +206,7 @@ test('49 learner-defined concept and difficulty scopes start through the visible
     await page.reload()
     const result = await api(page, `/evaluations/attempts/${state.session_id}/retry`, 'POST')
     expect(['pending', 'processing', 'ready']).toContain(result.status)
-    await expect(page.getByRole('heading', { name: 'Nhận xét từng câu' })).toBeVisible({
-      timeout: 45000,
-    })
+    await expectQuestionComments(page, state.session_id)
     expect((await api(page, `/evaluations/attempts/${state.session_id}`)).status).toBe('ready')
     const evidence = await api(page, `/sessions/${state.session_id}/evidence`)
     expect(evidence.items).toHaveLength(3)

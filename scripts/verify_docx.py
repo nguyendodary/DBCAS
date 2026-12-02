@@ -6,13 +6,14 @@
 Checks, from the actual .docx packages:
   - every document opens and still contains its original media;
   - version/date/revision metadata is 1.2 / 08-11-2026;
-  - the Database Design documents exactly 41 tables and 293 columns, matching
+  - the Database Design documents every introspected table and column, matching
     docs/qa/schema-introspection.json (names, types, nullability);
-  - the Table Overview lists all 41 tables;
+  - the Table Overview lists all tables;
   - no retired formal/adaptive statements or Vietnamese body text remains;
-  - all three documents state 41 tables and mandatory administrator review;
+  - all three documents state the current table count and mandatory review;
   - the four legacy tables are explicitly marked in Architecture/Database.
 """
+import argparse
 import json
 import re
 import sys
@@ -28,10 +29,10 @@ SCHEMA = json.load(open(ROOT / "docs/qa/schema-introspection.json", encoding="ut
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 q = lambda t: f"{{{W}}}{t}"
 
-FILES = [
-    ACA / "C1SE.70_ProposalDocument_DBCAS_ver1.2.docx",
-    ACA / "C1SE.70_ArchitectureDesign_DBCAS_ver1.2.docx",
-    ACA / "C1SE.70_DatabaseDesign_DBCAS_ver1.2.docx",
+FILENAMES = [
+    "C1SE.70_ProposalDocument_DBCAS_ver1.2.docx",
+    "C1SE.70_ArchitectureDesign_DBCAS_ver1.2.docx",
+    "C1SE.70_DatabaseDesign_DBCAS_ver1.2.docx",
 ]
 EXPECTED_MEDIA = {
     "ProposalDocument": 5,
@@ -39,6 +40,8 @@ EXPECTED_MEDIA = {
     "DatabaseDesign": 8,
 }
 LEGACY = ["assessment", "assessment_concept", "assessment_question", "assessment_blueprint"]
+TABLE_COUNT = len(SCHEMA["tables"])
+COLUMN_COUNT = sum(len(t["columns"]) for t in SCHEMA["tables"])
 
 problems = []
 checks = 0
@@ -96,9 +99,10 @@ def doc_sections(docx):
     return sections
 
 
-def main():
+def main(directory=ACA):
+    files = [directory / name for name in FILENAMES]
     texts = {}
-    for f in FILES:
+    for f in files:
         require(f"{f.name} exists", f.exists())
         d = extract(f)
         t = "\n".join(p["text"] for p in d["paragraphs"])
@@ -124,7 +128,7 @@ def main():
         require(f"Version 1.2 {stem}", "Version 1.2" in t)
         require(f"document date {stem}", "November 8th, 2026" in t or "08/11/2026" in t)
         require(f"revision row {stem}", "1.2" in t and "08/11/2026" in t)
-        require(f"41 tables {stem}", "41 tables" in t)
+        require(f"{TABLE_COUNT} tables {stem}", f"{TABLE_COUNT} tables" in t)
         require(f"mandatory review {stem}", bool(re.search(
             r"administrator (review|approval)|review and approval|admin review|admin approval",
             t, re.I)))
@@ -158,7 +162,7 @@ def main():
     require("English only", not hits, "".join(hits))
 
     # Data dictionary exactness.
-    db = FILES[2]
+    db = files[2]
     sections = doc_sections(db)
     real = {t["table"]: t for t in SCHEMA["tables"]}
     key = lambda s: s.lower().replace("_", "").replace(" ", "")
@@ -185,8 +189,9 @@ def main():
         for c in doc:
             if c not in {x["name"] for x in real[name]["columns"]}:
                 wrong.append(f"{name}.{c} extra")
-    require("data-dictionary exact", not wrong and len(seen) == 41, "; ".join(wrong[:8]))
-    require("documented columns 293", sum(len(r) - 1 for r in sections.values()) == 293)
+    require("data-dictionary exact", not wrong and len(seen) == TABLE_COUNT, "; ".join(wrong[:8]))
+    require(f"documented columns {COLUMN_COUNT}",
+            sum(len(r) - 1 for r in sections.values()) == COLUMN_COUNT)
 
     # Table Overview completeness.
     overview = None
@@ -197,7 +202,7 @@ def main():
     require("Table Overview present", overview is not None)
     if overview:
         listed = [r[0] for r in overview[1:] if r and r[0]]
-        require("Table Overview 41 rows", len(listed) == 41, f"{len(listed)}")
+        require(f"Table Overview {TABLE_COUNT} rows", len(listed) == TABLE_COUNT, f"{len(listed)}")
         listed_keys = {key(n) for n in listed}
         require("Table Overview names", all(key(n) in listed_keys for n in real), "missing names")
 
@@ -215,7 +220,7 @@ def main():
                 and "historical" in texts[name].lower())
 
     print(f"verify_docx: {checks} assertions, {len(problems)} failures")
-    print(f"  files: {[f.name for f in FILES]}")
+    print(f"  files: {[f.name for f in files]}")
     print(f"  database sections: {len(sections)}; columns: {sum(len(r) - 1 for r in sections.values())}")
     if problems:
         for p in problems:
@@ -225,4 +230,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--directory", type=Path, default=ACA)
+    main(parser.parse_args().directory)

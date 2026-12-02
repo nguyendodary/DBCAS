@@ -92,9 +92,10 @@ Profile này là hành động bật provider calls; không được chạy tron
 Ngừng worker bằng `docker compose -f docker-compose.dn.yml stop ai-worker`.
 Điểm đề xuất/evidence lưu trong attempt; Admin review có audit, sửa hoặc approve
 rồi publish theo result_release_policy. Practice không góp vào năng lực chính thức.
-Mọi bài practice mới dùng `HUMAN_VERIFIED`: AI chấm/đánh giá sơ bộ, quản trị viên
-duyệt các điểm SQL/essay rồi mới công bố. `IMMEDIATE` chỉ còn trong dữ liệu lịch sử;
-giao diện không còn lựa chọn hai luồng.
+Bài FIXED (assessment style Test) dùng kết quả AI chính thức V1 và công bố khi
+kết thúc. Các bài legacy/practice còn lại dùng `HUMAN_VERIFIED`: AI chấm/đánh giá
+sơ bộ, quản trị viên duyệt các điểm SQL/essay rồi mới công bố. `IMMEDIATE` chỉ
+còn trong dữ liệu lịch sử; giao diện không còn lựa chọn hai luồng.
 
 ## Lỗi và khắc phục
 
@@ -106,7 +107,7 @@ giao diện không còn lựa chọn hai luồng.
 | timeout, result_too_large | Query vượt hạn | Tối ưu query; không tăng giới hạn tùy tiện |
 | sandbox_busy/unavailable / 503 | Hết slot/daemon/image/transport | Retry hữu hạn, kiểm tra image và group socket |
 | dataset_not_configured / 422 | Câu SQL không có fixture | Admin sửa/duyệt bank, không thưởng điểm |
-| llm_not_configured/auth_failed / 503 | Thiếu/sai cấu hình provider | Kiểm tra env phía server, không hỏi Learner về API key |
+| llm_not_configured/auth_failed / 503 | Thiếu/sai cấu hình provider | Kiểm tra env phía server, không hỏi User về API key |
 | llm_timeout/rate_limited/provider_error / 503 | Provider chưa hoàn tất | Job retry hữu hạn hoặc human takeover |
 | llm_invalid_response / 502 | JSON/điểm/evidence không hợp lệ | Không cache/chấp nhận điểm, Admin xử lý |
 

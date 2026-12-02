@@ -3,7 +3,8 @@
 
     python scripts/doc_facts.py --write
 
-Writes docs/qa/project-facts.json. Everything is read from the repository:
+Writes _review/project-facts.json by default (use --output; docs/qa is refused).
+Everything is read from the repository:
 Compose files, OpenAPI generated from the real FastAPI app, frontend routes,
 admin/learner navigation, Prompt Builder / Evaluator config and sandbox helper.
 """
@@ -13,8 +14,10 @@ import re
 import sys
 from pathlib import Path
 
+from docs_qa_guard import ensure_safe_output
+
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "docs" / "qa" / "project-facts.json"
+OUT = ROOT / "_review" / "project-facts.json"
 
 
 def yaml_services(text):
@@ -23,9 +26,12 @@ def yaml_services(text):
 
 
 def main():
+    global OUT
     ap = argparse.ArgumentParser()
     ap.add_argument("--write", action="store_true")
+    ap.add_argument("--output", default=str(OUT), help="JSON output; docs/qa is refused")
     args = ap.parse_args()
+    OUT = ensure_safe_output(args.output, label="project facts")
     local = (ROOT / "docker-compose.local.yml").read_text(encoding="utf-8")
     qa = (ROOT / "docker-compose.qa.yml").read_text(encoding="utf-8")
     real = (ROOT / "docker-compose.real-qa.yml").read_text(encoding="utf-8")
@@ -41,6 +47,7 @@ def main():
     networks = sorted(set(re.findall(r"^\s*([a-z][a-z0-9_-]*):\s*(?:\{\}|\{internal: true\})", local, re.M)))
     sys.path.insert(0, str(ROOT / "backend"))
     from app.main import app
+    from app.services.practice_config import public_config
     spec = app.openapi()
     paths = sorted(spec["paths"])
     operations = sum(1 for item in spec["paths"].values()
@@ -52,6 +59,7 @@ def main():
     learner_nav = re.findall(r"\{ to: '(/[a-z]+)'", layout)
     config = (ROOT / "backend" / "app" / "config.py").read_text(encoding="utf-8")
     oauth = sorted(set(re.findall(r"^\s*(google|github)_client_id", config, re.M)))
+    practice_public = public_config()
     facts = {
         "source": "docker-compose*.yml, app.openapi(), frontend/src, backend/app",
         "compose_services": services,
@@ -77,7 +85,8 @@ def main():
         "evaluator": {"fallback": "rule_evaluation", "flag": "evaluator_fallback"},
         "result_flows": ["IMMEDIATE", "HUMAN_VERIFIED"],
         "question_types": ["mcq", "sql", "essay"],
-        "question_count": {"min": 1, "max": 20, "default": 5},
+        "question_count": {key: practice_public[key] for key in ("min", "max", "default")},
+        "practice_limits": {"presets": practice_public["presets"], "typed": practice_public["typed"]},
         "difficulty_bands": ["EASY", "MEDIUM", "HARD"],
         "question_sources": ["bank", "ai"],
     }
@@ -87,8 +96,13 @@ def main():
                           "openapi_operation_count", "frontend_routes", "admin_nav", "oauth_providers")},
                      indent=2))
     if args.write:
+        OUT.parent.mkdir(parents=True, exist_ok=True)
         OUT.write_text(json.dumps(facts, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
-        print("wrote", OUT.relative_to(ROOT))
+        try:
+            shown = OUT.relative_to(ROOT)
+        except ValueError:
+            shown = OUT
+        print("wrote", shown)
 
 
 if __name__ == "__main__":

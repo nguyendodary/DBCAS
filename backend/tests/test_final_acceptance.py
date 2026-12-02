@@ -13,7 +13,8 @@ def test_cumulative_excludes_nonfinal_grades_even_when_a_legacy_score_is_present
     now = datetime.now(timezone.utc)
     concept = dict(concept_id=1, concept_code="SQL", concept_name="SQL", subject_area="SQL")
     session = SimpleNamespace(session_id=1, started_at=now, status="completed",
-                              release_status="published", config_snapshot={"concepts": []})
+                              release_status="published", purpose="TEST", purpose_source="SERVER",
+                              config_snapshot={"concepts": []})
 
     def evidence(aid, status):
         return SimpleNamespace(attempt_id=aid, score=Decimal(1), submitted_at=now,
@@ -39,7 +40,8 @@ def test_cumulative_api_uses_only_final_grades_from_incomplete_historical_record
     concept = _concept(db_session, "AUDIT-CUMULATIVE")
     assessment = _assessment(db_session, admin, [concept], complete=False)
     session = AssessmentRepository(db_session).create_session(
-        assessment.assessment_id, learner.account_id, datetime.now(timezone.utc))
+        assessment.assessment_id, learner.account_id, datetime.now(timezone.utc),
+        purpose="TEST")
     session.status, session.release_status = "completed", "published"
     session.config_snapshot = capture_assessment(assessment)
     good = _add_attempt(db_session, session,
@@ -172,7 +174,10 @@ def test_populated_upgrade_withholds_legacy_stale_scores_and_preserves_all_grade
             assert conn.execute("SELECT release_status FROM assessment_session ORDER BY session_id").fetchall() == [
                 ("auto_grading",), ("auto_grading",), ("grading_failed",), ("published",)]
             # Migration 008 adds a review revision; every original evidence value remains.
-            assert conn.execute("SELECT to_jsonb(a)-'review_revision' FROM attempt a ORDER BY attempt_id").fetchall() == evidence
+            assert conn.execute(
+                "SELECT to_jsonb(a)-'review_revision'-'is_flagged'-'flag_revision'-'first_opened_at' "
+                "FROM attempt a ORDER BY attempt_id"
+            ).fetchall() == evidence
             events = conn.execute("SELECT previous_status,new_status FROM result_release_event ORDER BY session_id").fetchall()
             assert events == [("published", "auto_grading"), ("published", "auto_grading")]
             assert apply_migrations(conn) == []
@@ -223,6 +228,14 @@ def test_release_repair_busy_database_rolls_back_and_can_be_retried(tmp_path):
                 "018_learner_practice_evaluations.sql",
                 "019_archive_prebuilt_exams.sql",
                 "020_provisional_ai_final_results.sql",
+                "021_fixed_paper_attempt_state.sql",
+                "022_question_clo_tagging.sql",
+                "023_document_grounding.sql",
+                "024_tab_leave_guard.sql",
+                "025_session_purpose.sql",
+                "026_pr3a_database_foundation.sql",
+                "027_review_flow.sql",
+                "028_review_deviation_confirmation.sql",
             ]
             assert apply_migrations(conn) == []
         finally:

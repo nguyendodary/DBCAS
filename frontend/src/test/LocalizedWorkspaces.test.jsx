@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
@@ -68,9 +68,9 @@ it('keeps the Vietnamese practice setup and real resume route when locale change
       <AssessmentsPage />
     </MemoryRouter>,
   )
-  await screen.findByText('Bạn có bài đang làm')
+  await screen.findByText('You have an assessment in progress')
   await act(() => setLocale('vi'))
-  expect(screen.getByRole('heading', { name: 'Tạo bài luyện tập', level: 1 })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Tạo bài đánh giá', level: 1 })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Tiếp tục bài làm' })).toHaveAttribute('href', '/exam/9')
   expect(api.get).toHaveBeenCalledTimes(2)
 })
@@ -126,12 +126,8 @@ it('preserves question editor text and domain filter values while switching loca
     screen.queryByRole('textbox', { name: 'Nội dung câu hỏi đã dịch' }),
   ).not.toBeInTheDocument()
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Lọc theo loại' }), 'essay')
-  await waitFor(() =>
-    expect(api.get).toHaveBeenLastCalledWith(
-      '/admin/questions',
-      expect.objectContaining({ params: { question_type: 'essay' } }),
-    ),
-  )
+  // Type and status filters run client-side over the already loaded bank.
+  expect(screen.getByRole('combobox', { name: 'Lọc theo loại' })).toHaveValue('essay')
   expect(
     within(screen.getByRole('combobox', { name: 'Lọc theo loại' })).getByRole('option', {
       name: 'Tự luận',

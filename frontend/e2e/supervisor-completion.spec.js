@@ -1,4 +1,6 @@
+import en from '../src/i18n/en.json' with { type: 'json' }
 import { start as beginPractice, approveWithApi } from './practice-harness.js'
+import { languageMenuItem, expectQuestionComments } from './locale-helpers.js'
 import { test, expect } from './browser-fixture.js'
 import AxeBuilder from '@axe-core/playwright'
 import { entrypointCases, call, login, PASSWORD } from './supervisor-entrypoints.js'
@@ -76,14 +78,14 @@ test('approved SQL Medium bank: automatic assembly, saved-answer navigation, lan
         (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations,
       ).toEqual([])
       await page.getByRole('button', { name: 'Language', exact: true }).click()
-      await page.getByRole('menuitemradio', { name: 'Tiếng Việt', exact: true }).click()
+      await languageMenuItem(page, 'vi').click()
       await expect(
         page.getByText('Câu trả lời đã nộp được lưu an toàn và không thể chỉnh sửa.', {
           exact: true,
         }),
       ).toBeVisible()
       await page.getByRole('button', { name: 'Ngôn ngữ', exact: true }).click()
-      await page.getByRole('menuitemradio', { name: 'English', exact: true }).click()
+      await languageMenuItem(page, 'en').click()
       await page.getByRole('button', { name: 'Return to current question', exact: true }).click()
       const authoritative = await call(page, `/sessions/${sid}`, learner)
       expect(authoritative.expires_at).toBe(expires)
@@ -122,19 +124,14 @@ test('approved SQL Medium bank: automatic assembly, saved-answer navigation, lan
   await expect(page).toHaveURL(new RegExp(`/evaluations/${sid}$`))
   await approveWithApi(page, sid)
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Nhận xét từng câu' })).toBeVisible({
-    timeout: 45000,
-  })
+  await expectQuestionComments(page, sid, { locale: 'en' })
   const result = await call(page, `/sessions/${sid}/evidence`, learner)
   expect(result.items).toHaveLength(3)
   const profile = await call(page, '/sessions/competency/cumulative', learner)
-  expect(profile.summary.finalized_assessments).toBe(1)
-  const evidencedConcepts = [
-    ...new Set(result.items.flatMap((item) => item.concepts.map((c) => c.concept_id))),
-  ].sort((a, b) => a - b)
-  expect(profile.concepts.map((c) => c.concept_id).sort((a, b) => a - b)).toEqual(evidencedConcepts)
+  expect(profile.summary.finalized_assessments).toBe(0)
+  expect(profile.concepts).toEqual([])
   await page.goto('/competency')
-  await expect(page.getByText('Làm thêm bài để xem xu hướng', { exact: true })).toBeVisible()
+  await expect(page.getByText(en.ui.evaluation.needMore, { exact: true })).toBeVisible()
   expect(
     (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations,
   ).toEqual([])

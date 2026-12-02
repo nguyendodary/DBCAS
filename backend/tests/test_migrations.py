@@ -56,11 +56,21 @@ def test_migration_matrix_preserves_data_and_is_repeatable(variant):
             assert conn.execute("SELECT count(*) FROM pg_constraint WHERE conrelid='account_identity'::regclass AND contype='f'").fetchone()[0] == 1
             assert conn.execute("SELECT to_regclass('concept_dependency')").fetchone()[0]
             assert conn.execute("SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='attempt' AND column_name IN ('draft_answer','question_snapshot','grading_status')").fetchone()[0] == 3
+            assert conn.execute("SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='attempt' AND column_name IN ('is_flagged','flag_revision','first_opened_at')").fetchone()[0] == 3
+            assert conn.execute("SELECT count(*) FROM pg_constraint WHERE conrelid='attempt'::regclass AND conname='attempt_flag_revision_check'").fetchone()[0] == 1
+            assert conn.execute("SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='assessment_session' AND column_name IN ('tab_leave_count','cancelled_at','cancel_reason')").fetchone()[0] == 3
+            assert conn.execute("SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='assessment_session' AND column_name IN ('purpose','purpose_source')").fetchone()[0] == 2
+            assert conn.execute("SELECT to_regclass('tab_leave_interval')").fetchone()[0]
             assert conn.execute("SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='assessment_session' AND column_name='locale'").fetchone()[0] == 1
             assert conn.execute("SELECT can_manage_roles FROM account WHERE email='preserved@migration.test'").fetchone()[0] is False
             assert conn.execute("SELECT to_regclass('account_role_audit')").fetchone()[0]
             assert conn.execute("SELECT count(*) FROM pg_trigger WHERE tgrelid='account_role_audit'::regclass AND tgname='account_role_audit_immutable'").fetchone()[0] == 1
             assert conn.execute("SELECT to_regclass('question_translation')").fetchone()[0]
+            assert conn.execute("SELECT to_regclass('question_clo')").fetchone()[0]
+            for table in ("course_document", "document_chunk", "document_clo", "question_evidence"):
+                assert conn.execute(f"SELECT to_regclass('{table}')").fetchone()[0]
+            assert conn.execute("SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='document_chunk' AND column_name IN ('ordinal','page_from','page_to','heading','text','text_hash','char_count')").fetchone()[0] == 7
+            assert conn.execute("SELECT count(*) FROM pg_constraint WHERE conrelid='question_evidence'::regclass AND contype='f'").fetchone()[0] == 2
             assert conn.execute("SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='account' AND column_name IN ('password_set','password_changed_at')").fetchone()[0] == 2
             assert conn.execute("SELECT password_set FROM account WHERE email='preserved@migration.test'").fetchone()[0] is True
             assert conn.execute("SELECT password_changed_at FROM account WHERE email='preserved@migration.test'").fetchone()[0] is None
@@ -80,6 +90,71 @@ def test_migration_matrix_preserves_data_and_is_repeatable(variant):
         finally:
             conn.execute('SET search_path TO public')
             conn.execute(f'DROP SCHEMA "{namespace}" CASCADE')
+
+
+CATALOG_SQL = {
+    "tables": """select c.relname from pg_class c
+     join pg_namespace n on n.oid=c.relnamespace
+     where n.nspname=current_schema() and c.relkind='r' and c.relpersistence='p'
+       and c.relname<>'schema_migration'
+     order by c.relname collate "C" """,
+    "columns": """select table_name, column_name, data_type, udt_name, is_nullable,
+     column_default, is_identity, character_maximum_length, numeric_precision, numeric_scale
+     from information_schema.columns
+     where table_schema=current_schema() and table_name<>'schema_migration'
+     order by table_name, column_name""",
+    "constraints": """select c.relname, con.conname, con.contype, pg_get_constraintdef(con.oid)
+     from pg_constraint con join pg_class c on c.oid=con.conrelid
+     join pg_namespace n on n.oid=c.relnamespace
+     where n.nspname=current_schema() and c.relname<>'schema_migration'
+     order by c.relname, con.conname collate "C" """,
+    "indexes": """select tablename, indexname,
+     regexp_replace(indexdef, current_schema(), 'SCHEMA', 'g')
+     from pg_indexes
+     where schemaname=current_schema() and tablename<>'schema_migration'
+     order by tablename collate "C", indexname collate "C" """,
+    "triggers": """select c.relname, t.tgname,
+     regexp_replace(pg_get_triggerdef(t.oid), current_schema(), 'SCHEMA', 'g')
+     from pg_trigger t join pg_class c on c.oid=t.tgrelid
+     join pg_namespace n on n.oid=c.relnamespace
+     where n.nspname=current_schema() and not t.tgisinternal and c.relname<>'schema_migration'
+     order by c.relname collate "C", t.tgname collate "C" """,
+}
+
+
+def catalog_shape(conn):
+    return {kind: tuple(tuple(row) for row in conn.execute(sql).fetchall())
+            for kind, sql in CATALOG_SQL.items()}
+
+
+def _load_catalog(conn, namespace, sql, migrate):
+    conn.execute(f'DROP SCHEMA IF EXISTS "{namespace}" CASCADE')
+    conn.execute(f'CREATE SCHEMA "{namespace}"')
+    conn.execute(f'SET search_path TO "{namespace}"')
+    try:
+        conn.execute(sql, prepare=False)
+        if migrate:
+            apply_migrations(conn)
+        return catalog_shape(conn)
+    finally:
+        conn.execute("SET search_path TO public")
+        conn.execute(f'DROP SCHEMA IF EXISTS "{namespace}" CASCADE')
+
+
+def test_schema_sql_matches_entire_migration_chain_catalog():
+    """db/schema.sql must already contain every migration's DDL.
+
+    Applying the whole real chain to a fresh load of db/schema.sql must be a
+    catalog no-op: table, column, constraint, index and trigger sets identical.
+    """
+    url = get_settings().database_url.replace("postgresql+psycopg://", "postgresql://", 1)
+    sql = (ROOT_DIR / "db/schema.sql").read_text()
+    token = uuid.uuid4().hex[:10]
+    with psycopg.connect(url, autocommit=True) as conn:
+        embedded = _load_catalog(conn, f"schema_sql_{token}", sql, migrate=False)
+        chain = _load_catalog(conn, f"schema_chain_{token}", sql, migrate=True)
+    for kind in CATALOG_SQL:
+        assert embedded[kind] == chain[kind], f"schema.sql vs full migration chain differ in {kind}"
 
 
 def test_core_orm_constraints_and_types_match_ddl(db_session):
@@ -118,7 +193,17 @@ def test_019_archives_only_published_assessments_and_preserves_legacy_rows(tmp_p
             def rows():
                 snapshots = {}
                 for (table,) in tables:
-                    projection = "to_jsonb(t) - 'status'" if table == 'assessment' else 'to_jsonb(t)'
+                    if table == 'assessment':
+                        projection = "to_jsonb(t) - 'status'"
+                    elif table == 'attempt':
+                        projection = ("to_jsonb(t) - 'is_flagged' - 'flag_revision' "
+                                      "- 'first_opened_at'")
+                    elif table == 'assessment_session':
+                        projection = ("to_jsonb(t) - 'tab_leave_count' - 'cancelled_at' "
+                                      "- 'cancel_reason' - 'purpose' - 'purpose_source' "
+                                      "- 'review_policy' - 'current_result_version_id'")
+                    else:
+                        projection = "to_jsonb(t)"
                     snapshots[table] = conn.execute(
                         f'SELECT {projection} FROM "{table}" t ORDER BY ({projection})::text'
                     ).fetchall()
@@ -128,6 +213,14 @@ def test_019_archives_only_published_assessments_and_preserves_legacy_rows(tmp_p
             assert apply_migrations(conn) == [
                 '019_archive_prebuilt_exams.sql',
                 '020_provisional_ai_final_results.sql',
+                '021_fixed_paper_attempt_state.sql',
+                '022_question_clo_tagging.sql',
+                '023_document_grounding.sql',
+                '024_tab_leave_guard.sql',
+                '025_session_purpose.sql',
+                '026_pr3a_database_foundation.sql',
+                '027_review_flow.sql',
+                '028_review_deviation_confirmation.sql',
             ]
             expected = [('draft',), ('closed',), ('closed',), ('closed',)]
             assert conn.execute('SELECT status FROM assessment ORDER BY assessment_id').fetchall() == expected
@@ -136,7 +229,7 @@ def test_019_archives_only_published_assessments_and_preserves_legacy_rows(tmp_p
             conn.execute((directory / '019_archive_prebuilt_exams.sql').read_text(), prepare=False)
             assert conn.execute('SELECT status FROM assessment ORDER BY assessment_id').fetchall() == expected
             assert rows() == before
-            assert conn.execute('SELECT count(*) FROM schema_migration').fetchone()[0] == 20
+            assert conn.execute('SELECT count(*) FROM schema_migration').fetchone()[0] == 28
         finally:
             conn.execute('SET search_path TO public')
             conn.execute(f'DROP SCHEMA "{namespace}" CASCADE')
@@ -169,7 +262,7 @@ def test_original_language_upgrade_preserves_translations_and_snapshots():
             # the additive key is excluded so fingerprints assert row data only.
             def fingerprints():
                 return {table: conn.execute(
-                    f"SELECT to_jsonb(t) {'- \'blueprint_id\'' if table == 'assessment_session' else ''} "
+                    f"SELECT to_jsonb(t) {'- \'blueprint_id\' - \'tab_leave_count\' - \'cancelled_at\' - \'cancel_reason\' - \'purpose\' - \'purpose_source\' - \'review_policy\' - \'current_result_version_id\'' if table == 'assessment_session' else ''} "
                     f"FROM {table} t ORDER BY to_jsonb(t)::text"
                 ).fetchall() for table in protected}
             preserved = fingerprints()
@@ -237,6 +330,93 @@ def test_supervisor_upgrade_preserves_completed_evidence_and_fails_closed_for_ne
             conn.execute('SET search_path TO public')
             conn.execute(f'DROP SCHEMA "{namespace}" CASCADE')
 
+def test_022_backfills_single_clo_once_and_preserves_existing_rows():
+    """Create the table from pre-022, backfill once, then rerun safely."""
+    url = get_settings().database_url.replace("postgresql+psycopg://", "postgresql://")
+    namespace = "clo022_" + uuid.uuid4().hex[:12]
+    migration = (ROOT_DIR / "db/migrations/022_question_clo_tagging.sql").read_text()
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute(f'CREATE SCHEMA "{namespace}"')
+        try:
+            conn.execute(f'SET search_path TO "{namespace}"')
+            conn.execute((ROOT_DIR / "db/schema.sql").read_text(), prepare=False)
+            # Emulate a database upgraded from 021: the fresh schema already
+            # contains the table, so remove it before exercising the migration.
+            conn.execute("DROP TABLE question_clo")
+            conn.execute(migration, prepare=False)
+
+            account_id = conn.execute(
+                "INSERT INTO account(email,password_hash) "
+                "VALUES ('clo022@migration.test','not-a-login-hash') RETURNING account_id"
+            ).fetchone()[0]
+            clo1 = conn.execute(
+                "INSERT INTO course_learning_outcome(clo_code,title,created_by) "
+                "VALUES ('CLO-22-A','Querying',%s) RETURNING clo_id",
+                (account_id,),
+            ).fetchone()[0]
+            clo2 = conn.execute(
+                "INSERT INTO course_learning_outcome(clo_code,title,created_by) "
+                "VALUES ('CLO-22-B','Design',%s) RETURNING clo_id",
+                (account_id,),
+            ).fetchone()[0]
+            concept1 = conn.execute(
+                "INSERT INTO concept(concept_code,concept_name,subject_area) "
+                "VALUES ('C22-A','Single concept','SQL') RETURNING concept_id"
+            ).fetchone()[0]
+            concept2 = conn.execute(
+                "INSERT INTO concept(concept_code,concept_name,subject_area) "
+                "VALUES ('C22-B','Ambiguous concept','SQL') RETURNING concept_id"
+            ).fetchone()[0]
+            conn.execute(
+                "INSERT INTO clo_concept(clo_id,concept_id,mapping_source,status) VALUES "
+                "(%s,%s,'admin','confirmed'),(%s,%s,'admin','confirmed'),"
+                "(%s,%s,'admin','confirmed')",
+                (clo1, concept1, clo1, concept2, clo2, concept2),
+            )
+            questions = []
+            for prompt in ("single", "ambiguous", "admin", "unmapped"):
+                questions.append(
+                    conn.execute(
+                        "INSERT INTO question(question_type,prompt,created_by) "
+                        "VALUES ('mcq',%s,%s) RETURNING question_id",
+                        (prompt, account_id),
+                    ).fetchone()[0]
+                )
+            conn.execute(
+                "INSERT INTO question_concept(question_id,concept_id,confirmed,review_status) VALUES "
+                "(%s,%s,TRUE,'confirmed'),(%s,%s,TRUE,'confirmed'),(%s,%s,TRUE,'confirmed')",
+                (
+                    questions[0], concept1,
+                    questions[1], concept2,
+                    questions[2], concept1,
+                ),
+            )
+            conn.execute(
+                "INSERT INTO question_clo(question_id,clo_id,is_primary,status,tag_source,confirmed_at) "
+                "VALUES (%s,%s,TRUE,'confirmed','admin',NOW())",
+                (questions[2], clo2),
+            )
+
+            conn.execute(migration, prepare=False)
+            conn.execute(migration, prepare=False)
+
+            rows = conn.execute(
+                "SELECT question_id,clo_id,is_primary,status,tag_source,confirmed_at IS NOT NULL "
+                "FROM question_clo ORDER BY question_id"
+            ).fetchall()
+            assert rows == [
+                (questions[0], clo1, True, "confirmed", "auto", True),
+                (questions[2], clo2, True, "confirmed", "admin", True),
+            ]
+            assert conn.execute(
+                "SELECT count(*) FROM question_clo WHERE question_id IN (%s,%s)",
+                (questions[1], questions[3]),
+            ).fetchone()[0] == 0
+        finally:
+            conn.execute('SET search_path TO public')
+            conn.execute(f'DROP SCHEMA "{namespace}" CASCADE')
+
+
 def test_020_backfills_legacy_published_practice_once(tmp_path):
     """Existing published practice results get one legacy snapshot, repeatably."""
     directory = ROOT_DIR / "db/migrations"
@@ -283,7 +463,17 @@ def test_020_backfills_legacy_published_practice_once(tmp_path):
                 "INSERT INTO result_release_event(session_id,previous_status,new_status,reviewer_id) VALUES (%s,'pending_review','published',%s)",
                 (session_id, account_id),
             )
-            assert apply_migrations(conn) == ["020_provisional_ai_final_results.sql"]
+            assert apply_migrations(conn) == [
+                "020_provisional_ai_final_results.sql",
+                "021_fixed_paper_attempt_state.sql",
+                "022_question_clo_tagging.sql",
+                "023_document_grounding.sql",
+                "024_tab_leave_guard.sql",
+                "025_session_purpose.sql",
+                "026_pr3a_database_foundation.sql",
+                "027_review_flow.sql",
+                "028_review_deviation_confirmation.sql",
+            ]
             row = conn.execute(
                 "SELECT source,reviewer_id,ai_evaluation->'evaluation'->>'summary',final_evaluation->>'summary',jsonb_array_length(scores),overall->>'percentage',jsonb_array_length(uncovered_concepts) FROM session_final_result"
             ).fetchone()
@@ -292,6 +482,183 @@ def test_020_backfills_legacy_published_practice_once(tmp_path):
             # Direct rerun of the additive migration must not duplicate the snapshot.
             conn.execute((directory / "020_provisional_ai_final_results.sql").read_text(), prepare=False)
             assert conn.execute("SELECT count(*) FROM session_final_result").fetchone()[0] == 1
+        finally:
+            conn.execute("SET search_path TO public")
+            conn.execute(f'DROP SCHEMA "{namespace}" CASCADE')
+
+
+def test_023_document_tables_are_additive_and_repeatable(tmp_path):
+    """Upgrade a populated pre-023 schema, then rerun the exact migration."""
+    directory = ROOT_DIR / "db/migrations"
+    prior = tmp_path / "pre023"
+    prior.mkdir()
+    for path in directory.glob("[0-9][0-9][0-9]_*.sql"):
+        if path.name < "023":
+            (prior / path.name).write_bytes(path.read_bytes())
+    url = get_settings().database_url.replace("postgresql+psycopg://", "postgresql://")
+    namespace = "document023_" + uuid.uuid4().hex[:12]
+    migration = (directory / "023_document_grounding.sql").read_text()
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute(f'CREATE SCHEMA "{namespace}"')
+        try:
+            conn.execute(f'SET search_path TO "{namespace}"')
+            conn.execute((Path(__file__).parent / "fixtures/schema_20261011.sql").read_text(), prepare=False)
+            assert len(apply_migrations(conn, prior)) == 22
+            account_id = conn.execute(
+                "INSERT INTO account(email,password_hash) VALUES ('doc023@migration.test','not-a-login-hash') "
+                "RETURNING account_id"
+            ).fetchone()[0]
+            clo_id = conn.execute(
+                "INSERT INTO course_learning_outcome(clo_code,title,created_by) "
+                "VALUES ('CLO-23','Document grounding',%s) RETURNING clo_id",
+                (account_id,),
+            ).fetchone()[0]
+            question_id = conn.execute(
+                "INSERT INTO question(question_type,prompt,created_by) "
+                "VALUES ('mcq','Preserved before documents',%s) RETURNING question_id",
+                (account_id,),
+            ).fetchone()[0]
+            before = conn.execute(
+                "SELECT to_jsonb(t) FROM question t WHERE question_id=%s", (question_id,)
+            ).fetchone()[0]
+
+            assert apply_migrations(conn) == [
+                "023_document_grounding.sql", "024_tab_leave_guard.sql",
+                "025_session_purpose.sql", "026_pr3a_database_foundation.sql",
+                "027_review_flow.sql",
+                "028_review_deviation_confirmation.sql",
+            ]
+            assert apply_migrations(conn) == []
+            for table in ("course_document", "document_chunk", "document_clo", "question_evidence"):
+                assert conn.execute(f"SELECT to_regclass('{table}')").fetchone()[0]
+                assert conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
+            assert conn.execute(
+                "SELECT to_jsonb(t) FROM question t WHERE question_id=%s", (question_id,)
+            ).fetchone()[0] == before
+            assert conn.execute(
+                "SELECT count(*) FROM pg_constraint WHERE conrelid='course_document'::regclass AND contype IN ('c','f')"
+            ).fetchone()[0] == 6
+            assert conn.execute(
+                "SELECT count(*) FROM pg_indexes WHERE schemaname=current_schema() "
+                "AND indexname IN ('course_document_status_idx','document_chunk_document_idx',"
+                "'document_clo_clo_idx','question_evidence_question_idx','question_evidence_chunk_idx')"
+            ).fetchone()[0] == 5
+
+            document_id = conn.execute(
+                "INSERT INTO course_document(title,mime_type,original_filename,sha256,char_count,page_count,"
+                "uploaded_by,status,approved_by,approved_at) VALUES ('Week 1','text/plain','week1.txt',%s,5,1,%s,"
+                "'approved',%s,NOW()) RETURNING document_id",
+                ("a" * 64, account_id, account_id),
+            ).fetchone()[0]
+            chunk_id = conn.execute(
+                "INSERT INTO document_chunk(document_id,ordinal,page_from,page_to,heading,text,text_hash,char_count) "
+                "VALUES (%s,1,1,1,'Heading','hello',%s,5) RETURNING chunk_id",
+                (document_id, "b" * 64),
+            ).fetchone()[0]
+            conn.execute(
+                "INSERT INTO document_clo(document_id,clo_id,status,approved_by,approved_at) "
+                "VALUES (%s,%s,'approved',%s,NOW())",
+                (document_id, clo_id, account_id),
+            )
+            conn.execute(
+                "INSERT INTO question_evidence(question_id,chunk_id,quote,start_offset,end_offset,source_hash) "
+                "VALUES (%s,%s,'hello',0,5,%s)",
+                (question_id, chunk_id, "c" * 64),
+            )
+            # Direct rerun is also safe and never duplicates or rewrites data.
+            conn.execute(migration, prepare=False)
+            assert conn.execute("SELECT count(*) FROM course_document").fetchone()[0] == 1
+            assert conn.execute("SELECT count(*) FROM document_chunk").fetchone()[0] == 1
+            assert conn.execute("SELECT count(*) FROM document_clo").fetchone()[0] == 1
+            assert conn.execute("SELECT count(*) FROM question_evidence").fetchone()[0] == 1
+        finally:
+            conn.execute("SET search_path TO public")
+            conn.execute(f'DROP SCHEMA "{namespace}" CASCADE')
+
+
+def test_025_backfills_historical_purpose_once_and_marks_new_rows_server(tmp_path):
+    """Classify pre-025 sessions deterministically; never rewrite after upgrade."""
+    directory = ROOT_DIR / "db/migrations"
+    prior = tmp_path / "pre025"
+    prior.mkdir()
+    for path in directory.glob("[0-9][0-9][0-9]_*.sql"):
+        if path.name < "025":
+            (prior / path.name).write_bytes(path.read_bytes())
+    url = get_settings().database_url.replace("postgresql+psycopg://", "postgresql://")
+    namespace = "purpose025_" + uuid.uuid4().hex[:12]
+    migration = (directory / "025_session_purpose.sql").read_text()
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute(f'CREATE SCHEMA "{namespace}"')
+        try:
+            conn.execute(f'SET search_path TO "{namespace}"')
+            conn.execute((ROOT_DIR / "db/schema.sql").read_text(), prepare=False)
+            # Emulate a real pre-025 volume: the fresh schema already carries
+            # the additive columns and index that migration 025 introduces.
+            conn.execute("DROP INDEX assessment_session_purpose_idx")
+            conn.execute("ALTER TABLE assessment_session DROP COLUMN purpose, DROP COLUMN purpose_source")
+            assert len(apply_migrations(conn, prior)) == 24
+            account_id = conn.execute(
+                "INSERT INTO account(email,password_hash) VALUES ('purpose025@migration.test','not-a-login-hash') "
+                "RETURNING account_id"
+            ).fetchone()[0]
+            assessment_id = conn.execute(
+                "INSERT INTO assessment(title,status,created_by) VALUES ('Historical', 'published', %s) "
+                "RETURNING assessment_id", (account_id,)
+            ).fetchone()[0]
+            cases = {
+                "formal_without_mode": (assessment_id, '{"version":1}'),
+                "formal_practice": (assessment_id, '{"assembly_mode":"PRACTICE"}'),
+                "fixed_practice": (None, '{"learner_defined":true,"assembly_mode":"PRACTICE",'
+                                         '"assessment_style":"FIXED","runner_mode":"fixed"}'),
+                "adaptive_practice": (None, '{"assessment_style":"ADAPTIVE","runner_mode":"adaptive",'
+                                            '"result_kind":"estimated_ability"}'),
+                "free_choice": (None, '{"learner_defined":true,"assembly_mode":"PRACTICE","source":"ai"}'),
+                "legacy_runner_only": (None, '{"runner_mode":"fixed"}'),
+            }
+            ids = {}
+            for key, (aid, snapshot) in cases.items():
+                ids[key] = conn.execute(
+                    "INSERT INTO assessment_session(assessment_id,learner_id,status,expires_at,config_snapshot) "
+                    "VALUES (%s,%s,'completed',NOW()+INTERVAL '1 hour',%s::jsonb) RETURNING session_id",
+                    (aid, account_id, snapshot),
+                ).fetchone()[0]
+            assert apply_migrations(conn) == [
+                "025_session_purpose.sql", "026_pr3a_database_foundation.sql",
+                "027_review_flow.sql",
+                "028_review_deviation_confirmation.sql",
+            ]
+            rows = conn.execute(
+                "SELECT session_id,purpose,purpose_source FROM assessment_session ORDER BY session_id"
+            ).fetchall()
+            by_id = {sid: (purpose, source) for sid, purpose, source in rows}
+            assert by_id == {
+                ids["formal_without_mode"]: ("TEST", "BACKFILL"),
+                ids["formal_practice"]: ("PRACTICE", "BACKFILL"),
+                ids["fixed_practice"]: ("TEST", "BACKFILL"),
+                ids["adaptive_practice"]: ("TEST", "BACKFILL"),
+                ids["free_choice"]: ("PRACTICE", "BACKFILL"),
+                ids["legacy_runner_only"]: ("TEST", "BACKFILL"),
+            }
+            new_session = conn.execute(
+                "INSERT INTO assessment_session(assessment_id,learner_id,expires_at) "
+                "VALUES (%s,%s,NOW()+INTERVAL '1 hour') RETURNING session_id,purpose,purpose_source",
+                (assessment_id, account_id),
+            ).fetchone()
+            assert new_session[1:] == ("PRACTICE", "SERVER")
+            with pytest.raises(psycopg.errors.CheckViolation):
+                conn.execute("INSERT INTO assessment_session(assessment_id,learner_id,expires_at,purpose) "
+                             "VALUES (%s,%s,NOW()+INTERVAL '1 hour','OTHER')",
+                             (assessment_id, account_id))
+            with pytest.raises(psycopg.errors.CheckViolation):
+                conn.execute("INSERT INTO assessment_session(assessment_id,learner_id,expires_at,purpose_source) "
+                             "VALUES (%s,%s,NOW()+INTERVAL '1 hour','OTHER')",
+                             (assessment_id, account_id))
+            # A direct rerun after a later correction must not reclassify rows.
+            conn.execute("UPDATE assessment_session SET purpose='PRACTICE' WHERE session_id=%s",
+                         (ids["formal_without_mode"],))
+            conn.execute(migration, prepare=False)
+            assert conn.execute("SELECT purpose,purpose_source FROM assessment_session WHERE session_id=%s",
+                                (ids["formal_without_mode"],)).fetchone() == ("PRACTICE", "BACKFILL")
         finally:
             conn.execute("SET search_path TO public")
             conn.execute(f'DROP SCHEMA "{namespace}" CASCADE')

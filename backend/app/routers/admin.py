@@ -1,14 +1,23 @@
+import asyncio
+import threading
+import uuid
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import AdminOnly, RoleManagerOnly, get_llm_service, get_sandbox_runner
 from ..errors import AppError
-from ..models import Account
+from ..models import Account, AiPromptContent
 from ..schemas_analytics import StatisticsDashboard
-from ..schemas_operational import CapabilityResult, GradingSummary, GradingDetail
+from ..schemas_operational import (
+    AdminPromptView,
+    CapabilityResult,
+    GradingSummary,
+    GradingDetail,
+)
 from ..schemas import (
     AccountStatusUpdate,
     AccountRoleUpdate,
@@ -30,6 +39,12 @@ from ..schemas import (
     ConceptPrerequisitesResult,
     ConceptUpdateRequest,
     ConceptUpsertRequest,
+    DocumentCandidateGenerateRequest,
+    DocumentApprovalRequest,
+    DocumentCloSelection,
+    DocumentDetail,
+    DocumentSummary,
+    DocumentUploadRequest,
     ProvisionAccountRequest,
     QuestionCandidateDetail,
     QuestionCandidateItem,
@@ -43,14 +58,22 @@ from ..schemas import (
     SetPrerequisitesRequest,
     TagSuggestionResult,
     GradeReviewRequest, PublishResultsRequest, CumulativeCompetencyResult,
+    ReviewClaimRequest, ReviewDecisionRequest, ReviewQueueItem, ReviewRequestDetail,
+    QuestionReportCreate, QuestionReportResolve, ReviewDeviationCreate,
+    ReviewDeviationConfirmation,
 )
 from ..services import (
     ai_admin_service,
+    ai_stage_service,
     analytics_service,
     auth_service,
     concept_graph_service,
     curriculum_service,
+    document_generation,
+    document_service,
     question_service,
+    review_flow,
+    review_regrade,
 )
 from ..services.llm.service import LLMService
 from ..services.sandbox_runner import SandboxRunner
@@ -93,6 +116,110 @@ def retry_failed_grading(session_id: int, payload: PublishResultsRequest,
                           admin: Account = AdminOnly, db: Session = Depends(get_db)):
     from ..services import grading_review
     return grading_review.retry_failed(db, session_id, payload, admin)
+
+
+@router.get("/review-requests", response_model=list[ReviewQueueItem])
+def review_request_queue(
+    status: Optional[Literal["REQUESTED", "IN_REVIEW", "REGRADED", "REJECTED", "EXPIRED"]] = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    _: Account = AdminOnly,
+    db: Session = Depends(get_db),
+):
+    """Review queue ordered by request time; filter by workflow status."""
+    return review_flow.list_queue(db, status=status, limit=limit, offset=offset)
+
+
+@router.get("/review-requests/{review_request_id}", response_model=ReviewRequestDetail)
+def review_request_detail(
+    review_request_id: int, _: Account = AdminOnly, db: Session = Depends(get_db)
+):
+    return review_flow.detail(db, review_request_id)
+
+
+@router.post("/review-requests/{review_request_id}/claim", response_model=ReviewRequestDetail)
+def claim_review_request(
+    review_request_id: int,
+    payload: ReviewClaimRequest,
+    admin: Account = AdminOnly,
+    db: Session = Depends(get_db),
+):
+    """Lease the case to this administrator for 30 minutes (SELECT FOR UPDATE)."""
+    return review_flow.claim(db, review_request_id, payload.expected_revision, admin)
+
+
+@router.post("/review-requests/{review_request_id}/decision", response_model=ReviewRequestDetail)
+def decide_review_request(
+    review_request_id: int,
+    payload: ReviewDecisionRequest,
+    admin: Account = AdminOnly,
+    db: Session = Depends(get_db),
+    llm: LLMService = Depends(get_llm_service),
+):
+    """REJECT keeps V1; APPROVE creates V2 then runs the two-AI rewrite."""
+    if payload.outcome == "APPROVE":
+        return review_regrade.approve(db, review_request_id, payload, admin, llm)
+    return review_flow.decide(
+        db, review_request_id, payload.expected_revision,
+        payload.outcome, payload.note, admin,
+    )
+
+
+@router.post("/review-requests/{review_request_id}/question-reports",
+             response_model=ReviewRequestDetail)
+def add_question_report(
+    review_request_id: int,
+    payload: QuestionReportCreate,
+    admin: Account = AdminOnly,
+    db: Session = Depends(get_db),
+):
+    """Machine-graded MCQ/SQL: report a wrong question/answer, never edit its score."""
+    return review_regrade.add_question_report(db, review_request_id, payload, admin)
+
+
+@router.post("/question-reports/{question_report_id}/resolve", response_model=ReviewRequestDetail)
+def resolve_question_report(
+    question_report_id: int,
+    payload: QuestionReportResolve,
+    admin: Account = AdminOnly,
+    db: Session = Depends(get_db),
+):
+    return review_regrade.resolve_question_report(db, question_report_id, payload, admin)
+
+
+@router.post("/review-requests/{review_request_id}/deviations",
+             response_model=ReviewRequestDetail)
+def register_deviation(
+    review_request_id: int,
+    payload: ReviewDeviationCreate,
+    admin: Account = AdminOnly,
+    db: Session = Depends(get_db),
+):
+    """Register a >30% change; second admin or the long-reason path is required."""
+    return review_regrade.add_deviation(db, review_request_id, payload, admin)
+
+
+@router.post("/review-requests/{review_request_id}/deviations/{deviation_id}/confirm",
+             response_model=ReviewDeviationConfirmation)
+def confirm_deviation(
+    review_request_id: int,
+    deviation_id: int,
+    admin: Account = AdminOnly,
+    db: Session = Depends(get_db),
+):
+    return review_regrade.confirm_deviation(db, review_request_id, deviation_id, admin)
+
+
+@router.post("/review-requests/{review_request_id}/analysis-retry",
+             response_model=ReviewRequestDetail)
+def retry_review_analysis(
+    review_request_id: int,
+    admin: Account = AdminOnly,
+    db: Session = Depends(get_db),
+    llm: LLMService = Depends(get_llm_service),
+):
+    """Retry the two-AI rewrite after ANALYSIS_FAILED; V1 stays official meanwhile."""
+    return review_regrade.retry_analysis(db, review_request_id, admin, llm)
 
 
 @router.get("/learners/{account_id}/competency/cumulative", response_model=CumulativeCompetencyResult)
@@ -549,6 +676,127 @@ def reject_question_candidate(
     return ai_admin_service.reject_candidate(db, candidate_id, admin)
 
 
+# ---------- course documents for document-grounded generation ----------
+
+
+def _document_upload_size(request: Request) -> None:
+    document_service.check_content_length(request.headers.get("content-length"))
+
+
+@router.post("/documents", status_code=201, response_model=DocumentDetail)
+def upload_document(
+    payload: DocumentUploadRequest,
+    admin: Account = AdminOnly,
+    db: Session = Depends(get_db),
+    _: None = Depends(_document_upload_size),
+):
+    """Ingest a TXT/MD/PDF upload. Only extracted text and metadata are stored."""
+    return document_service.ingest(db, payload, admin)
+
+
+@router.get("/documents", response_model=list[DocumentSummary])
+def list_documents(
+    status: Optional[Literal["draft", "approved", "archived"]] = None,
+    _: Account = AdminOnly,
+    db: Session = Depends(get_db),
+):
+    return document_service.list_documents(db, status)
+
+
+@router.get("/documents/{document_id}", response_model=DocumentDetail)
+def get_document(
+    document_id: int,
+    _: Account = AdminOnly,
+    db: Session = Depends(get_db),
+):
+    return document_service.get_document(db, document_id)
+
+
+@router.post("/documents/{document_id}/approve", response_model=DocumentDetail)
+def approve_document(
+    document_id: int,
+    payload: DocumentApprovalRequest,
+    admin: Account = AdminOnly,
+    db: Session = Depends(get_db),
+):
+    """Approve a document for generation after an explicit privacy confirmation.
+
+    Redaction is best-effort only, so the administrator must confirm the
+    document contains no personal data. The confirmation is recorded with the
+    approving admin id and timestamp on the document row.
+    """
+    return document_service.approve_document(db, document_id, admin, payload)
+
+
+@router.post("/documents/{document_id}/archive", response_model=DocumentDetail)
+def archive_document(
+    document_id: int,
+    _: Account = AdminOnly,
+    db: Session = Depends(get_db),
+):
+    return document_service.archive_document(db, document_id)
+
+
+@router.put("/documents/{document_id}/clos", response_model=DocumentDetail)
+def set_document_clos(
+    document_id: int,
+    payload: DocumentCloSelection,
+    admin: Account = AdminOnly,
+    db: Session = Depends(get_db),
+):
+    """Attach the document to active CLOs; an empty list detaches all of them."""
+    return document_service.set_document_clos(db, document_id, payload, admin)
+
+
+# ---------- document-grounded question drafts ----------
+
+
+@router.post(
+    "/document-candidates/generate",
+    status_code=201,
+    response_model=list[QuestionCandidateDetail],
+)
+async def generate_document_candidates(
+    payload: DocumentCandidateGenerateRequest,
+    request: Request,
+    admin: Account = AdminOnly,
+    db: Session = Depends(get_db),
+    llm: LLMService = Depends(get_llm_service),
+    runner: SandboxRunner = Depends(get_sandbox_runner),
+):
+    """Draft questions from selected, approved chunks for one confirmed CLO.
+
+    The 500 ms standard-request target does not apply to this LLM-backed flow.
+    Retrieval and generation are bounded, the blocking work runs in a worker
+    thread so the event loop stays responsive, and a disconnected client is
+    observed through ``cancel`` so the work stops at the next phase boundary.
+    Each draft carries a CLO and a verbatim chunk citation and stays outside the
+    bank until an administrator approves it through the candidate review flow.
+    """
+    cancel = threading.Event()
+
+    async def watch_disconnect():
+        while not cancel.is_set():
+            try:
+                if await request.is_disconnected():
+                    cancel.set()
+                    return
+                await asyncio.sleep(0.25)
+            except asyncio.CancelledError:
+                return
+            except Exception:
+                return
+
+    watcher = asyncio.create_task(watch_disconnect())
+    try:
+        return await run_in_threadpool(
+            document_generation.generate, db, payload, admin, llm, runner, cancel
+        )
+    finally:
+        cancel.set()
+        watcher.cancel()
+
+
 # ---------- UC09 — adaptive assessment configuration ----------
 
 
@@ -610,3 +858,41 @@ def admin_session_competency(
     """Per-learner radar data: the same deterministic competency profile
     the learner sees, without the ownership restriction."""
     return analytics_service.session_competency(db, session_id)
+
+
+@router.get("/prompts/{prompt_record_id}", response_model=AdminPromptView)
+def read_prompt(
+    prompt_record_id: int,
+    request: Request,
+    admin: Account = AdminOnly,
+    db: Session = Depends(get_db),
+):
+    """Read one retained prompt (administrator only).
+
+    Every attempt writes a ``prompt_access_audit`` row: GRANTED, DENIED_EXPIRED
+    or DENIED_PURGED. Prompt text goes only into the response body — it is never
+    logged and never appears in a learner-facing response.
+    """
+    request_id = None
+    raw_request_id = request.headers.get("x-request-id")
+    if raw_request_id:
+        try:
+            request_id = uuid.UUID(raw_request_id)
+        except ValueError:
+            request_id = None
+    result, record = ai_stage_service.record_prompt_access(
+        db, prompt_record_id, admin.account_id, request_id=request_id
+    )
+    if record is None or result != "GRANTED":
+        raise ai_stage_service.prompt_unavailable_error()
+    content = db.get(AiPromptContent, prompt_record_id)
+    return AdminPromptView(
+        prompt_record_id=prompt_record_id,
+        stage=record.stage,
+        prompt_hash=record.prompt_hash,
+        prompt_text=content.prompt_text if content else None,
+        model_identifier=content.model_identifier if content else None,
+        created_at=record.created_at,
+        expires_at=record.expires_at,
+        purged_at=record.purged_at,
+    )

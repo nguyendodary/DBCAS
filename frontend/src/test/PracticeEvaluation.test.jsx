@@ -62,6 +62,26 @@ const provisional = {
     },
   ],
 }
+it('shows the zero-point cancellation result instead of waiting for AI evaluation', async () => {
+  api.get.mockResolvedValue({
+    data: {
+      status: 'cancelled',
+      final: true,
+      attempt_count: 3,
+      tab_leave_count: 3,
+      cancel_reason: 'tab_leave_limit',
+      score: { percentage: 0, earned: '0.00', possible: '3.00' },
+      dimensions: {},
+      history: [],
+    },
+  })
+  renderEvaluation()
+  await act(async () => {})
+  expect(screen.getByRole('heading', { name: 'Attempt cancelled' })).toBeInTheDocument()
+  expect(screen.getByText('0.00%')).toBeInTheDocument()
+  expect(screen.getByText('Reason: tab-leave limit reached.')).toBeInTheDocument()
+})
+
 function renderEvaluation(overall = false) {
   return render(
     <MemoryRouter initialEntries={['/evaluations/7']}>
@@ -77,10 +97,11 @@ afterEach(() => vi.useRealTimers())
 it('shows loading, automatically refreshes and renders per-question feedback', async () => {
   api.get.mockResolvedValueOnce({ data: { status: 'pending' } }).mockResolvedValue({ data: ready })
   renderEvaluation()
-  expect(screen.getByText('Đang chờ AI đánh giá...')).toBeInTheDocument()
+  expect(screen.getByText('Waiting for AI evaluation…')).toBeInTheDocument()
   expect(await screen.findByText('Câu trả lời đúng.', {}, { timeout: 3000 })).toBeInTheDocument()
-  expect(api.get).toHaveBeenCalledTimes(2)
-  expect(screen.getByText(/Đánh giá dự phòng/)).toBeInTheDocument()
+  // one evaluation fetch, one session-result-kind fetch, then the bounded poll
+  expect(api.get).toHaveBeenCalledTimes(3)
+  expect(screen.getByText(/Rule-based fallback evaluation/)).toBeInTheDocument()
 })
 it('recovers from an offline request with a bounded explicit retry', async () => {
   api.get.mockRejectedValue(new Error('secret internal error'))
@@ -88,7 +109,7 @@ it('recovers from an offline request with a bounded explicit retry', async () =>
   renderEvaluation()
   await screen.findByRole('alert')
   expect(screen.queryByText('secret internal error')).not.toBeInTheDocument()
-  await userEvent.click(screen.getAllByRole('button', { name: /Thử lại/i }).at(-1))
+  await userEvent.click(screen.getAllByRole('button', { name: /Retry/i }).at(-1))
   expect(await screen.findByText('Câu trả lời đúng.')).toBeInTheDocument()
   expect(api.post).toHaveBeenCalledWith('/evaluations/attempts/7/retry', null, { timeout: 15000 })
 })
@@ -96,8 +117,8 @@ it('continues checking when a retry returns a pending evaluation', async () => {
   api.get.mockResolvedValueOnce({ data: { status: 'pending' } }).mockResolvedValue({ data: ready })
   api.post.mockResolvedValue({ data: { status: 'pending' } })
   renderEvaluation()
-  await screen.findByText('Đang chờ AI đánh giá...')
-  await userEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
+  await screen.findByText('Waiting for AI evaluation…')
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(await screen.findByText('Câu trả lời đúng.', {}, { timeout: 3000 })).toBeVisible()
 })
 it('rejects a ready response without feedback instead of rendering an empty chart screen', async () => {
@@ -105,7 +126,7 @@ it('rejects a ready response without feedback instead of rendering an empty char
   renderEvaluation()
   expect(await screen.findByRole('alert')).toBeInTheDocument()
   expect(screen.queryByTestId('charts')).not.toBeInTheDocument()
-  expect(screen.getByText(/Đánh giá đang mất nhiều thời gian/)).toBeInTheDocument()
+  expect(screen.getByText(/The evaluation is taking a long time/)).toBeInTheDocument()
 })
 it.each([0, 1, 3])('adapts overall evaluation to %s completed attempts', async (count) => {
   api.get.mockResolvedValue({
@@ -122,36 +143,36 @@ it.each([0, 1, 3])('adapts overall evaluation to %s completed attempts', async (
     },
   })
   renderEvaluation(true)
-  await screen.findByRole('heading', { name: count ? 'Nhận xét' : 'Bắt đầu hành trình của bạn' })
+  await screen.findByRole('heading', { name: count ? 'Comments' : 'Start your learning path' })
   if (!count)
-    expect(screen.getByRole('link', { name: 'Bắt đầu luyện tập' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Start practice' })).toHaveAttribute(
       'href',
       '/assessments',
     )
   else if (count === 1) {
-    expect(screen.getByText('Làm thêm bài để xem xu hướng')).toBeInTheDocument()
+    expect(screen.getByText('Complete another assessment to see a trend.')).toBeInTheDocument()
     expect(screen.getByTestId('charts')).toHaveTextContent('NO TREND')
   } else {
     expect(screen.getByTestId('charts')).toHaveTextContent('TREND')
     expect(screen.getByText('Tiến bộ theo thời gian')).toBeInTheDocument()
   }
-  expect(screen.getByText(/2 bài đang chờ/)).toBeInTheDocument()
+  expect(screen.getByText(/2 assessments are awaiting/)).toBeInTheDocument()
 })
 it('shows the provisional AI result with an explicit label', async () => {
   api.get.mockResolvedValue({ data: provisional })
   renderEvaluation()
-  expect(await screen.findByText(/Kết quả tạm thời/)).toBeInTheDocument()
+  expect(await screen.findByText(/Provisional result/)).toBeInTheDocument()
   expect(screen.getByText('Câu trả lời đúng.')).toBeVisible()
-  expect(screen.getByText('Điểm mạnh và điểm cần cải thiện theo khái niệm')).toBeInTheDocument()
-  expect(screen.queryByText(/Đã được giảng viên duyệt/)).not.toBeInTheDocument()
+  expect(screen.getByText('Strengths and areas to improve by concept')).toBeInTheDocument()
+  expect(screen.queryByText(/Approved by an administrator/)).not.toBeInTheDocument()
 })
 it('marks approved and adjusted results clearly', async () => {
   api.get.mockResolvedValue({
     data: { ...ready, final: true, approved: true, adjusted: true },
   })
   renderEvaluation()
-  expect(await screen.findByText(/Đã được giảng viên duyệt/)).toBeInTheDocument()
-  expect(screen.getByText('Điểm đã được điều chỉnh')).toBeInTheDocument()
+  expect(await screen.findByText(/Approved by an administrator/)).toBeInTheDocument()
+  expect(screen.getByText('Scores were adjusted')).toBeInTheDocument()
 })
 it('keeps provisional results visible and replaces them after approval without reloading', async () => {
   vi.useFakeTimers()
@@ -163,17 +184,17 @@ it('keeps provisional results visible and replaces them after approval without r
   )
   renderEvaluation()
   await act(async () => {})
-  expect(screen.getByText(/Kết quả tạm thời/)).toBeVisible()
+  expect(screen.getByText(/Provisional result/)).toBeVisible()
   await act(async () => {
     await vi.advanceTimersByTimeAsync(15000)
   })
-  expect(screen.getByText(/Kết quả tạm thời/)).toBeVisible()
+  expect(screen.getByText(/Provisional result/)).toBeVisible()
   expect(api.post).not.toHaveBeenCalled()
   approved = true
   await act(async () => {
     await vi.advanceTimersByTimeAsync(15000)
   })
-  expect(screen.getByText(/Đã được giảng viên duyệt/)).toBeVisible()
+  expect(screen.getByText(/Approved by an administrator/)).toBeVisible()
   expect(screen.getByText('Câu trả lời đúng.')).toBeVisible()
 })
 it('bounds provisional polling and offers a manual check', async () => {
@@ -182,7 +203,9 @@ it('bounds provisional polling and offers a manual check', async () => {
   renderEvaluation()
   await act(async () => {})
   await act(async () => vi.advanceTimersByTimeAsync(300_000))
-  expect(screen.getByRole('heading', { name: 'Đánh giá vẫn đang xử lý' })).toBeInTheDocument()
+  expect(
+    screen.getByRole('heading', { name: 'Evaluation is still processing' }),
+  ).toBeInTheDocument()
   const calls = api.get.mock.calls.length
   await act(async () => vi.advanceTimersByTimeAsync(60_000))
   expect(api.get).toHaveBeenCalledTimes(calls)
@@ -197,7 +220,7 @@ it('falls back after 45 seconds and stops the spinner', async () => {
   })
   expect(api.post).toHaveBeenCalledTimes(1)
   expect(screen.getByText('Câu trả lời đúng.')).toBeInTheDocument()
-  expect(screen.queryByText('Đang chờ AI đánh giá...')).not.toBeInTheDocument()
+  expect(screen.queryByText('Waiting for AI evaluation…')).not.toBeInTheDocument()
 })
 it('prevents double submit, shows generation state and keeps the request id for retry', async () => {
   api.get.mockImplementation((url) =>
@@ -223,18 +246,16 @@ it('prevents double submit, shows generation state and keeps the request id for 
       <AssessmentsPage />
     </MemoryRouter>,
   )
-  await userEvent.click(await screen.findByRole('button', { name: 'Chọn tất cả khái niệm' }))
-  await userEvent.click(screen.getByRole('radio', { name: 'AI tạo câu hỏi' }))
-  await userEvent.click(screen.getByRole('button', { name: '13 câu', exact: true }))
-  const button = screen.getByRole('button', { name: 'Bắt đầu' })
+  await userEvent.click(await screen.findByRole('button', { name: 'Select all concepts' }))
+  const button = screen.getByRole('button', { name: 'Start' })
   fireEvent.click(button)
   fireEvent.click(button)
   expect(api.post).toHaveBeenCalledTimes(1)
   const id = api.post.mock.calls[0][1].request_id
   const setup = api.post.mock.calls[0][1]
-  expect(screen.getByRole('status')).toHaveTextContent('Đang tạo câu hỏi...')
+  expect(screen.getAllByText('Preparing your assessment…').length).toBeGreaterThan(0)
   await act(async () => reject(new Error('offline')))
-  fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(api.post.mock.calls[1][1].request_id).toBe(id)
   expect(api.post.mock.calls[1][1]).toEqual(setup)
 })

@@ -1,5 +1,9 @@
 # Academic documents — active version v1.2
 
+The approved v1.2 database dictionary uses the schema through migration 027.
+Deployments that apply migration 028 use the
+[versioned schema and relationship diagrams](../diagrams/schema-028/README.md).
+
 The three official academic deliverables are the **original English v1.1
 documents revised in place** to version 1.2 (08 November 2026). Cover pages,
 headers/footers, heading styles, numbering, fonts, table styles, page layout,
@@ -20,9 +24,14 @@ separately: `[CẦN NGƯỜI ĐIỀN]`.
 
 What the v1.2 documents state (all verifiable in the repository):
 
-- Learner-defined practice only (concepts, 3 difficulty bands, count 1–20,
+- User-defined practice only (concepts, 3 difficulty bands, count 1–20,
   default 5, source `bank`/`ai`); no prebuilt exams, no admin exam creation,
   no fixed 10/2/1 mix, no 13-question/60-minute contract.
+- Each session has a server-owned `purpose`: `TEST` sessions are scored tests
+  (including bank-only FIXED and adaptive runs) and only published `SERVER`
+  `TEST` rows contribute to cumulative competency; `PRACTICE` sessions are
+  learning evidence and are excluded. Migration 025 backfills historical rows
+  with `purpose_source=BACKFILL`; history still shows their Test/Practice label.
 - `source=ai`: AI generates MCQ/essay only; SQL always comes from the validated
   bank; exact-count guarantee; one-line `bank_mixed` notice.
 - One mandatory release flow: AI grades/evaluates first, then an administrator
@@ -30,18 +39,35 @@ What the v1.2 documents state (all verifiable in the repository):
   `IMMEDIATE` / `HUMAN_VERIFIED` choice is gone from the UI.
 - Two-AI pipeline: Prompt Builder (deterministic template, `prompt_hash`) →
   Evaluator (external LLM or rule fallback).
-- Google/GitHub OAuth supports sign-in and Learner sign-up; verified-email
+- Google/GitHub OAuth supports sign-in and User sign-up; verified-email
   matching links one account and preserves existing roles. Login and Register
   retain both provider choices without credentials and explain email sign-in.
   Single-use handoffs issue rotating access/refresh sessions.
 - Admin navigation has five destinations: Cohort overview, Grading, Accounts,
   Questions, System.
-- PostgreSQL 17: 41 tables, 293 columns, 59 foreign keys, 87 indexes,
-  0 enum types, 19 migrations. Four legacy/retired tables are marked, never
+- PostgreSQL 17: 66 tables, 558 columns, 120 foreign keys, 158 indexes,
+  0 enum types, 27 migrations. Four legacy/retired tables are marked, never
   hidden: `assessment`, `assessment_concept`, `assessment_question`,
   `assessment_blueprint`.
 - 6 Compose services (7 with QA-only `qa-ai`; the opt-in real-QA run reuses
-  `app`), 83 OpenAPI paths / 93 operations, 23 frontend routes.
+  `app`), 106 OpenAPI paths / 118 operations, 24 frontend routes.
+
+The five-page QA TRD rebuild preview depicts the earlier
+41-table schema with 293 columns, 59 foreign keys and 19 migrations. Use the
+[current table relationship diagrams](../diagrams/generated/table-relationships.svg)
+and [physical schema catalog](../diagrams/schema-catalog.json) to look up the
+current relationships. The Database Design data dictionary lists the current
+66 tables and 558 columns. The statements above describe the v1.2 document
+revision. The current application publishes official v1 results for eligible
+FIXED TEST sessions and supports a seven-day administrative review window.
+V2 becomes official after successful reanalysis. The current admin navigation
+also includes Documents.
+
+Prepare Word review copies with `python scripts/build_word_documents.py <new-output-directory>`.
+An optional `--edits <file.json>` maps each approved filename to a list of
+[`docx_inplace.py` paragraph edits](../../scripts/docx_inplace.py). This workflow
+keeps embedded media and the existing dictionary tables. Verify the output
+with `python scripts/verify_docx.py --directory <new-output-directory>`.
 
 OAuth text reconciliation (20261112 request, performed 2026-11-11): 31 minimal
 English replacements across the three v1.2 files, including the read-only

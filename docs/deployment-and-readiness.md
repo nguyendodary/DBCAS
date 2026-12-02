@@ -90,8 +90,21 @@ Set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` for an OpenAI-compatible
 chat-completions endpoint. The endpoint suffix is handled by the provider
 adapter. Use temperature 0.1 (or a lower deterministic setting), seed 42,
 finite timeout and bounded retries. Responses pass strict JSON/schema/domain
-validation before entering the versioned cache. Learner profile identifiers
+validation before entering the versioned cache. User profile identifiers
 are redacted with boundaries; AI cannot change deterministic competency math.
+
+For any OpenAI-compatible provider on staging or production, set `LLM_API_KEY`,
+an HTTPS `LLM_BASE_URL` and an explicit `LLM_MODEL`. `LLM_PROVIDER` is optional
+and case-insensitive; unknown values are accepted as `openai_compatible` with a
+warning. Example base URLs: Mistral `https://api.mistral.ai/v1`, OpenAI
+`https://api.openai.com/v1`, OpenRouter `https://openrouter.ai/api/v1`.
+Startup no longer enforces provider-specific routing, ZDR or data-collection
+settings; those vendor-only flags were removed with the generic provider.
+Before enabling real learner traffic, the operator must verify the chosen
+provider's data policy, logging settings and structured-output support outside
+the application, and use `npm run llm:check` as a synthetic smoke test before a
+change of model or endpoint. If the provider is unavailable, requests fail
+within the existing budget and the app falls back to deterministic rules.
 
 The API maintenance thread handles timeouts and pending SQL jobs. Essay
 retry jobs require an explicit operator decision to enable provider calls:

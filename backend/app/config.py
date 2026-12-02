@@ -1,3 +1,4 @@
+import logging
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Optional
@@ -8,6 +9,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from .credential_policy import is_demo_credential
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
+logger = logging.getLogger(__name__)
+
+# One generic OpenAI-compatible provider. Any value that is not a known alias
+# is accepted as this provider and reported; AI never silently turns off.
+OPENAI_COMPATIBLE = "openai_compatible"
+LLM_PROVIDER_ALIASES = {"compatible", OPENAI_COMPATIBLE}
 
 
 class Settings(BaseSettings):
@@ -38,6 +45,10 @@ class Settings(BaseSettings):
     sandbox_url: str = (
         "postgresql://learner_ro:learner_ro_dev@localhost:5433/postgres"
     )
+    # Demo-only writable role; used only when SANDBOX_WRITABLE is on.
+    sandbox_writable_url: str = (
+        "postgresql://learner_rw:learner_rw_dev@localhost:5433/postgres"
+    )
     sandbox_admin_url: str = (
         "postgresql://postgres:change_me_sandbox@localhost:5433/postgres"
     )
@@ -52,6 +63,50 @@ class Settings(BaseSettings):
     sandbox_mode: Literal["shared", "ephemeral"] = "shared"
     sandbox_container_image: str = Field(default="dbcas-sql-ephemeral:local", pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._/:@-]+$")
     sandbox_container_lifetime_seconds: int = Field(default=45, ge=10, le=90)
+
+    # Multi-statement SQL sandbox capability flags. All DEFAULT OFF so an
+    # unchanged deployment keeps the exact legacy single-SELECT behavior.
+    # Environment names match the field names uppercased:
+    #   SANDBOX_MULTI_STATEMENT, SANDBOX_WRITABLE, GRADING_STATE_MODE.
+    sandbox_multi_statement: bool = False
+    sandbox_writable: bool = False
+    grading_state_mode: bool = False
+    # Script-level budgets (used only when SANDBOX_MULTI_STATEMENT is on).
+    sandbox_max_statements: int = Field(default=32, ge=1, le=128)
+    sandbox_max_script_ms: int = Field(default=5000, ge=1, le=30000)
+    sandbox_max_rows_per_script: int = Field(default=2000, ge=1)
+    sandbox_max_result_bytes_per_script: int = Field(default=524288, ge=1024, le=2097152)
+
+    # PR-B1 broker skeleton. The five defaults below are approved by the owner
+    # (2026-11-21, docs/analysis/owner-decisions.md). Flag SANDBOX_BROKER is
+    # OFF by default (the sheet's BROKER_ENABLED is superseded); with it OFF no
+    # existing runtime path changes. Real execution is B2, not B1.
+    sandbox_broker: bool = False
+    sandbox_broker_channel: Literal["unix", "mtls"] = "unix"
+    sandbox_broker_socket_path: str = "/run/dbcas/broker.sock"
+    sandbox_broker_peer_identity: str = "dbcas-api"
+    sandbox_broker_issuer_id: str = "dbcas-broker-local"
+    sandbox_broker_issuer_key: str = ""
+    # Owner-approved TTL: 300 s.
+    sandbox_broker_capability_ttl_seconds: int = Field(default=300, ge=30, le=900)
+    sandbox_broker_schema_version: int = 1
+    sandbox_broker_dataset_digests: dict[str, str] = Field(default_factory=dict)
+    sandbox_broker_allowed_images: dict[str, str] = Field(default_factory=dict)
+    sandbox_broker_template: dict[str, object] = Field(default_factory=lambda: {
+        "network": "none", "read_only_root": True, "uid": 10001, "gid": 10001,
+        "cap_drop": ["ALL"], "no_new_privileges": True, "pids_limit": 128,
+        "memory_mb": 256, "cpus": 1,
+    })
+    # Owner-approved audit: SQL text is never stored; retention is 30 days.
+    sandbox_broker_audit_retention_days: int = Field(default=30, ge=1, le=365)
+    sandbox_broker_client_cert_path: str = ""
+    sandbox_broker_client_key_path: str = ""
+    sandbox_broker_ca_cert_path: str = ""
+    # PR-B2 execution slice. OFF by default; "stub" never runs real SQL.
+    sandbox_broker_runtime: Literal["stub", "docker"] = "stub"
+    sandbox_broker_image_digest: str = ""
+    sandbox_broker_queue_size: int = Field(default=8, ge=1, le=64)
+    sandbox_broker_admission_timeout_ms: int = Field(default=5000, ge=100, le=30000)
 
     # Social sign-in (OAuth 2.0 authorization-code flow, backend-managed).
     # Empty client id = provider disabled; /auth/oauth/{provider}/start then
@@ -97,7 +152,8 @@ class Settings(BaseSettings):
     # External LLM provider (Task 3.4). Any OpenAI-compatible
     # chat-completions endpoint works; empty key = AI features disabled
     # gracefully (llm_not_configured), the rest of the app unaffected.
-    llm_api_key: str = ""
+    llm_provider: str = OPENAI_COMPATIBLE
+    llm_api_key: str = Field(default="", repr=False)
     llm_base_url: str = ""
     llm_model: str = ""
     llm_temperature: float = 0.1
@@ -106,12 +162,22 @@ class Settings(BaseSettings):
     llm_max_retries: int = Field(default=2, ge=0, le=3)
     llm_backoff_seconds: float = Field(default=0.5, ge=0, le=10, allow_inf_nan=False)
     llm_prompt_version: str = "2026-10-11-v1"
+    # Live AI practice questions are generated while the learner works. A
+    # failed or slow generation falls back to the reviewed bank and never
+    # blocks the attempt.
+    ai_practice_timeout_seconds: float = Field(default=10, ge=1, le=60, allow_inf_nan=False)
+    ai_practice_prefetch: bool = True
     # Separate opt-in: existing grading credentials do not enable translation.
     question_translation_enabled: bool = False
     grading_job_max_attempts: int = 3
     auto_grade_essays: bool = False
     grading_job_retry_seconds: int = 30
     session_sweep_seconds: int = 5
+    # FIXED-paper tab-leave guard. The server owns both values: a reported
+    # leave shorter than the grace period is ignored, and the third counted
+    # violation cancels the attempt with zero points.
+    tab_leave_grace_seconds: int = Field(default=3, ge=1, le=60)
+    tab_leave_violation_limit: int = Field(default=3, ge=1, le=10)
     # Tolerated for environment compatibility; the prompt builder is template-only.
     prompt_builder_model_path: str = ""
     prompt_builder_timeout_seconds: int = Field(default=8, ge=1, le=30)
@@ -126,9 +192,48 @@ class Settings(BaseSettings):
     database_pool_timeout_seconds: int = Field(default=5, ge=1, le=30)
     readiness_database_timeout_seconds: int = Field(default=2, ge=2, le=10)
 
+    @field_validator("llm_provider")
+    @classmethod
+    def _normalize_llm_provider(cls, value):
+        raw = (value or "").strip()
+        if raw.lower() in LLM_PROVIDER_ALIASES:
+            return OPENAI_COMPATIBLE
+        logger.warning("Unknown LLM_PROVIDER=%s; using %s", raw, OPENAI_COMPATIBLE)
+        return OPENAI_COMPATIBLE
+
+    @model_validator(mode="after")
+    def _validate_llm(self):
+        api_key = self.llm_api_key.strip()
+        base_url = self.llm_base_url.strip()
+        model = self.llm_model.strip()
+        # No key means AI features are disabled gracefully; never fail startup.
+        self.llm_api_key = api_key
+        self.llm_base_url = base_url
+        self.llm_model = model
+        if not api_key or not base_url:
+            return self
+        try:
+            endpoint = urlsplit(base_url)
+            valid_url = (endpoint.scheme in ("http", "https") and endpoint.hostname
+                         and endpoint.username is None and endpoint.password is None
+                         and not endpoint.query and not endpoint.fragment)
+        except ValueError:
+            valid_url = False
+        if not valid_url:
+            raise ValueError("LLM_BASE_URL must be an HTTP(S) URL without credentials, query or fragment")
+        if self.deployment_mode != "development" and endpoint.scheme != "https":
+            raise ValueError("Staging/production requires an HTTPS LLM_BASE_URL")
+        if len(model) > 120:
+            raise ValueError("LLM_MODEL must contain 1-120 characters")
+        return self
+
     @model_validator(mode="after")
     def _deployment_safety(self):
         # Report key names only: configuration errors must never disclose values.
+        if self.sandbox_writable and self.sandbox_mode != "ephemeral":
+            raise ValueError(
+                "SANDBOX_WRITABLE requires SANDBOX_MODE=ephemeral in every deployment mode"
+            )
         if self.deployment_mode == "development":
             return self
         for key in ('jwt_secret', 'smtp_password', 'google_client_secret', 'github_client_secret', 'llm_api_key'):
@@ -158,6 +263,9 @@ class Settings(BaseSettings):
             raise ValueError("Staging/production requires HTTPS FRONTEND_URL and explicit HTTPS CORS_ORIGINS")
         if not 1 <= self.sandbox_statement_timeout_ms <= 3000:
             raise ValueError("SANDBOX_STATEMENT_TIMEOUT_MS must be at most 3000")
+        # Writable learner SQL is a per-execution container boundary outside
+        # development. Fail closed at startup — never silently fall back to
+        # the shared sandbox or grant the API new Docker privileges.
         if self.smtp_host.strip().lower() == "mailpit":
             raise ValueError("SMTP_HOST must not be the development Mailpit service outside development")
         return self

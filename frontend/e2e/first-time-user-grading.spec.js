@@ -1,4 +1,5 @@
 import { test, expect } from './browser-fixture.js'
+import { languageMenuItem, approvalButton, expectQuestionComments } from './locale-helpers.js'
 import AxeBuilder from '@axe-core/playwright'
 import {
   api,
@@ -36,9 +37,9 @@ test('practice: learner source selection, resume, help, bilingual draft and sand
   await expect(page.getByRole('dialog')).toBeVisible()
   await expect(page.locator('#root')).toHaveAttribute('inert', '')
   await page.keyboard.press('Escape')
-  for (const language of ['English', 'Tiếng Việt']) {
+  for (const language of ['en', 'vi']) {
     await page.getByRole('button', { name: /^(Language|Ngôn ngữ)$/ }).click()
-    await page.getByRole('menuitemradio', { name: language, exact: true }).click()
+    await languageMenuItem(page, language).click()
     await expect(page.locator(`input[type="radio"][value="${option}"]`)).toBeChecked()
   }
   await page.reload()
@@ -66,16 +67,16 @@ test('practice: learner source selection, resume, help, bilingual draft and sand
   const { sid, kinds } = await take(page, next, { sandbox: true, refresh: true })
   expect(kinds).toContain('sql')
   expect(kinds).toContain('essay')
-  await expect(page.getByRole('heading', { name: 'Nhận xét từng câu' })).toBeVisible({
-    timeout: 45000,
-  })
+  await expectQuestionComments(page, sid)
   await checkArithmetic(page, sid)
-  expect((await api(page, '/sessions/competency/cumulative')).summary.finalized_assessments).toBe(1)
+  expect((await api(page, '/sessions/competency/cumulative')).summary.finalized_assessments).toBe(0)
+  const history = await api(page, '/sessions')
+  expect(history[0].purpose).toBe('PRACTICE')
   await accessible(page)
   expect(browserDiagnostics.records.pageErrors).toEqual([])
 })
 
-test('easy and hard learner practice completions become released cumulative evidence', async ({
+test('easy and hard learner practice completions stay out of cumulative evidence', async ({
   page,
 }) => {
   test.setTimeout(180000)
@@ -85,9 +86,7 @@ test('easy and hard learner practice completions become released cumulative evid
     expect(state.current_question.difficulty_level).toBeGreaterThanOrEqual(band === 'EASY' ? 1 : 4)
     expect(state.current_question.difficulty_level).toBeLessThanOrEqual(band === 'EASY' ? 2 : 5)
     const { sid } = await take(page, state, { refresh: true })
-    await expect(page.getByRole('heading', { name: 'Nhận xét từng câu' })).toBeVisible({
-      timeout: 45000,
-    })
+    await expectQuestionComments(page, sid)
     const evidence = await api(page, `/sessions/${sid}/evidence`)
     expect(evidence.items).toHaveLength(3)
     for (const item of evidence.items) {
@@ -99,8 +98,9 @@ test('easy and hard learner practice completions become released cumulative evid
     await checkArithmetic(page, sid)
   }
   const cumulative = await api(page, '/sessions/competency/cumulative')
-  expect(cumulative.summary.finalized_assessments).toBe(2)
-  expect(cumulative.concepts.length).toBeGreaterThan(0)
+  expect(cumulative.summary.finalized_assessments).toBe(0)
+  expect(cumulative.concepts).toEqual([])
+  expect((await api(page, '/sessions')).every((item) => item.purpose === 'PRACTICE')).toBe(true)
   await page.goto('/competency')
   await expect(page.getByRole('heading', { name: 'Xu hướng qua các bài' })).toBeVisible({
     timeout: 45000,
@@ -130,9 +130,7 @@ test('automatic result: full submission, persisted answers, duplicate replay and
   const { sid, kinds } = await take(page, state, { refresh: true, sandbox: true })
   expect(kinds).toHaveLength(13)
   expect(new Set(kinds)).toEqual(new Set(['mcq', 'sql', 'essay']))
-  await expect(page.getByRole('heading', { name: 'Nhận xét từng câu' })).toBeVisible({
-    timeout: 45000,
-  })
+  await expectQuestionComments(page, sid)
   const replay = await api(page, `/sessions/${sid}/submit`, 'POST', firstPayload)
   expect(replay.answer.attempt_id).toBe(firstAttempt)
   expect(replay.state.answered_count).toBe(13)
@@ -179,7 +177,7 @@ test('human verification: waiting, retry, unauthorized access, adjusted review a
     )
     expect((await api(page, '/sessions/statistics')).published_formal_sessions).toBe(0)
     await admin.goto(`/admin/grading/${sid}`)
-    await expect(admin.getByRole('button', { name: 'Duyệt', exact: true })).toBeEnabled({
+    await expect(approvalButton(admin)).toBeEnabled({
       timeout: 45000,
     })
     await admin.getByRole('button', { name: 'Chạy SQL kiểm tra', exact: true }).click()
@@ -190,11 +188,13 @@ test('human verification: waiting, retry, unauthorized access, adjusted review a
     await form.getByLabel('Lý do điều chỉnh').fill('Đối chiếu theo rubric và kết quả sandbox.')
     await form.getByRole('button', { name: 'Lưu điểm điều chỉnh' }).click()
     await expect(admin.getByRole('heading', { name: 'Lịch sử điều chỉnh điểm' })).toBeVisible()
-    await expect(admin.getByRole('button', { name: 'Duyệt', exact: true })).toBeEnabled({
+    await expect(approvalButton(admin)).toBeEnabled({
       timeout: 45000,
     })
-    await admin.getByRole('button', { name: 'Duyệt', exact: true }).click()
-    await expect(page.getByText(/Đã được giảng viên duyệt/)).toBeVisible({ timeout: 45000 })
+    await approvalButton(admin).click()
+    await expect(page.getByText(/Đã được (?:giảng viên|quản trị viên) duyệt/)).toBeVisible({
+      timeout: 45000,
+    })
     await expect(page.getByText('Điểm đã được điều chỉnh', { exact: true })).toBeVisible()
     const result = await api(admin, `/admin/grading-reviews/${sid}`)
     expect(result.score_edits).toHaveLength(1)
