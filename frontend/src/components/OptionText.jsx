@@ -45,7 +45,7 @@ export default function OptionText({ text }) {
   if (!table) return text
   return (
     <span className="mt-1 block max-w-full overflow-x-auto">
-      <table className="min-w-max border-collapse font-mono text-xs">
+      <table className="min-w-max border-collapse text-xs tabular-nums">
         <caption className="sr-only">{t('exam.resultTable', { count: table.rows.length })}</caption>
         <thead>
           <tr>
