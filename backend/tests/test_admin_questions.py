@@ -335,3 +335,34 @@ class TestDelete:
         r = client.delete(f"{BASE}/questions/{q.question_id}", headers=h)
         assert r.status_code == 409
         assert r.json()["error"]["code"] == "question_in_use"
+
+
+def test_bank_pages_on_the_server_with_a_total_count(client, db_session):
+    """The admin bank loads one page at a time and reports the match count."""
+    headers = _admin(client, db_session)
+    concept = _concept(db_session, "SQL-PAGING")
+    db_session.commit()
+    created = []
+    for index in range(5):
+        payload = {**_mcq_payload(concept.concept_id), "prompt": f"Paging question {index}?",
+                   "tags": ["postgres:select"] if index % 2 else ["custom"]}
+        response = client.post("/api/v1/admin/questions", headers=headers, json=payload)
+        assert response.status_code == 201, response.text
+        created.append(response.json()["question_id"])
+
+    first = client.get("/api/v1/admin/questions", headers=headers, params={"limit": 2, "offset": 0})
+    assert first.status_code == 200, first.text
+    assert first.headers["X-Total-Count"] == "5"
+    assert [item["question_id"] for item in first.json()] == created[:2]
+    last = client.get("/api/v1/admin/questions", headers=headers, params={"limit": 2, "offset": 4})
+    assert [item["question_id"] for item in last.json()] == created[4:]
+
+    grouped = client.get("/api/v1/admin/questions", headers=headers,
+                         params={"tag": "postgres", "limit": 12})
+    assert grouped.headers["X-Total-Count"] == "2"
+    assert [item["question_id"] for item in grouped.json()] == [created[1], created[3]]
+
+    searched = client.get("/api/v1/admin/questions", headers=headers,
+                          params={"q": "Paging question 3", "limit": 12})
+    assert searched.headers["X-Total-Count"] == "1"
+    assert [item["question_id"] for item in searched.json()] == [created[3]]

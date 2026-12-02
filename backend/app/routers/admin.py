@@ -3,7 +3,7 @@ import threading
 import uuid
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
@@ -451,6 +451,7 @@ def prepare_question_translation(payload: QuestionUpsertRequest, admin: Account 
 
 @router.get("/questions", response_model=list[QuestionListItem])
 def list_questions(
+    response: Response,
     concept_id: Optional[int] = None,
     question_type: Optional[Literal["mcq", "sql", "essay"]] = None,
     difficulty: Optional[int] = Query(None, ge=1, le=5),
@@ -465,8 +466,9 @@ def list_questions(
     db: Session = Depends(get_db),
 ):
     """Search/filter the bank by concept, format, difficulty, status,
-    curation tag, or prompt text."""
-    return question_service.search_questions(
+    curation tag, or prompt text. ``X-Total-Count`` carries the number of
+    matches so the client can page with ``limit``/``offset``."""
+    items, total = question_service.search_questions_page(
         db,
         concept_id=concept_id,
         question_type=question_type,
@@ -476,6 +478,8 @@ def list_questions(
         tag=tag,
         clo_id=clo_id, topic=topic, limit=limit, offset=offset,
     )
+    response.headers["X-Total-Count"] = str(total)
+    return items
 
 
 @router.post("/questions", status_code=201, response_model=QuestionDetail)

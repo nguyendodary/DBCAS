@@ -69,11 +69,67 @@ api.interceptors.request.use(async (config) => {
   return config
 })
 
+// The free demo host sleeps after 15 idle minutes; the next request waits
+// for a cold start (about 1-2 minutes). A request that is still open after
+// SLOW_MS announces it so the UI can explain the wait, and an idempotent read
+// that never reached the API (network error, timeout, 502/504 while the
+// service boots) is retried instead of failing the page.
+export const SERVER_SLOW_EVENT = 'dbcas:server-slow'
+const SLOW_MS = 6000
+const READ_RETRIES = 2
+const RETRY_DELAY_MS = 3000
+let openRequests = 0
+let slowTimer = null
+let slow = false
+
+function announceSlow(value) {
+  if (slow === value) return
+  slow = value
+  if (typeof window.dispatchEvent === 'function')
+    window.dispatchEvent(new CustomEvent(SERVER_SLOW_EVENT, { detail: value }))
+}
+
+function requestStarted(config) {
+  openRequests += 1
+  if (!slowTimer) slowTimer = setTimeout(() => announceSlow(true), SLOW_MS)
+  return config
+}
+
+function requestFinished(reachedServer) {
+  openRequests = Math.max(0, openRequests - 1)
+  if (reachedServer) announceSlow(false)
+  if (openRequests === 0 || reachedServer) {
+    clearTimeout(slowTimer)
+    slowTimer = null
+  }
+}
+
+function retryableRead(error) {
+  const status = error?.response?.status
+  if (error?.response && status !== 502 && status !== 504) return false
+  const config = error?.config
+  if (!config || (config.method || 'get') !== 'get' || error.code === 'ERR_CANCELED') return false
+  return !config.signal?.aborted && (config.__readRetries || 0) < READ_RETRIES
+}
+
+api.interceptors.request.use(requestStarted)
+
 // Authentication failures require a new sign-in. Infrastructure failures
 // preserve the token and remain visible/retryable in the current page.
 api.interceptors.response.use(
-  (response) => response,
-  (error) => {
+  (response) => {
+    requestFinished(true)
+    return response
+  },
+  async (error) => {
+    const reached = Boolean(error?.response) && ![502, 504].includes(error.response.status)
+    requestFinished(reached)
+    if (retryableRead(error)) {
+      announceSlow(true)
+      const config = { ...error.config, __readRetries: (error.config.__readRetries || 0) + 1 }
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS))
+      return api(config)
+    }
     if (
       error?.response?.status === 401 &&
       // The OAuth callback owns its failure route and localized explanation.
