@@ -70,8 +70,12 @@ async function logout(page) {
   // provider; that race can abort the next full-page navigation to /login.
   // Learners sign out from the account menu; administrators from the sidebar.
   const accountMenu = page.getByRole('button', { name: 'Account menu', exact: true })
+  const visibleLogout = page
+    .getByRole('button', { name: 'Log out', exact: true })
+    .filter({ visible: true })
+  await expect(accountMenu.or(visibleLogout).first()).toBeVisible()
   if (await accountMenu.isVisible()) await accountMenu.click()
-  await page.getByRole('button', { name: 'Log out', exact: true }).first().click()
+  await visibleLogout.first().click()
   await expect(page).toHaveURL(/\/login$/)
   await expect(page.getByRole('heading', { name: 'Sign in to DBCAS', exact: true })).toBeVisible()
 }
@@ -643,7 +647,8 @@ test('admin completes provisioning, curriculum, human AI review, activation and 
   expect(removed.status()).toBe(404)
   await page.goto('/admin')
   await expect(page.getByLabel('Analytics assessment')).toHaveCount(0)
-  await expect(page.locator('.app-sidebar nav').getByRole('link')).toHaveCount(6)
+  // The demo-only cost report link is not part of the product navigation.
+  await expect(page.locator('.app-sidebar nav a:not([href="/admin/costs"])')).toHaveCount(6)
   await checkPage(page, 'admin-analytics')
   expect(
     unexpectedWebkitPageErrors(errors, {
