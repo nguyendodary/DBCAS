@@ -585,7 +585,9 @@ export function SkillTrack({ value, target, tone, className = '' }) {
 }
 
 // Dark hero band — the learner prototype's greeting band with stats.
-// Always dark: it is a brand surface, like the auth side panel.
+// Always dark: it is a brand surface, like the auth side panel. `wide`
+// renders the full-bleed photo/video hero used by the learner dashboard so
+// every learner page opens on the same surface.
 export function HeroBand({
   eyebrow,
   title,
@@ -593,26 +595,54 @@ export function HeroBand({
   aside,
   headingLevel = 1,
   className = '',
+  wide = className.includes('hero-band-wide'),
+  narrow = false,
   videoSrc,
   videoPoster,
   children,
 }) {
   const Heading = `h${headingLevel}`
+  const body = (
+    <div className="relative flex flex-wrap items-end justify-between gap-6">
+      <div className="min-w-0 max-w-2xl">
+        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
+        <Heading
+          className={
+            wide
+              ? 'mt-2 text-2xl font-extrabold leading-snug tracking-[-1px] lg:text-display'
+              : 'mt-3 text-2xl font-bold tracking-tight sm:text-3xl'
+          }
+        >
+          {title}
+        </Heading>
+        {subtitle && <p className="hero-sub mt-2 max-w-xl text-sm leading-relaxed">{subtitle}</p>}
+        {children}
+      </div>
+      {aside && <div className="flex flex-wrap items-center gap-3 sm:gap-6">{aside}</div>}
+    </div>
+  )
+  if (wide) {
+    return (
+      <section
+        className={`hero-photo page-hero ${className.replace('hero-band-wide', '')}`}
+        style={videoPoster ? { '--hero-img': `url(${videoPoster})` } : undefined}
+      >
+        {videoSrc && <BackgroundVideo className="hero-video" src={videoSrc} poster={videoPoster} />}
+        <div
+          className={`content-wrap hero-photo-inner ${narrow ? `mx-auto ${narrow === true ? 'max-w-4xl' : narrow}` : ''}`}
+        >
+          {body}
+        </div>
+      </section>
+    )
+  }
   return (
     <section className={`hero-band p-6 sm:p-8 ${className}`}>
       {videoSrc && (
         <BackgroundVideo className="hero-band-video" src={videoSrc} poster={videoPoster} />
       )}
       {videoSrc && <div className="hero-band-video-overlay" aria-hidden="true" />}
-      <div className="relative flex flex-wrap items-end justify-between gap-6">
-        <div className="min-w-0 max-w-2xl">
-          {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-          <Heading className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">{title}</Heading>
-          {subtitle && <p className="hero-sub mt-2 max-w-xl text-sm leading-relaxed">{subtitle}</p>}
-          {children}
-        </div>
-        {aside && <div className="flex flex-wrap items-center gap-6 sm:gap-8">{aside}</div>}
-      </div>
+      {body}
     </section>
   )
 }

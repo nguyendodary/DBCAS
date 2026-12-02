@@ -1057,6 +1057,18 @@
     }
   }
 
+  /* Shared learner page hero (HeroBand wide): same photo surface as the
+     dashboard, with eyebrow/subtitle tuned for the dark media overlay. */
+  .page-hero .eyebrow {
+    color: var(--primary);
+  }
+  .page-hero .eyebrow::before {
+    background: var(--primary);
+  }
+  .page-hero .hero-sub {
+    color: var(--text-subtle);
+  }
+
   /* Hero photo band (nen1.jpg + 90deg overlay, center 55%). */
   .hero-photo .hero-photo-inner {
     position: relative;
@@ -3757,6 +3769,14 @@
 
 :root[data-theme='light'] .hero-photo-inner h1 {
   color: #f4f4f5;
+}
+
+:root[data-theme='light'] .page-hero .hero-sub {
+  color: #cbd5e1;
+}
+
+:root[data-theme='light'] .page-hero .eyebrow {
+  color: #67e8f9;
 }
 
 :root[data-theme='light'] .hero-photo-inner > .mb-7 > div:first-child p {

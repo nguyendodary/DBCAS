@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import api, { apiMessage } from '../api'
-import { Card, btnPrimary, btnGhost, inputCls } from '../components/ui'
+import { Card, HeroBand, Icon, btnPrimary, btnGhost, inputCls } from '../components/ui'
+import heroPoster from '../assets/brand/nen1.jpg'
+import heroVideo from '../assets/brand/video1.mp4'
 import { ActionSpinner, EmptyState, ErrorState, Loading } from '../components/States'
 import AssessmentStylePicker from '../components/AssessmentStylePicker'
 import { DemoPlanNotice, demoFreeProEnabled, useDemoPlan } from '../demo/freePro'
@@ -19,6 +21,11 @@ import {
 import { message, t, useLocale } from '../i18n'
 
 const BANDS = ['EASY', 'MEDIUM', 'HARD']
+const BAND_TONES = {
+  EASY: 'bg-emerald-400/10 text-emerald-300 ring-emerald-400/25',
+  MEDIUM: 'bg-amber-400/10 text-amber-300 ring-amber-400/25',
+  HARD: 'bg-violet-400/10 text-violet-300 ring-violet-400/25',
+}
 const toggle = (items, value) =>
   items.includes(value) ? items.filter((item) => item !== value) : [...items, value]
 
@@ -186,260 +193,348 @@ export default function AssessmentsPage() {
   }
   const selectedConcepts =
     options?.concepts.filter((concept) => selected.includes(concept.concept_id)) || []
+  const allConceptsSelected =
+    options?.concepts.length > 0 && selected.length === options.concepts.length
+  const needle = search.trim().toLocaleLowerCase(locale)
+  const visibleConcepts =
+    options?.concepts.filter((c) => c.concept_name.toLocaleLowerCase(locale).includes(needle)) || []
   const fixedMix = validateFixedMix(mix)
   const selectionValid = options ? isSelectionValid({ style, selected, bands, mix }) : false
   return (
-    <div className="content-wrap mx-auto max-w-4xl space-y-6 py-8">
-      <header>
-        <p className="text-sm font-semibold text-cyan-300">{t('assessmentStyle.pageEyebrow')}</p>
-        <h1 className="mt-2 text-3xl font-bold text-ink">{t('assessmentStyle.pageTitle')}</h1>
-        <p className="mt-3 text-sub">{t('assessmentStyle.pageSubtitle')}</p>
-      </header>
-      {error && !options && <ErrorState message={error} onRetry={load} />}
-      {!options ? (
-        !error && <Loading />
-      ) : !options.concepts.length ? (
-        <EmptyState title={t('ui.assessments.emptyTitle')}>
-          {t('ui.assessments.emptyBody')}
-        </EmptyState>
-      ) : active ? (
-        <Card className="space-y-4 p-6">
-          <h2 className="text-lg font-semibold">{t('ui.assessments.activeTitle')}</h2>
-          <p className="text-sub">{t('ui.assessments.activeBody')}</p>
-          <Link className={btnPrimary} to={`/exam/${active.session_id}`}>
-            {t('ui.assessments.activeContinue')}
-          </Link>
-        </Card>
-      ) : preview ? (
-        <Card className="space-y-4 p-6">
-          <h2 className="text-lg font-semibold">{t('ui.assessments.previewTitle')}</h2>
-          <p className="text-sub">{preview.data.notice}</p>
-          <ul className="list-disc space-y-1 pl-5 text-sub">
-            {preview.data.uncovered_concepts.map((c) => (
-              <li key={c.concept_id}>{c.concept_name}</li>
-            ))}
-          </ul>
-          {error && <ErrorState message={error} />}
-          <div className="flex flex-wrap gap-3">
-            <button type="button" className={btnPrimary} disabled={busy} onClick={continueStart}>
-              {busy && <ActionSpinner />}
-              {t('ui.assessments.continue')}
-            </button>
-            <button
-              type="button"
-              className={btnGhost}
-              disabled={busy}
-              onClick={() => {
-                setPreview(null)
-                setError(null)
-              }}
-            >
-              {t('ui.assessments.chooseAgain')}
-            </button>
-          </div>
-        </Card>
-      ) : (
-        <form onSubmit={start}>
-          <Card className="space-y-7 p-5 sm:p-7">
-            <fieldset disabled={busy} className="space-y-7">
-              <DemoPlanNotice />
-              <AssessmentStylePicker
-                value={style}
-                onChange={setStyle}
-                disabled={busy}
-                allowAi={allowAi}
-              />
-              <fieldset className="min-w-0">
-                <legend className="text-lg font-semibold">{t('ui.assessments.stepConcept')}</legend>
-                {style === ADAPTIVE ? (
-                  <p role="status" className="my-3 text-sm text-sub">
-                    {t('assessmentStyle.adaptive.conceptNote')}
-                  </p>
-                ) : (
-                  <button
-                    type="button"
-                    className={`${btnGhost} my-3`}
-                    onClick={() => setSelected(options.concepts.map((c) => c.concept_id))}
-                  >
-                    {t('ui.assessments.selectAll')}
-                  </button>
-                )}
-                {options.concepts.length > 12 && (
-                  <label className="mb-3 block text-sm text-sub">
-                    {t('ui.assessments.searchConcepts')}
-                    <input
-                      type="search"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      className={`${inputCls} mt-1 w-full`}
-                    />
-                  </label>
-                )}
-                <div className="flex flex-wrap gap-2 pb-1">
-                  {options.concepts
-                    .filter((c) =>
-                      c.concept_name
-                        .toLocaleLowerCase(locale)
-                        .includes(search.toLocaleLowerCase(locale)),
-                    )
-                    .map((c) => (
-                      <button
-                        key={c.concept_id}
-                        type="button"
-                        aria-label={c.concept_name}
-                        aria-pressed={selected.includes(c.concept_id)}
-                        className={`max-w-full whitespace-normal break-words rounded-full border px-4 py-2 text-left text-sm ${selected.includes(c.concept_id) ? 'border-cyan-400 bg-cyan-400/15 font-semibold text-ink' : 'border-edge text-sub'}`}
-                        onClick={() => toggleConcept(c.concept_id)}
-                      >
-                        {selected.includes(c.concept_id) && <span aria-hidden="true">✓ </span>}
-                        {c.concept_name}
-                      </button>
-                    ))}
-                </div>
-                <p className="mt-3 text-sm text-mute">
-                  {t('ui.assessments.selectedCount', { count: selected.length })}
-                </p>
-                {requestedConcepts && selected.length > 0 && (
-                  <p
-                    role="status"
-                    className="mt-3 rounded-lg border border-cyan-400/40 bg-cyan-400/10 p-3 text-sm text-sub"
-                  >
-                    {t('weakPractice.preselectedNotice')}
-                  </p>
-                )}
-                {selectedConcepts.length > 0 && (
-                  <section
-                    aria-labelledby="selected-concepts-heading"
-                    className="mt-4 rounded-xl border border-edge p-4"
-                  >
-                    <h2 id="selected-concepts-heading" className="text-base font-semibold text-ink">
-                      {t('weakPractice.selectedTitle')}
-                    </h2>
-                    <p className="mt-1 text-sm text-mute">{t('weakPractice.selectedHelp')}</p>
-                    <ul className="mt-3 space-y-2">
-                      {selectedConcepts.map((concept) => (
-                        <li key={concept.concept_id} className="rounded-lg bg-elev/40 p-3">
-                          <p className="font-medium text-ink">{concept.concept_name}</p>
-                          {concept.clos?.length ? (
-                            <ul className="mt-1 space-y-0.5 text-sm text-sub">
-                              {concept.clos.map((clo) => (
-                                <li key={clo.clo_id}>
-                                  <span className="font-medium">{clo.clo_code}</span> — {clo.title}
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <p className="mt-1 text-sm text-mute">{t('weakPractice.noClo')}</p>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                )}
-              </fieldset>
-              <fieldset>
-                <legend className="mb-3 text-lg font-semibold">
-                  {t('ui.assessments.stepDifficulty')}
-                </legend>
-                <p className="mb-3 text-sm text-sub">
-                  {t(
-                    style === ADAPTIVE
-                      ? 'assessmentStyle.adaptive.difficultyNote'
-                      : 'assessmentStyle.fixed.difficultyNote',
-                  )}
-                </p>
-                <div className="flex flex-wrap gap-3">
-                  {BANDS.map((value) => (
-                    <button
-                      type="button"
-                      key={value}
-                      aria-pressed={bands.includes(value)}
-                      className={`rounded-lg border px-5 py-2 ${bands.includes(value) ? 'border-cyan-400 bg-cyan-400/15 font-semibold text-ink' : 'border-edge text-sub'}`}
-                      onClick={() => toggleBand(value)}
-                    >
-                      {bands.includes(value) && <span aria-hidden="true">✓ </span>}
-                      {t(`ui.assessments.band.${value}`)}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              <fieldset>
-                <legend className="mb-3 text-lg font-semibold">
-                  {t('assessmentStyle.sourceTitle')}
-                </legend>
-                <p role="status" className="rounded-lg border border-edge p-4 text-sm text-sub">
-                  {t(
-                    style === ADAPTIVE
-                      ? 'ui.assessments.aiSourceNote'
-                      : 'assessmentStyle.fixed.sourceNote',
-                  )}
-                </p>
-              </fieldset>
-              <fieldset>
-                <legend className="mb-3 text-lg font-semibold">
-                  {t('ui.assessments.mixTitle')}
-                </legend>
-                <p className="mb-3 text-sm text-sub">{t('ui.assessments.mixHelp')}</p>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {FIXED_QUESTION_TYPES.map((kind) => (
-                    <label key={kind} className="text-sm text-sub">
-                      {t(`assessmentStyle.fixed.types.${kind}`)}
-                      <input
-                        type="number"
-                        min="0"
-                        max={FIXED_SINGLE_LIMITS[kind]}
-                        step="1"
-                        aria-label={t(`assessmentStyle.fixed.types.${kind}`)}
-                        value={mix[kind] ?? 0}
-                        onChange={(e) => updateMix(kind, e.target.value)}
-                        className={`${inputCls} mt-1 w-full`}
-                      />
-                    </label>
-                  ))}
-                </div>
-                <p className="mt-3 text-sm text-sub">
-                  {t('ui.assessments.mixTotal', { total: fixedMixTotal(mix) })}
-                </p>
-                {style === ADAPTIVE && fixedMixTotal(mix) < 3 && (
-                  <p role="alert" className="mt-2 text-sm text-amber-300">
-                    {t('ui.assessments.minimumThree')}
-                  </p>
-                )}
-                {fixedMix.errors.map((mixError, index) => (
-                  <p
-                    key={`${mixError.code}-${mixError.kind ?? index}`}
-                    role="alert"
-                    className="mt-2 text-sm text-amber-300"
-                  >
-                    {mixErrorText(mixError)}
-                  </p>
-                ))}
-              </fieldset>
-              <p className="text-sm text-sub">
-                {t(
-                  style === ADAPTIVE
-                    ? 'assessmentStyle.adaptive.startNote'
-                    : 'assessmentStyle.fixed.startNote',
-                )}
-              </p>
-              {error && <ErrorState message={error} />}
-              <button type="submit" className={btnPrimary} disabled={busy || !selectionValid}>
-                {busy && <ActionSpinner />}
-                {busy
-                  ? t('assessmentStyle.starting')
-                  : error
-                    ? t('assessmentStyle.retry')
-                    : t('assessmentStyle.start')}
-              </button>
-              {busy && (
-                <p role="status" className="text-sm text-sub">
-                  {t('assessmentStyle.starting')}
-                </p>
-              )}
-            </fieldset>
+    <>
+      <HeroBand
+        wide
+        narrow
+        eyebrow={t('assessmentStyle.pageEyebrow')}
+        title={t('assessmentStyle.pageTitle')}
+        subtitle={t('assessmentStyle.pageSubtitle')}
+        videoSrc={heroVideo}
+        videoPoster={heroPoster}
+      />
+      <div className="content-wrap mx-auto max-w-4xl space-y-6 py-8">
+        {error && !options && <ErrorState message={error} onRetry={load} />}
+        {!options ? (
+          !error && <Loading />
+        ) : !options.concepts.length ? (
+          <EmptyState title={t('ui.assessments.emptyTitle')}>
+            {t('ui.assessments.emptyBody')}
+          </EmptyState>
+        ) : active ? (
+          <Card className="space-y-4 p-6">
+            <h2 className="text-lg font-semibold">{t('ui.assessments.activeTitle')}</h2>
+            <p className="text-sub">{t('ui.assessments.activeBody')}</p>
+            <Link className={btnPrimary} to={`/exam/${active.session_id}`}>
+              {t('ui.assessments.activeContinue')}
+            </Link>
           </Card>
-        </form>
-      )}
-    </div>
+        ) : preview ? (
+          <Card className="space-y-4 p-6">
+            <h2 className="text-lg font-semibold">{t('ui.assessments.previewTitle')}</h2>
+            <p className="text-sub">{preview.data.notice}</p>
+            <ul className="list-disc space-y-1 pl-5 text-sub">
+              {preview.data.uncovered_concepts.map((c) => (
+                <li key={c.concept_id}>{c.concept_name}</li>
+              ))}
+            </ul>
+            {error && <ErrorState message={error} />}
+            <div className="flex flex-wrap gap-3">
+              <button type="button" className={btnPrimary} disabled={busy} onClick={continueStart}>
+                {busy && <ActionSpinner />}
+                {t('ui.assessments.continue')}
+              </button>
+              <button
+                type="button"
+                className={btnGhost}
+                disabled={busy}
+                onClick={() => {
+                  setPreview(null)
+                  setError(null)
+                }}
+              >
+                {t('ui.assessments.chooseAgain')}
+              </button>
+            </div>
+          </Card>
+        ) : (
+          <form onSubmit={start}>
+            <Card className="space-y-7 p-5 sm:p-7">
+              <fieldset disabled={busy} className="space-y-7">
+                <DemoPlanNotice />
+                <AssessmentStylePicker
+                  value={style}
+                  onChange={setStyle}
+                  disabled={busy}
+                  allowAi={allowAi}
+                />
+                <fieldset className="min-w-0">
+                  <legend className="text-lg font-semibold">
+                    {t('ui.assessments.stepConcept')}
+                  </legend>
+                  <div className="mt-4 overflow-hidden rounded-xl border border-edge bg-elev/30">
+                    <div className="flex flex-col gap-3 border-b border-edge/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-sm font-semibold text-ink">
+                          {t('ui.assessments.conceptScope')}
+                        </p>
+                        <p className="mt-0.5 text-xs text-mute">
+                          {style === ADAPTIVE
+                            ? t('assessmentStyle.adaptive.conceptNote')
+                            : t('ui.assessments.conceptScopeHelp')}
+                        </p>
+                      </div>
+                      <span className="inline-flex w-fit items-center rounded-full border border-cyan-400/25 bg-cyan-400/10 px-3 py-1 text-xs font-semibold text-cyan-300">
+                        {t('ui.assessments.selectedCount', { count: selected.length })}
+                      </span>
+                    </div>
+                    <div className="space-y-3 p-3 sm:p-4">
+                      {(options.concepts.length > 12 || style !== ADAPTIVE) && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {options.concepts.length > 12 && (
+                            <label className="relative min-w-48 flex-1">
+                              <span className="sr-only">{t('ui.assessments.searchConcepts')}</span>
+                              <Icon
+                                name="search"
+                                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute"
+                              />
+                              <input
+                                type="search"
+                                placeholder={t('ui.assessments.searchConcepts')}
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                className={`${inputCls} pl-9`}
+                              />
+                            </label>
+                          )}
+                          {style !== ADAPTIVE && (
+                            <button
+                              type="button"
+                              className={btnGhost}
+                              onClick={() =>
+                                setSelected(
+                                  allConceptsSelected
+                                    ? []
+                                    : options.concepts.map((c) => c.concept_id),
+                                )
+                              }
+                            >
+                              {allConceptsSelected
+                                ? t('ui.assessments.clearAll')
+                                : t('ui.assessments.selectAll')}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      <div
+                        className={`grid grid-cols-1 gap-2 sm:grid-cols-2 ${options.concepts.length > 12 ? 'max-h-80 overflow-y-auto overscroll-contain pr-1' : ''}`}
+                      >
+                        {visibleConcepts.length ? (
+                          visibleConcepts.map((c) => {
+                            const isSelected = selected.includes(c.concept_id)
+                            return (
+                              <button
+                                key={c.concept_id}
+                                type="button"
+                                aria-label={c.concept_name}
+                                aria-pressed={isSelected}
+                                onClick={() => toggleConcept(c.concept_id)}
+                                className={`group flex min-h-11 min-w-0 items-center gap-3 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 ${isSelected ? 'border-cyan-400/60 bg-cyan-400/10 font-semibold text-ink' : 'border-edge bg-panel text-sub hover:border-cyan-400/40 hover:bg-surface-hover'}`}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${isSelected ? 'border-cyan-400 bg-cyan-400 text-primary-foreground' : 'border-edge2 text-transparent group-hover:border-cyan-400/60'}`}
+                                >
+                                  <Icon name="check" className="h-3.5 w-3.5" />
+                                </span>
+                                <span className="min-w-0 flex-1 break-words leading-snug">
+                                  {c.concept_name}
+                                </span>
+                              </button>
+                            )
+                          })
+                        ) : (
+                          <p className="col-span-full rounded-lg border border-dashed border-edge p-5 text-center text-sm text-mute">
+                            {t('ui.assessments.noConceptMatch')}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  {requestedConcepts && selected.length > 0 && (
+                    <p
+                      role="status"
+                      className="mt-3 rounded-lg border border-cyan-400/40 bg-cyan-400/10 p-3 text-sm text-sub"
+                    >
+                      {t('weakPractice.preselectedNotice')}
+                    </p>
+                  )}
+                  {selectedConcepts.length > 0 && (
+                    <section
+                      aria-labelledby="selected-concepts-heading"
+                      className="mt-4 rounded-xl border border-edge p-4"
+                    >
+                      <h2
+                        id="selected-concepts-heading"
+                        className="text-base font-semibold text-ink"
+                      >
+                        {t('weakPractice.selectedTitle')}
+                      </h2>
+                      <p className="mt-1 text-sm text-mute">{t('weakPractice.selectedHelp')}</p>
+                      <ul className="mt-3 space-y-2">
+                        {selectedConcepts.map((concept) => (
+                          <li key={concept.concept_id} className="rounded-lg bg-elev/40 p-3">
+                            <p className="font-medium text-ink">{concept.concept_name}</p>
+                            {concept.clos?.length ? (
+                              <ul className="mt-1 space-y-0.5 text-sm text-sub">
+                                {concept.clos.map((clo) => (
+                                  <li key={clo.clo_id}>
+                                    <span className="font-medium">{clo.clo_code}</span> —{' '}
+                                    {clo.title}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <p className="mt-1 text-sm text-mute">{t('weakPractice.noClo')}</p>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                </fieldset>
+                <fieldset>
+                  <legend className="mb-3 text-lg font-semibold">
+                    {t('ui.assessments.stepDifficulty')}
+                  </legend>
+                  <p className="mb-3 text-sm text-sub">
+                    {t(
+                      style === ADAPTIVE
+                        ? 'assessmentStyle.adaptive.difficultyNote'
+                        : 'assessmentStyle.fixed.difficultyNote',
+                    )}
+                  </p>
+                  <div className="grid gap-2.5 sm:grid-cols-3">
+                    {BANDS.map((value, index) => {
+                      const isSelected = bands.includes(value)
+                      return (
+                        <button
+                          type="button"
+                          key={value}
+                          aria-pressed={isSelected}
+                          aria-label={t(`ui.assessments.band.${value}`)}
+                          aria-describedby={`band-hint-${value}`}
+                          onClick={() => toggleBand(value)}
+                          className={`relative flex min-h-24 flex-col justify-between overflow-hidden rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 ${isSelected ? 'border-cyan-400/70 bg-cyan-400/[0.08]' : 'border-edge bg-panel hover:border-cyan-400/45 hover:bg-surface-hover'}`}
+                        >
+                          <span className="flex w-full items-center justify-between">
+                            <span
+                              aria-hidden="true"
+                              className={`flex h-8 w-8 items-center justify-center rounded-lg text-sm font-bold ring-1 ring-inset ${BAND_TONES[value]}`}
+                            >
+                              {index + 1}
+                            </span>
+                            <span
+                              aria-hidden="true"
+                              className={`flex h-5 w-5 items-center justify-center rounded-full border ${isSelected ? 'border-cyan-400 bg-cyan-400 text-primary-foreground' : 'border-edge2 text-transparent'}`}
+                            >
+                              <Icon name="check" className="h-3 w-3" />
+                            </span>
+                          </span>
+                          <span className="mt-3 block">
+                            <span
+                              className={`block text-sm font-semibold ${isSelected ? 'text-ink' : 'text-sub'}`}
+                            >
+                              {t(`ui.assessments.band.${value}`)}
+                            </span>
+                            <span
+                              id={`band-hint-${value}`}
+                              className="mt-0.5 block text-xs text-mute"
+                            >
+                              {t(`ui.assessments.bandHint.${value}`)}
+                            </span>
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </fieldset>
+                <fieldset>
+                  <legend className="mb-3 text-lg font-semibold">
+                    {t('assessmentStyle.sourceTitle')}
+                  </legend>
+                  <p role="status" className="rounded-lg border border-edge p-4 text-sm text-sub">
+                    {t(
+                      style === ADAPTIVE
+                        ? 'ui.assessments.aiSourceNote'
+                        : 'assessmentStyle.fixed.sourceNote',
+                    )}
+                  </p>
+                </fieldset>
+                <fieldset>
+                  <legend className="mb-3 text-lg font-semibold">
+                    {t('ui.assessments.mixTitle')}
+                  </legend>
+                  <p className="mb-3 text-sm text-sub">{t('ui.assessments.mixHelp')}</p>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {FIXED_QUESTION_TYPES.map((kind) => (
+                      <label key={kind} className="text-sm text-sub">
+                        {t(`assessmentStyle.fixed.types.${kind}`)}
+                        <input
+                          type="number"
+                          min="0"
+                          max={FIXED_SINGLE_LIMITS[kind]}
+                          step="1"
+                          aria-label={t(`assessmentStyle.fixed.types.${kind}`)}
+                          value={mix[kind] ?? 0}
+                          onChange={(e) => updateMix(kind, e.target.value)}
+                          className={`${inputCls} mt-1 w-full`}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <p className="mt-3 text-sm text-sub">
+                    {t('ui.assessments.mixTotal', { total: fixedMixTotal(mix) })}
+                  </p>
+                  {style === ADAPTIVE && fixedMixTotal(mix) < 3 && (
+                    <p role="alert" className="mt-2 text-sm text-amber-300">
+                      {t('ui.assessments.minimumThree')}
+                    </p>
+                  )}
+                  {fixedMix.errors.map((mixError, index) => (
+                    <p
+                      key={`${mixError.code}-${mixError.kind ?? index}`}
+                      role="alert"
+                      className="mt-2 text-sm text-amber-300"
+                    >
+                      {mixErrorText(mixError)}
+                    </p>
+                  ))}
+                </fieldset>
+                <p className="text-sm text-sub">
+                  {t(
+                    style === ADAPTIVE
+                      ? 'assessmentStyle.adaptive.startNote'
+                      : 'assessmentStyle.fixed.startNote',
+                  )}
+                </p>
+                {error && <ErrorState message={error} />}
+                <button type="submit" className={btnPrimary} disabled={busy || !selectionValid}>
+                  {busy && <ActionSpinner />}
+                  {busy
+                    ? t('assessmentStyle.starting')
+                    : error
+                      ? t('assessmentStyle.retry')
+                      : t('assessmentStyle.start')}
+                </button>
+                {busy && (
+                  <p role="status" className="text-sm text-sub">
+                    {t('assessmentStyle.starting')}
+                  </p>
+                )}
+              </fieldset>
+            </Card>
+          </form>
+        )}
+      </div>
+    </>
   )
 }

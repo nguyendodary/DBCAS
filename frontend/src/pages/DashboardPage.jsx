@@ -50,7 +50,7 @@ function DashboardHero({
             </h1>
             <p className="mt-1.5 text-xs text-sub">{t('dashboard.subtitle')}</p>
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-2.5">
+          <div className="flex flex-wrap items-center justify-start gap-2.5 sm:justify-end">
             <Link to="/assessments" className={btnPrimary}>
               {t('dashboard.startAssessment')}
               <Icon name="arrowRight" className="h-4 w-4" />

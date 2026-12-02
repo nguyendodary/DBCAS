@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import api, { apiMessage } from '../api'
-import { Card, btnPrimary, btnGhost } from '../components/ui'
+import { Card, HeroBand, btnPrimary, btnGhost } from '../components/ui'
+import heroPoster from '../assets/brand/nen1.jpg'
+import heroVideo from '../assets/brand/video1.mp4'
 import { ActionSpinner, ErrorState } from '../components/States'
 import { EvaluationCharts } from '../components/EvaluationCharts'
 import AdaptiveResult from '../components/AdaptiveResult'
@@ -390,121 +392,132 @@ export default function EvaluationPage({ overall = false }) {
   const waiting = !data || ['pending', 'processing'].includes(data.status)
   const adaptive = isAdaptiveResult(sessionResult)
   return (
-    <div className="content-wrap mx-auto max-w-5xl space-y-5 py-8">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold">
-          {overall ? t('ui.evaluation.titleOverall') : t('ui.evaluation.titleAttempt')}
-        </h1>
+    <>
+      {overall && (
+        <HeroBand
+          wide
+          narrow="max-w-5xl"
+          eyebrow={t('nav.history')}
+          title={t('ui.evaluation.titleOverall')}
+          subtitle={t('supervisor.cumulativeHelp')}
+          videoSrc={heroVideo}
+          videoPoster={heroPoster}
+        />
+      )}
+      <div className="content-wrap mx-auto max-w-5xl space-y-5 py-8">
         {!overall && (
-          <Link className={btnGhost} to={`/history/${sessionId}`}>
-            {t('ui.evaluation.viewSubmission')}
-          </Link>
-        )}
-      </header>
-      {error && <ErrorState message={error} onRetry={retry} />}
-      {data?.status === 'empty' ? (
-        <Card className="space-y-4 p-6">
-          <h2 className="text-xl font-semibold">{t('ui.evaluation.startTitle')}</h2>
-          <p className="text-sub">{t('ui.evaluation.startBody')}</p>
-          {data.pending_count > 0 && (
-            <p className="text-sub">
-              {t('ui.evaluation.pendingShort', { count: data.pending_count })}
-            </p>
-          )}
-          <Link className={btnPrimary} to="/assessments">
-            {t('ui.evaluation.startPractice')}
-          </Link>
-        </Card>
-      ) : data?.status === 'cancelled' ? (
-        <Card className="space-y-4 p-6">
-          <h2 className="text-xl font-semibold">{t('paper.tabLeaveCancelledTitle')}</h2>
-          <p role="alert" className="text-sub">
-            {t('paper.tabLeaveCancelledBody', {
-              count: data.tab_leave_count ?? 0,
-              limit: 3,
-            })}
-          </p>
-          <p className="text-3xl font-bold tabular-nums">
-            {Number(data.score?.percentage ?? 0).toFixed(2)}%
-          </p>
-          <p className="text-sm text-mute">{t('paper.tabLeaveCancelledReason')}</p>
-          <Link className="underline" to="/history">
-            {t('nav.history')}
-          </Link>
-        </Card>
-      ) : !error &&
-        expired &&
-        ['awaiting_approval', 'provisional', 'updating'].includes(data?.status) ? (
-        <Card className="space-y-4 p-6">
-          <h2 className="text-xl font-semibold">{t('ui.evaluation.processingTitle')}</h2>
-          <p className="text-sub">{t('ui.evaluation.processingBody')}</p>
-          <div className="flex flex-wrap gap-3">
-            <button className={btnGhost} onClick={() => setReload((value) => value + 1)}>
-              {t('ui.evaluation.checkAgain')}
-            </button>
-            <Link className="self-center underline" to="/history">
-              {t('ui.evaluation.history')}
+          <header className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-3xl font-bold">{t('ui.evaluation.titleAttempt')}</h1>
+            <Link className={btnGhost} to={`/history/${sessionId}`}>
+              {t('ui.evaluation.viewSubmission')}
             </Link>
-          </div>
-        </Card>
-      ) : data?.status === 'awaiting_approval' ? (
-        <Card className="space-y-4 p-6">
-          <h2 className="text-xl font-semibold">{t('ui.evaluation.awaitingTitle')}</h2>
-          <p className="text-sub">{t('ui.evaluation.awaitingBody')}</p>
-          <button className={btnGhost} onClick={() => setReload((value) => value + 1)}>
-            {t('ui.evaluation.checkUpdates')}
-          </button>
-          <Link className="ml-3 underline" to="/history">
-            {t('ui.evaluation.history')}
-          </Link>
-        </Card>
-      ) : data?.status === 'updating' ? (
-        <Card className="space-y-4 p-6">
-          <h2 className="text-xl font-semibold">{t('ui.evaluation.updatingTitle')}</h2>
-          <p className="text-sub">{t('ui.evaluation.updatingBody')}</p>
-          <div className="flex flex-wrap gap-3">
+          </header>
+        )}
+        {error && <ErrorState message={error} onRetry={retry} />}
+        {data?.status === 'empty' ? (
+          <Card className="space-y-4 p-6">
+            <h2 className="text-xl font-semibold">{t('ui.evaluation.startTitle')}</h2>
+            <p className="text-sub">{t('ui.evaluation.startBody')}</p>
+            {data.pending_count > 0 && (
+              <p className="text-sub">
+                {t('ui.evaluation.pendingShort', { count: data.pending_count })}
+              </p>
+            )}
+            <Link className={btnPrimary} to="/assessments">
+              {t('ui.evaluation.startPractice')}
+            </Link>
+          </Card>
+        ) : data?.status === 'cancelled' ? (
+          <Card className="space-y-4 p-6">
+            <h2 className="text-xl font-semibold">{t('paper.tabLeaveCancelledTitle')}</h2>
+            <p role="alert" className="text-sub">
+              {t('paper.tabLeaveCancelledBody', {
+                count: data.tab_leave_count ?? 0,
+                limit: 3,
+              })}
+            </p>
+            <p className="text-3xl font-bold tabular-nums">
+              {Number(data.score?.percentage ?? 0).toFixed(2)}%
+            </p>
+            <p className="text-sm text-mute">{t('paper.tabLeaveCancelledReason')}</p>
+            <Link className="underline" to="/history">
+              {t('nav.history')}
+            </Link>
+          </Card>
+        ) : !error &&
+          expired &&
+          ['awaiting_approval', 'provisional', 'updating'].includes(data?.status) ? (
+          <Card className="space-y-4 p-6">
+            <h2 className="text-xl font-semibold">{t('ui.evaluation.processingTitle')}</h2>
+            <p className="text-sub">{t('ui.evaluation.processingBody')}</p>
+            <div className="flex flex-wrap gap-3">
+              <button className={btnGhost} onClick={() => setReload((value) => value + 1)}>
+                {t('ui.evaluation.checkAgain')}
+              </button>
+              <Link className="self-center underline" to="/history">
+                {t('ui.evaluation.history')}
+              </Link>
+            </div>
+          </Card>
+        ) : data?.status === 'awaiting_approval' ? (
+          <Card className="space-y-4 p-6">
+            <h2 className="text-xl font-semibold">{t('ui.evaluation.awaitingTitle')}</h2>
+            <p className="text-sub">{t('ui.evaluation.awaitingBody')}</p>
             <button className={btnGhost} onClick={() => setReload((value) => value + 1)}>
               {t('ui.evaluation.checkUpdates')}
             </button>
-            <Link className="self-center underline" to="/history">
+            <Link className="ml-3 underline" to="/history">
               {t('ui.evaluation.history')}
             </Link>
-          </div>
-        </Card>
-      ) : waiting ? (
-        <Card className="space-y-4 p-6">
-          <div role="status" className="flex items-center gap-3">
-            {!expired && !error && <ActionSpinner />}
-            <p>
-              {expired || error ? t('ui.evaluation.waitingLong') : t('ui.evaluation.waitingAI')}
-            </p>
-          </div>
-          <button type="button" disabled={busy} onClick={retry} className={btnGhost}>
-            {busy ? t('ui.evaluation.loading') : t('common.retry')}
-          </button>
-          <Link to="/history" className="ml-3 underline">
-            {t('ui.evaluation.history')}
-          </Link>
-        </Card>
-      ) : adaptive ? (
-        <AdaptiveResult session={sessionResult} data={data} />
-      ) : (
-        <EvaluationContent data={data} overall={overall} />
-      )}
-      {!overall &&
-        String(sessionResult?.session_id) === sessionId &&
-        sessionResult.runner_mode === 'fixed' &&
-        sessionResult.purpose === 'TEST' &&
-        sessionResult.review_status &&
-        sessionResult.review_status !== 'LEGACY' &&
-        isOfficialResult(data) && (
-          <ReviewRequestCard
-            key={sessionId}
-            session={sessionResult}
-            resultVersion={data.result_version}
-            onOfficial={refreshOfficialResult}
-          />
+          </Card>
+        ) : data?.status === 'updating' ? (
+          <Card className="space-y-4 p-6">
+            <h2 className="text-xl font-semibold">{t('ui.evaluation.updatingTitle')}</h2>
+            <p className="text-sub">{t('ui.evaluation.updatingBody')}</p>
+            <div className="flex flex-wrap gap-3">
+              <button className={btnGhost} onClick={() => setReload((value) => value + 1)}>
+                {t('ui.evaluation.checkUpdates')}
+              </button>
+              <Link className="self-center underline" to="/history">
+                {t('ui.evaluation.history')}
+              </Link>
+            </div>
+          </Card>
+        ) : waiting ? (
+          <Card className="space-y-4 p-6">
+            <div role="status" className="flex items-center gap-3">
+              {!expired && !error && <ActionSpinner />}
+              <p>
+                {expired || error ? t('ui.evaluation.waitingLong') : t('ui.evaluation.waitingAI')}
+              </p>
+            </div>
+            <button type="button" disabled={busy} onClick={retry} className={btnGhost}>
+              {busy ? t('ui.evaluation.loading') : t('common.retry')}
+            </button>
+            <Link to="/history" className="ml-3 underline">
+              {t('ui.evaluation.history')}
+            </Link>
+          </Card>
+        ) : adaptive ? (
+          <AdaptiveResult session={sessionResult} data={data} />
+        ) : (
+          <EvaluationContent data={data} overall={overall} />
         )}
-    </div>
+        {!overall &&
+          String(sessionResult?.session_id) === sessionId &&
+          sessionResult.runner_mode === 'fixed' &&
+          sessionResult.purpose === 'TEST' &&
+          sessionResult.review_status &&
+          sessionResult.review_status !== 'LEGACY' &&
+          isOfficialResult(data) && (
+            <ReviewRequestCard
+              key={sessionId}
+              session={sessionResult}
+              resultVersion={data.result_version}
+              onOfficial={refreshOfficialResult}
+            />
+          )}
+      </div>
+    </>
   )
 }

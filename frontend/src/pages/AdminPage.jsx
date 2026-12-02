@@ -99,7 +99,6 @@ export default function AdminPage() {
           {t('supervisor.reviewTitle')}
         </Link>
       </AdminPageHeader>
-      <DemoCostsPanel isAdmin />
       <p className="text-xs text-mute">{t('admin.analytics.scope')}</p>
 
       <section aria-label={t('admin.analytics.summary')} className="grid gap-4 sm:grid-cols-3">
@@ -355,6 +354,7 @@ export default function AdminPage() {
           )}
         </Card>
       </section>
+      <DemoCostsPanel isAdmin />
     </div>
   )
 }

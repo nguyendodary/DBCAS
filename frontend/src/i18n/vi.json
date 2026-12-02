@@ -1804,7 +1804,16 @@
       "mixHelp": "Chọn số câu trắc nghiệm, SQL và tự luận cho bài này.",
       "mixTotal": "Tổng {{total}} câu trong bài.",
       "minimumThree": "Chế độ 2 cần ít nhất 3 câu.",
-      "aiSourceNote": "Mỗi câu kế tiếp do AI tạo theo ngôn ngữ giao diện; nếu AI không sẵn sàng, hệ thống dùng câu ngân hàng đã kiểm chứng."
+      "aiSourceNote": "Mỗi câu kế tiếp do AI tạo theo ngôn ngữ giao diện; nếu AI không sẵn sàng, hệ thống dùng câu ngân hàng đã kiểm chứng.",
+      "clearAll": "Bỏ chọn tất cả",
+      "noConceptMatch": "Không có khái niệm nào khớp từ khóa.",
+      "conceptScope": "Phạm vi đánh giá",
+      "conceptScopeHelp": "Chọn các khái niệm mà bài đánh giá cần bao quát.",
+      "bandHint": {
+        "EASY": "Củng cố kiến thức nền",
+        "MEDIUM": "Vận dụng kiến thức",
+        "HARD": "Thử thách nâng cao"
+      }
     },
     "evaluation": {
       "pendingCount": "{{count}} bài đang chờ chấm hoặc duyệt, chưa được đưa vào đánh giá.",

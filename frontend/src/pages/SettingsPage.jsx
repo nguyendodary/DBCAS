@@ -14,7 +14,7 @@ export default function SettingsPage() {
   const { account } = useAuth()
   const isAdmin = (account?.roles || []).includes('Administrator')
   return (
-    <div className="space-y-14">
+    <div className={isAdmin ? 'space-y-6' : undefined}>
       {/* The learner prototype's settings screen opens on a dark video hero
           band; the admin prototype keeps a plain header surface. */}
       {isAdmin ? (
@@ -29,7 +29,7 @@ export default function SettingsPage() {
         />
       )}
 
-      <div className={isAdmin ? 'space-y-6' : 'content-wrap space-y-6 pb-6'}>
+      <div className={isAdmin ? 'space-y-6' : 'content-wrap space-y-6 py-8'}>
         <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <Card>
             <CardTitle title={t('settings.accountTitle')} />
