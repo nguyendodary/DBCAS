@@ -43,6 +43,19 @@ services:
         sync: false
       - key: SMTP_STARTTLS
         value: 'true'
+      # AI #2 (learner analysis and essay scoring) through any OpenAI-compatible
+      # endpoint. Paste LLM_API_KEY in the Render dashboard; without it the API
+      # starts normally and falls back to rule-based feedback.
+      - key: LLM_PROVIDER
+        value: openai_compatible
+      - key: LLM_BASE_URL
+        value: https://api.mistral.ai/v1
+      - key: LLM_MODEL
+        value: deepseek-v4-1-flash-1017
+      - key: LLM_API_KEY
+        sync: false
+      - key: EVALUATION_LLM_TIMEOUT_SECONDS
+        value: '45'
   - type: web
     name: dbcas-demo
     runtime: static

@@ -42,6 +42,9 @@ All content is synthetic. Share the credentials file only with evaluators.
 2. Render: **New > Blueprint**, select this repository and the deployment
    branch. Render reads `render.yaml`; paste the Neon connection string into
    `DATABASE_URL` and leave the `SMTP_*` prompts empty unless a relay exists.
+   For AI analysis, open `dbcas-demo-api` > Environment and add `LLM_API_KEY`
+   (the provider key; never commit it). The other `LLM_*` values come from
+   `render.yaml`. Without a key the evaluator uses rule-based feedback.
 3. If Render assigns different hostnames than `dbcas-demo.onrender.com` and
    `dbcas-demo-api.onrender.com`, update `FRONTEND_URL`, `CORS_ORIGINS` and the
    `/api/*` rewrite destination accordingly.
