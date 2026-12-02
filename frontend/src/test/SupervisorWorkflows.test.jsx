@@ -102,11 +102,13 @@ it('updates a directly linked practice review when asynchronous evaluation finis
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
-    expect(screen.getByRole('button', { name: 'Approve score', exact: true })).toBeDisabled()
+    // One approval action, and only once the AI evaluation is ready.
+    expect(screen.queryByRole('button', { name: 'Approve and publish' })).not.toBeInTheDocument()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2100)
     })
-    expect(screen.getByRole('button', { name: 'Approve score', exact: true })).toBeEnabled()
+    expect(screen.getAllByRole('button', { name: 'Approve and publish' })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Approve and publish' })).toBeEnabled()
     expect(screen.getAllByText('Ready for review').length).toBeGreaterThan(0)
     expect(screen.getByRole('button', { name: /Test learner.*Database rules/ })).toHaveTextContent(
       t('supervisor.provisional_ai'),
@@ -179,10 +181,11 @@ it('submits edited final feedback when the administrator approves', async () => 
     </MemoryRouter>,
   )
   await userEvent.click(await screen.findByRole('button', { name: /Test learner.*Database rules/ }))
+  await userEvent.click(await screen.findByText('Edit the feedback before publishing (optional)'))
   const summary = await screen.findByLabelText('Summary')
   await userEvent.clear(summary)
   await userEvent.type(summary, 'Admin final summary')
-  await userEvent.click(screen.getByRole('button', { name: 'Save and approve' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Approve and publish' }))
   expect(api.post).toHaveBeenCalledWith(
     '/admin/grading-reviews/9/publish',
     expect.objectContaining({
@@ -289,7 +292,7 @@ it('offers instructor grading for a saved essay when optional AI is unavailable'
     ),
   ).toBeInTheDocument()
   expect(screen.getByLabelText('Approved score')).toBeEnabled()
-  expect(screen.getByRole('button', { name: 'Approve score', exact: true })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Confirm this score', exact: true })).toBeEnabled()
 })
 
 it('focuses on required grading while preserving optional MCQ review behind details', async () => {
@@ -808,7 +811,7 @@ it('provides SQL evidence and score correction, retaining concurrency revision',
   await userEvent.clear(input)
   await userEvent.type(input, '1')
   await userEvent.type(screen.getByLabelText('Grader comments'), 'Reviewed query semantics')
-  await userEvent.click(screen.getByRole('button', { name: 'Approve score' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm this score' }))
   await waitFor(() =>
     expect(api.post).toHaveBeenCalledWith('/admin/grading-reviews/9/attempts/21', {
       score: '1',
@@ -834,7 +837,7 @@ it('shows review conflicts and allows refreshing the current review', async () =
     </MemoryRouter>,
   )
   await userEvent.click(await screen.findByRole('button', { name: /Test learner.*Database rules/ }))
-  await userEvent.click(await screen.findByRole('button', { name: 'Approve score' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Confirm this score' }))
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Another grader updated this submission',
   )

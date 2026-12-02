@@ -270,13 +270,12 @@ describe('AdminPage', () => {
     expect(screen.getByText(/No users registered yet/)).toBeInTheDocument()
   })
 
-  it('uses the whole released cohort and directs the admin to review without an exam filter', async () => {
+  it('uses the whole released cohort without an exam filter or a duplicate review button', async () => {
     mockApi()
     renderPage()
-    expect(await screen.findByRole('link', { name: 'Grading review' })).toHaveAttribute(
-      'href',
-      '/admin/grading',
-    )
+    expect(await screen.findByText('Learner One')).toBeInTheDocument()
+    // Review is one navigation entry, not repeated as a page action.
+    expect(screen.queryByRole('link', { name: 'Grading review' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Analytics assessment')).not.toBeInTheDocument()
     expect(api.get).toHaveBeenCalledWith('/admin/analytics/cohort', { params: {} })
     expect(api.get).not.toHaveBeenCalledWith('/admin/assessments')

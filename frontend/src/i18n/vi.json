@@ -114,7 +114,7 @@
     "automatedEvidence": "Nhận xét tự động và kết quả kiểm tra SQL",
     "finalScore": "Điểm đã duyệt",
     "comments": "Nhận xét của giảng viên",
-    "approve": "Duyệt điểm",
+    "approve": "Duyệt và công bố",
     "cumulative": "Đánh giá tổng thể",
     "cumulativeHelp": "Theo dõi điểm mạnh, kỹ năng cần cải thiện và bước học tiếp theo qua các bài chính thức đã công bố. Bài luyện tập và kết quả đang chấm hoặc chờ duyệt không được tính vào năng lực chính thức.",
     "publishedCount_one": "{{count}} bài đánh giá đã công bố",
@@ -154,7 +154,12 @@
       "inventory_exhausted": "Hoàn tất luyện tập thích ứng: đã dùng hết các câu hỏi riêng biệt phù hợp.",
       "time_limit": "Luyện tập thích ứng kết thúc: đã hết giờ.",
       "learner_finished": "Luyện tập thích ứng kết thúc theo yêu cầu của bạn."
-    }
+    },
+    "confirmScore": "Xác nhận điểm câu này",
+    "queues": "Hàng chờ duyệt",
+    "queueSubmissions": "Bài chờ duyệt",
+    "publishHint": "Xác nhận điểm từng câu SQL và tự luận bên dưới để mở nút công bố.",
+    "openSubmission": "Mở bài làm gần nhất"
   },
   "common": {
     "language": "Ngôn ngữ",
@@ -1777,7 +1782,8 @@
       "runSqlCheck": "Chạy SQL kiểm tra",
       "sqlSuccess": "Thành công · {{rows}} dòng · {{ms}} ms",
       "sqlFailure": "Không chạy được truy vấn. Chỉ dùng SELECT hợp lệ trên schema của câu hỏi.",
-      "saveApprove": "Lưu và duyệt"
+      "approveHelp": "Kiểm tra điểm từng câu ở trên (sửa nếu cần), rồi bấm một nút để công bố điểm và nhận xét cho người học.",
+      "editFeedback": "Sửa nhận xét trước khi công bố (không bắt buộc)"
     },
     "assessments": {
       "startError": "Chưa tạo được bài đánh giá. Hãy thử lại.",
