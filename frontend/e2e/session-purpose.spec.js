@@ -109,7 +109,8 @@ test('a published adaptive estimate appears only in the separate cumulative tabl
     await expect(
       admin.getByRole('heading', { name: vi.cumulativeView.adaptiveTitle, exact: true }),
     ).toBeVisible()
-    await expect(admin.getByText('Luyện tập tự chọn', { exact: true })).toBeVisible()
+    // The stored generic title is shown by kind: this is an adaptive session.
+    await expect(admin.getByText(vi.sessionTitle.adaptive, { exact: true })).toBeVisible()
     await expect(admin.getByText(vi.supervisor.noEvidence, { exact: true })).toBeVisible()
   } finally {
     await adminContext.close()

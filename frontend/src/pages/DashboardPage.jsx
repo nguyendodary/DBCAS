@@ -1,4 +1,5 @@
 import { t, useLocale, number, percent, dateTime } from '../i18n'
+import { sessionTitle } from '../sessionTitle'
 import { useEffect, useRef, useState } from 'react'
 import usePendingResults from '../usePendingResults'
 import { Link } from 'react-router-dom'
@@ -70,7 +71,7 @@ function DashboardHero({
                 >
                   {finalized.map((s) => (
                     <option key={s.session_id} value={s.session_id} className="bg-panel">
-                      {s.assessment_title || t('assessment.number', { id: s.assessment_id })} —{' '}
+                      {sessionTitle(s) || t('assessment.number', { id: s.assessment_id })} —{' '}
                       {fmt(s.submitted_at || s.started_at)}
                     </option>
                   ))}
@@ -658,7 +659,7 @@ export default function DashboardPage() {
                       className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm"
                     >
                       <div>
-                        <p className="font-medium text-ink">{session.assessment_title}</p>
+                        <p className="font-medium text-ink">{sessionTitle(session)}</p>
                         <p className="mt-0.5 text-xs text-mute">
                           {fmt(session.submitted_at || session.started_at)} ·{' '}
                           {t('history.answered', {

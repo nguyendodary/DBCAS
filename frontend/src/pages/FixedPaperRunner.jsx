@@ -1,6 +1,8 @@
 import LanguageSelector from '../components/LanguageSelector'
 import ThemeSelector from '../components/ThemeSelector'
 import { t, useLocale, message, number } from '../i18n'
+import OptionText, { optionPlainText } from '../components/OptionText'
+import { sessionTitle } from '../sessionTitle'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api, { apiMessage } from '../api'
@@ -498,7 +500,7 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
             </button>
             <span className="header-divider" aria-hidden="true" />
             <div className="exam-heading">
-              <h1>{paper.assessment_title}</h1>
+              <h1>{sessionTitle(paper, 'test')}</h1>
               <p>
                 {t('paper.progress', {
                   current: number(currentSeq),
@@ -657,7 +659,7 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
                       name={`paper-answer-${question.question_id}`}
                       value={option.option_id}
                       checked={draft?.option === option.option_id}
-                      aria-label={`${option.option_label}: ${option.option_text}`}
+                      aria-label={`${option.option_label}: ${optionPlainText(option.option_text)}`}
                       onChange={() =>
                         setDraft((values) => ({ ...values, option: option.option_id }))
                       }
@@ -666,7 +668,7 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
                       <span className="answer-heading">
                         <span className="answer-letter">{option.option_label}</span>
                         <span lang={question.content_locale || 'en'} className="answer-text">
-                          {option.option_text}
+                          <OptionText text={option.option_text} />
                         </span>
                         <span className="selected-tag">{t('exam.selectedTag')}</span>
                       </span>

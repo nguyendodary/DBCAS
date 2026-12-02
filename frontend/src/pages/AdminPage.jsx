@@ -1,4 +1,5 @@
 import { t, useLocale, number, percent, dateTime, dateOnly, statusLabel } from '../i18n'
+import { sessionTitle } from '../sessionTitle'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { apiMessage } from '../api'
@@ -281,7 +282,7 @@ export default function AdminPage() {
                     )
                     .map((s) => (
                       <option key={s.session_id} value={s.session_id}>
-                        {s.assessment_title || t('assessment.number', { id: s.assessment_id })} —{' '}
+                        {sessionTitle(s) || t('assessment.number', { id: s.assessment_id })} —{' '}
                         {dateTime(s.submitted_at || s.started_at)}
                       </option>
                     ))}

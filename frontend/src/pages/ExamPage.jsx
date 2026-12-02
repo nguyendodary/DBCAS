@@ -1,6 +1,8 @@
 import LanguageSelector from '../components/LanguageSelector'
 import ThemeSelector from '../components/ThemeSelector'
 import { t, useLocale, message, resolveMessage, number, resources } from '../i18n'
+import OptionText, { optionPlainText } from '../components/OptionText'
+import { sessionTitle } from '../sessionTitle'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import api, { apiMessage } from '../api'
@@ -505,7 +507,7 @@ function ExamWorkspace({ sessionId, initialState }) {
             </button>
             <span className="header-divider" aria-hidden="true" />
             <div className="exam-heading">
-              <h1>{state.assessment_title}</h1>
+              <h1>{sessionTitle(state)}</h1>
               {(state.selection_notice ||
                 (state.question_source === 'ai' && state.generation_fallback)) && (
                 <p role="status">{state.selection_notice || t('ui.exam.fallbackNotice')}</p>
@@ -695,7 +697,7 @@ function ExamWorkspace({ sessionId, initialState }) {
                           className="rounded-lg border border-edge p-3 text-sm text-ink"
                         >
                           <span>
-                            {option.option_label}. {option.option_text}
+                            {option.option_label}. <OptionText text={option.option_text} />
                           </span>
                           {option.option_id === reviewQuestion.selected_option_id && (
                             <strong className="ml-2 text-sm">{t('exam.yourSelection')}</strong>
@@ -851,14 +853,14 @@ function ExamWorkspace({ sessionId, initialState }) {
                             name={`answer-${q.question_id}`}
                             value={option.option_id}
                             checked={draft.option === option.option_id}
-                            aria-label={`${option.option_label}: ${option.option_text}`}
+                            aria-label={`${option.option_label}: ${optionPlainText(option.option_text)}`}
                             onChange={() => setDraft((d) => ({ ...d, option: option.option_id }))}
                           />
                           <span className="answer-body">
                             <span className="answer-heading">
                               <span className="answer-letter">{option.option_label}</span>
                               <span lang={q.content_locale || 'en'} className="answer-text">
-                                {option.option_text}
+                                <OptionText text={option.option_text} />
                               </span>
                               <span className="selected-tag">{t('exam.selectedTag')}</span>
                             </span>
