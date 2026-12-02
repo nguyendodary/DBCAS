@@ -33,7 +33,7 @@ function clock(seconds) {
   return `${minutes}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-export default function AnalysisWait({ progress, startedAt }) {
+export default function AnalysisWait({ progress, startedAt, children }) {
   useLocale()
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -122,6 +122,7 @@ export default function AnalysisWait({ progress, startedAt }) {
           {t(`ui.evaluation.wait.tip${tip + 1}`)}
         </p>
       </aside>
+      {children && <div>{children}</div>}
     </Card>
   )
 }

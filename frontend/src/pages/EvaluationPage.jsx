@@ -483,7 +483,14 @@ export default function EvaluationPage({ overall = false }) {
             </div>
           </Card>
         ) : waiting && data && !expired && !error ? (
-          <AnalysisWait progress={data.progress} startedAt={startedAt} />
+          <AnalysisWait progress={data.progress} startedAt={startedAt}>
+            <button type="button" disabled={busy} onClick={retry} className={btnGhost}>
+              {busy ? t('ui.evaluation.loading') : t('common.retry')}
+            </button>
+            <Link to="/history" className="ml-3 underline">
+              {t('ui.evaluation.history')}
+            </Link>
+          </AnalysisWait>
         ) : waiting ? (
           <Card className="space-y-4 p-6">
             <div role="status" className="flex items-center gap-3">
