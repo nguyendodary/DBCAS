@@ -1,0 +1,6 @@
+{"prepared_to": 5, "secs": 22.5, "ok": 5}
+{"vus": 5, "seconds": 90.4, "requests": 178, "rps": 1.97, "p50": 1.499, "p95": 2.668, "p99": 3.376, "error_rate": 0.0, "codes": {"200": 178}, "health_probe_max_s": 0.59, "health_probe_fail": 0, "mb_total": 75.3, "sql_success": 178, "sql_fail": {}}
+{"prepared_to": 10, "secs": 52.0, "ok": 10}
+{"vus": 10, "seconds": 90.4, "requests": 155, "rps": 1.72, "p50": 4.661, "p95": 5.657, "p99": 5.926, "error_rate": 0.0, "codes": {"200": 155}, "health_probe_max_s": 0.39, "health_probe_fail": 0, "mb_total": 75.6, "sql_success": 157, "sql_fail": {}}
+{"prepared_to": 25, "secs": 244.1, "ok": 25}
+{"vus": 25, "seconds": 12.0, "requests": 49, "rps": 4.07, "p50": 0.229, "p95": 10.733, "p99": 10.737, "error_rate": 1.0, "codes": {"502": 49}, "health_probe_max_s": 2.19, "health_probe_fail": 0, "mb_total": 79.5, "sql_success": 3, "sql_fail": {}}
