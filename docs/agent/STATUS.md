@@ -1,6 +1,6 @@
 ﻿# Status snapshot
 
-Date: 2026-11-26. Overwrite this snapshot when state changes; do not treat it as CI evidence.
+Date: 2026-12-03. Overwrite this snapshot when state changes; do not treat it as CI evidence.
 
 Recovery packaging is complete and the ver1.3 document set is committed; see
 [PROGRESS](freeze-logs/PROGRESS.md). The
@@ -37,6 +37,7 @@ Production: **HOLD**; release prerequisites are in [BACKLOG](BACKLOG.md).
 
 - AI question drafts (2026-12-03): admin candidate generation answered 502 `llm_invalid_response` on the Mistral demo. Mistral rejects only `seed` (422 `extra_forbidden`), but the provider retried without every optional field, including `response_format`, so the model returned a bare candidate instead of `{"questions": [...]}`. The retry now drops only the fields an error names (all of them once only when none is named), and the prompt states the wrapper. Reproduced 3/3 and fixed 4/4 against the real provider (MCQ/essay, vi/en); unit tests in `backend/tests/test_llm_provider_config.py`.
 - Error translations (2026-12-03): 88 backend `AppError` codes had no `errors.*` key, so the UI showed "unknown error" (for example document upload limits, review workflow and AI practice availability). All now have en/vi text, and `frontend/src/test/ErrorCodeCoverage.test.js` fails when a raised code has no translation.
+- Stability fixes (2026-12-03): root causes of the Render load-test failures fixed in code (BACKLOG item 25): one-time demo-password scan, SQL sandbox admission gate, cached bank catalog, 503 for pool timeouts with SPA read retries, `MALLOC_ARENA_MAX=2`. Local 512 MB / 0.15 CPU runs: full flow 25 users without errors (was OOM), restart 33 s (was 175 s). Not deployed.
 - Code-review fixes (2026-12-03): the maintenance tick runs each housekeeping step in its own transaction, so one failure no longer stops grading and evaluation (`backend/tests/test_worker_isolation.py`); OAuth callbacks close their HTTP client; reading or requesting a review for another learner's session answers 404 like every other session route.
 - Render demo load test (2026-12-03): [load-test report](../load-test-report.md) (Vietnamese) for `deploy/render-free` `8696854` on Render Free + Neon Free, measured from one home machine; summaries in `docs/load-test/results/`. Full test flow stable to 5 users, degrading at 10, failing at 25 (OOM); read-only stable to 25, degrading at 50, failing at 100; AI grading is serial (10 concurrent submissions: slowest 142.6 s, no fallback). Neon was restored to the clean snapshot afterwards. No configuration or code was changed.
 - Diagram 1:1 restore (2026-11-26): every baseline figure in Proposal,

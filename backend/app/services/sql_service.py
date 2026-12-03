@@ -6,6 +6,8 @@ sanitized structured result. Nothing is submitted or scored here — grading is
 the submit-answer flow.
 """
 
+from contextlib import nullcontext
+
 from sqlalchemy.orm import Session
 
 from ..errors import AppError
@@ -45,24 +47,15 @@ def run_learner_sql(
             "This SQL question has no test dataset configured",
         )
 
+    setup_sql = primary.setup_sql
+    # Nothing was written: release the session row lock and the pooled
+    # database connection before waiting for the sandbox.
+    db.rollback()
     try:
-        schema = runner.provision_dataset(primary.setup_sql)
+        with getattr(runner, "operation_slot", nullcontext)():
+            result = _run_in_dataset(runner, setup_sql, payload)
     except SandboxError as exc:
-        raise AppError(503, exc.code, exc.message)
-    # The flag is derived from server configuration, never from the request.
-    settings = get_settings()
-    multi_enabled = settings.sandbox_multi_statement
-    try:
-        if settings.sandbox_writable and multi_enabled:
-            result = runner.execute_writable_script(payload.sql, schema=schema)
-        elif multi_enabled:
-            result = runner.execute_script(payload.sql, schema=schema)
-        else:
-            result = runner.execute(payload.sql, schema=schema)
-    except SandboxError as exc:
-        raise AppError(503, exc.code, exc.message) from None
-    finally:
-        runner.drop_dataset(schema)
+        raise AppError(503, exc.code, exc.message, headers={"Retry-After": "5"}) from None
 
     return SqlRunResult(
         success=result.success,
@@ -79,3 +72,18 @@ def run_learner_sql(
         error_line=result.error_line,
         error_column=result.error_column,
     )
+
+
+def _run_in_dataset(runner, setup_sql, payload):
+    schema = runner.provision_dataset(setup_sql)
+    # The flag is derived from server configuration, never from the request.
+    settings = get_settings()
+    multi_enabled = settings.sandbox_multi_statement
+    try:
+        if settings.sandbox_writable and multi_enabled:
+            return runner.execute_writable_script(payload.sql, schema=schema)
+        if multi_enabled:
+            return runner.execute_script(payload.sql, schema=schema)
+        return runner.execute(payload.sql, schema=schema)
+    finally:
+        runner.drop_dataset(schema)

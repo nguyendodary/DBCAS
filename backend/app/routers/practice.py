@@ -146,14 +146,14 @@ def reset_account_password(account_id: int, payload: AdminPasswordReset, admin: 
     from sqlalchemy import update
     from ..models import RefreshSession, PasswordResetToken, PasswordResetAudit
     from ..repositories import AccountRepository
-    from ..security import hash_password
+    from ..security import hash_chosen_password
     from ..errors import AppError
     target = AccountRepository(db).get_for_update(account_id)
     if not target: raise AppError(404, "account_not_found", "Không tìm thấy tài khoản.")
     if account_id == admin.account_id or (any(r.role_name == "Administrator" for r in target.roles) and not admin.can_manage_roles):
         raise AppError(403, "forbidden", "Không thể đặt lại mật khẩu cho tài khoản này.")
     now = datetime.now(timezone.utc)
-    target.password_hash, target.password_set, target.password_changed_at = hash_password(payload.password), True, now
+    target.password_hash, target.password_set, target.password_changed_at = hash_chosen_password(payload.password), True, now
     db.execute(update(RefreshSession).where(RefreshSession.account_id == account_id, RefreshSession.revoked_at.is_(None)).values(revoked_at=now))
     db.execute(update(PasswordResetToken).where(PasswordResetToken.account_id == account_id, PasswordResetToken.revoked_at.is_(None)).values(revoked_at=now))
     db.add(PasswordResetAudit(account_id=account_id, event="completed"))

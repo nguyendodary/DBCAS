@@ -32,6 +32,7 @@ from .blueprints import DIFFICULTY_BANDS
 from .evidence_context import capture_question
 from .llm.provider import ChatMessage
 from .practice_generation import GeneratedQuestion, levels, validate_generated
+from .practice_bank import runnable_in_sandbox
 from .practice_service import PracticeMix
 
 LOG = logging.getLogger("dbcas.ai.practice")
@@ -317,6 +318,7 @@ def _fallback_bank(db, concept_id, kind, level, band, used):
             QuestionConcept.concept_id == concept_id,
             QuestionConcept.confirmed.is_(True),
             Question.question_id.not_in(used or {0}),
+            runnable_in_sandbox(),
         )
     )
     rows = list(db.scalars(base))
