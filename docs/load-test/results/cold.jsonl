@@ -1,0 +1,4 @@
+{"label": "recovery-after-restore", "utc": "2026-12-03T01:14:23Z", "first_response_s": 120.08, "ready_s": 306.66, "polls": 3, "trace": [{"t": 0.0, "code": "TimeoutError", "status": null, "secs": 120.08}, {"t": 121.08, "code": "TimeoutError", "status": null, "secs": 120.16}, {"t": 242.23, "code": 200, "status": "ready", "secs": 64.43}]}
+{"label": "cold-1", "utc": "2026-12-03T01:47:28Z", "first_response_s": 63.51, "ready_s": 63.51, "polls": 1, "trace": [{"t": 0.0, "code": 200, "status": "ready", "secs": 63.51}]}
+{"label": "cold-2", "utc": "2026-12-03T02:05:18Z", "first_response_s": 64.48, "ready_s": 64.48, "polls": 1, "trace": [{"t": 0.0, "code": 200, "status": "ready", "secs": 64.48}]}
+{"label": "cold-3", "utc": "2026-12-03T02:23:03Z", "first_response_s": 63.65, "ready_s": 63.65, "polls": 1, "trace": [{"t": 0.0, "code": 200, "status": "ready", "secs": 63.65}]}
