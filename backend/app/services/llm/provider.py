@@ -70,10 +70,42 @@ class StructuredRequest:
 
 
 # Optional request fields that a compatible provider may reject with 400/422.
-# They are retried once without these fields; domain validation is unchanged.
+# When the rejection names the field (for example Mistral answers 422
+# ``extra_forbidden`` at ``body.seed``), only that field is dropped, so the
+# structured-output contract (``response_format``) survives. An unnamed
+# rejection drops every optional field once, then fails closed. Domain
+# validation is unchanged either way.
 OPTIONAL_REQUEST_FIELDS = frozenset({
     "response_format", "seed", "max_tokens", "max_completion_tokens", "reasoning_effort",
 })
+
+
+def rejected_fields(payload, present) -> set:
+    """Optional field names a 400/422 body points at, from its error locations.
+
+    Reads only structural keys (``loc`` paths and ``param``); messages and
+    request echoes are never inspected or logged.
+    """
+    found = set()
+
+    def walk(node, depth):
+        if depth > 6:
+            return
+        if isinstance(node, dict):
+            loc = node.get("loc")
+            if isinstance(loc, list):
+                found.update(part for part in loc if isinstance(part, str))
+            param = node.get("param")
+            if isinstance(param, str):
+                found.add(param)
+            for value in node.values():
+                walk(value, depth + 1)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item, depth + 1)
+
+    walk(payload, 0)
+    return found.intersection(present)
 
 
 class LLMProvider(Protocol):
@@ -166,7 +198,7 @@ class ChatCompletionsProvider:
             "Content-Type": "application/json",
         }
         attempt = 0
-        optional_retried = False
+        blanket_dropped = False
         while True:
             attempt += 1
             try:
@@ -219,15 +251,21 @@ class ChatCompletionsProvider:
                 )
             if resp.status_code == 408:
                 raise LLMError(LLMError.TIMEOUT, "The AI grading service timed out")
-            if resp.status_code in (400, 422) and not optional_retried:
-                present = sorted(OPTIONAL_REQUEST_FIELDS.intersection(body))
+            if resp.status_code in (400, 422) and not blanket_dropped:
+                present = OPTIONAL_REQUEST_FIELDS.intersection(body)
                 if present:
-                    optional_retried = True
+                    try:
+                        named = rejected_fields(resp.json(), present)
+                    except ValueError:
+                        named = set()
+                    # Each retry removes at least one field, so this ends.
+                    drop = sorted(named) if named else sorted(present)
+                    blanket_dropped = not named
                     logger.warning(
-                        "LLM provider rejected optional fields %s (HTTP %s); retrying once without them",
-                        ",".join(present), resp.status_code,
+                        "LLM provider rejected optional fields %s (HTTP %s); retrying without them",
+                        ",".join(drop), resp.status_code,
                     )
-                    for field in present:
+                    for field in drop:
                         body.pop(field)
                     continue
             if resp.status_code == 429:

@@ -174,6 +174,9 @@ def generate(db, payload, admin, llm, runner):
         **grounding, "difficulty": payload.difficulty, "locale": payload.locale, "generation_intent": request_id,
         "requirements": "Use only the supplied source IDs and concept objectives. Write original prompts, answers and nonblank explanations in the requested language. Points and scores must use 0.01 increments. MCQ reference_answer must equal the correct label or text. SQL references must be read-only SELECT queries with at least two datasets including an edge case; dataset names must be nonblank and at most 100 characters. Essay needs four contiguous 0.01 rubric bands covering zero to points. Never claim human approval or reproduce documentation passages.",
         "candidate_schema": wire["schema"]["properties"]["questions"]["items"],
+        # The wrapper is stated in the prompt too: a provider that drops or
+        # ignores response_format must still return the validated shape.
+        "output_format": f'Return one JSON object of the form {{"questions": [...]}} whose "questions" array holds exactly {payload.count} candidate object(s), each matching candidate_schema. Never return a bare candidate object.',
     }, ensure_ascii=False))], json_schema=wire, max_tokens=4096 * payload.count,
         validator=validate, context_version=VERSION)
     # Also validate injected services; all provider paths have the same contract.
