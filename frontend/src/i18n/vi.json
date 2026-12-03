@@ -212,6 +212,7 @@
     "workspaceTimeoutTitle": "Trang tải quá lâu"
   },
   "errors": {
+    "password_publicly_known": "Mật khẩu này đã công khai trong tài liệu dự án. Hãy chọn mật khẩu khác.",
     "grading_retry_not_allowed": "Chỉ có thể chấm lại bài đã nộp, chưa công bố và có lỗi chấm điểm.",
     "insufficient_question_pool": "Ngân hàng đã duyệt chưa đủ câu hỏi cho tất cả kỹ năng, độ khó và cơ cấu đã chọn. Hãy chọn kỹ năng khác hoặc đề nghị quản trị viên bổ sung ngân hàng.",
     "invalid_skill_selection": "Hãy chọn kỹ năng thuộc bài đánh giá này.",

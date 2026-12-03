@@ -20,7 +20,7 @@ from ..schemas import (
     ProvisionAccountRequest,
     RegisterRequest,
 )
-from ..security import create_access_token, hash_password, verify_password
+from ..security import create_access_token, hash_chosen_password, hash_password, verify_password
 
 # Same bcrypt work factor as real passwords. Never generate this per request.
 _DUMMY_HASH = hash_password("unusable-dummy-authentication-password")
@@ -46,7 +46,7 @@ def register_learner(db: Session, payload: RegisterRequest) -> AccountSummary:
     try:
         account = repo.create_learner(
             email=payload.email,
-            password_hash=hash_password(payload.password),
+            password_hash=hash_chosen_password(payload.password),
             full_name=payload.name.strip(),
         )
         db.commit()
@@ -92,7 +92,7 @@ def provision_account(
     try:
         account = repo.create_provisioned(
             email=payload.email,
-            password_hash=hash_password(payload.password),
+            password_hash=hash_chosen_password(payload.password),
             full_name=payload.name.strip(),
             role_name=payload.role,
         )

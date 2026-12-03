@@ -1,7 +1,8 @@
 """Efficient bank metadata selection, then full validation of selected content."""
+import threading
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from ..errors import AppError
 from ..models import Concept, ConceptDependency, Question, QuestionConcept, McqOption, Rubric, SqlTestDataset
@@ -32,7 +33,48 @@ def content_errors(question):
     return errors
 
 
+# Fingerprint of every input of bank_catalog: the validated bank questions and
+# their concept tags, each with the transaction id that last wrote it. Any
+# insert, update or delete changes it. It costs about 10 ms, while building the
+# catalog reads every prompt (about 4.7 MB for 4 045 questions): close to a
+# second of database time and 26 MB of memory for each practice start.
+_CATALOG_VERSION = text("""
+    SELECT md5(string_agg(q.question_id::text || ':' || q.xmin::text || ':' || coalesce(t.tags, ''),
+                          ',' ORDER BY q.question_id))
+    FROM question q
+    LEFT JOIN LATERAL (
+        SELECT string_agg(qc.concept_id::text || '/' || qc.xmin::text, ';' ORDER BY qc.concept_id) AS tags
+        FROM question_concept qc WHERE qc.question_id = q.question_id
+    ) t ON true
+    WHERE q.status = 'validated' AND q.source = 'bank'
+""")
+_catalog_lock = threading.Lock()
+_catalog_build_lock = threading.Lock()
+_catalog_cache = (None, ())
+
+
 def bank_catalog(db):
+    """Selection metadata of the validated bank, shared while the bank is unchanged."""
+    global _catalog_cache
+    version = db.scalar(_CATALOG_VERSION)
+    with _catalog_lock:
+        cached_version, cached = _catalog_cache
+    if version is not None and version == cached_version:
+        return list(cached)
+    # One build at a time: simultaneous starts after a restart or a bank change
+    # wait for it instead of each reading the whole bank at once.
+    with _catalog_build_lock:
+        with _catalog_lock:
+            cached_version, cached = _catalog_cache
+        if version is not None and version == cached_version:
+            return list(cached)
+        candidates = _build_bank_catalog(db)
+        with _catalog_lock:
+            _catalog_cache = (version, tuple(candidates))
+    return candidates
+
+
+def _build_bank_catalog(db):
     rows = db.execute(select(Question.question_id, Question.question_type, Question.difficulty_level,
         Question.family_id, Question.prompt, func.array_agg(QuestionConcept.concept_id))
         .join(QuestionConcept, QuestionConcept.question_id == Question.question_id)
