@@ -106,7 +106,8 @@ function requestFinished(reachedServer) {
 
 function retryableRead(error) {
   const status = error?.response?.status
-  if (error?.response && status !== 502 && status !== 504) return false
+  // 503 is the API's own "busy, retry" answer (database pool or SQL sandbox).
+  if (error?.response && ![502, 503, 504].includes(status)) return false
   const config = error?.config
   if (!config || (config.method || 'get') !== 'get' || error.code === 'ERR_CANCELED') return false
   return !config.signal?.aborted && (config.__readRetries || 0) < READ_RETRIES

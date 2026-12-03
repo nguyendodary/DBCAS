@@ -20,6 +20,21 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
+def hash_chosen_password(password: str) -> str:
+    """Hash a password a person chose; outside development refuse public demo values.
+
+    The published demo passwords are checked here, as plain text, so an
+    account can never receive one after deployment. That is what lets the
+    startup guard in deployment_safety skip databases it already verified.
+    """
+    from .config import get_settings
+    from .credential_policy import is_demo_credential
+    if get_settings().deployment_mode != "development" and is_demo_credential(password):
+        raise AppError(422, "password_publicly_known",
+                       "This password is published in the project documentation. Choose a different password.")
+    return hash_password(password)
+
+
 def verify_password(password: str, password_hash: str) -> bool:
     try:
         return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
