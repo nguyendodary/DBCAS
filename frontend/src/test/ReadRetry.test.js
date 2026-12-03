@@ -36,6 +36,8 @@ it.each([502, 503, 504])('retries an idempotent read after HTTP %s', async (stat
 
 it('never repeats a write after a busy answer', async () => {
   const seen = answer([503])
-  await expect(api.post('/sessions/1/sql-run', {})).rejects.toMatchObject({ response: { status: 503 } })
+  await expect(api.post('/sessions/1/sql-run', {})).rejects.toMatchObject({
+    response: { status: 503 },
+  })
   expect(seen).toEqual(['post'])
 })
