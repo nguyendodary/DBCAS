@@ -35,6 +35,7 @@ Production: **HOLD**; release prerequisites are in [BACKLOG](BACKLOG.md).
 
 ## Last done
 
+- Error translations (2026-12-03): 88 backend `AppError` codes had no `errors.*` key, so the UI showed "unknown error" (for example document upload limits, review workflow and AI practice availability). All now have en/vi text, and `frontend/src/test/ErrorCodeCoverage.test.js` fails when a raised code has no translation.
 - Render demo load test (2026-12-03): [load-test report](../load-test-report.md) (Vietnamese) for `deploy/render-free` `8696854` on Render Free + Neon Free, measured from one home machine; summaries in `docs/load-test/results/`. Full test flow stable to 5 users, degrading at 10, failing at 25 (OOM); read-only stable to 25, degrading at 50, failing at 100; AI grading is serial (10 concurrent submissions: slowest 142.6 s, no fallback). Neon was restored to the clean snapshot afterwards. No configuration or code was changed.
 - Diagram 1:1 restore (2026-11-26): every baseline figure in Proposal,
   Architecture and Database is byte-identical to `Documents/Final-ver1.3`
