@@ -77,8 +77,11 @@ def test_request_once_visibility_idempotency_and_queue(client, db_session):
     assert admin_view.status_code == 200
     assert {"claimed_by", "resolved_by", "resolution_note"} <= admin_view.json().keys()
     assert "v2_state" not in admin_view.json()
-    assert client.get(REVIEW.format(sid=sid), headers=headers(other)).status_code == 403
-    assert client.get(REVIEW.format(sid=sid + 1000), headers=headers(other)).status_code == 404
+    # Another learner's session and a missing one are indistinguishable.
+    foreign = client.get(REVIEW.format(sid=sid), headers=headers(other))
+    missing = client.get(REVIEW.format(sid=sid + 1000), headers=headers(other))
+    assert foreign.status_code == missing.status_code == 404
+    assert foreign.json()["error"] == missing.json()["error"]
 
     replay = _request(client, learner, sid, key=key)
     assert replay.status_code == 200

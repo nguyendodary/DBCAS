@@ -210,10 +210,10 @@ def request_review(db, session_id, learner, request_key: UUID, reason: str):
         raise AppError(422, "review_reason_required", "Provide a review reason of at least 10 characters")
     repo = AssessmentRepository(db)
     session = repo.lock_session(session_id)
-    if session is None:
+    # Same rule as session_guard: another learner's session answers 404 so
+    # its existence is not leaked.
+    if session is None or session.learner_id != learner.account_id:
         raise AppError(404, "session_not_found", "Assessment session not found")
-    if session.learner_id != learner.account_id:
-        raise AppError(403, "review_forbidden", "Only the session owner can request a review")
     by_key = select(ReviewRequest, _publication_state(ReviewRequest)).where(ReviewRequest.request_key == request_key)
     existing_row = db.execute(by_key).one_or_none()
     if existing_row is not None:
@@ -286,11 +286,9 @@ def request_review(db, session_id, learner, request_key: UUID, reason: str):
 
 def get_review(db, session_id, account):
     session = db.get(AssessmentSession, session_id)
-    if session is None:
+    is_owner = session is not None and session.learner_id == account.account_id
+    if session is None or (not is_owner and not _is_admin(account)):
         raise AppError(404, "session_not_found", "Assessment session not found")
-    is_owner = session.learner_id == account.account_id
-    if not is_owner and not _is_admin(account):
-        raise AppError(403, "review_forbidden", "Only the owner or an administrator can read this review")
     row = db.execute(select(ReviewRequest, _publication_state(ReviewRequest)).where(
         ReviewRequest.session_id == session_id
     )).one_or_none()
