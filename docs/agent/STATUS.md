@@ -35,6 +35,7 @@ Production: **HOLD**; release prerequisites are in [BACKLOG](BACKLOG.md).
 
 ## Last done
 
+- AI question drafts (2026-12-03): admin candidate generation answered 502 `llm_invalid_response` on the Mistral demo. Mistral rejects only `seed` (422 `extra_forbidden`), but the provider retried without every optional field, including `response_format`, so the model returned a bare candidate instead of `{"questions": [...]}`. The retry now drops only the fields an error names (all of them once only when none is named), and the prompt states the wrapper. Reproduced 3/3 and fixed 4/4 against the real provider (MCQ/essay, vi/en); unit tests in `backend/tests/test_llm_provider_config.py`.
 - Render demo load test (2026-12-03): [load-test report](../load-test-report.md) (Vietnamese) for `deploy/render-free` `8696854` on Render Free + Neon Free, measured from one home machine; summaries in `docs/load-test/results/`. Full test flow stable to 5 users, degrading at 10, failing at 25 (OOM); read-only stable to 25, degrading at 50, failing at 100; AI grading is serial (10 concurrent submissions: slowest 142.6 s, no fallback). Neon was restored to the clean snapshot afterwards. No configuration or code was changed.
 - Diagram 1:1 restore (2026-11-26): every baseline figure in Proposal,
   Architecture and Database is byte-identical to `Documents/Final-ver1.3`
