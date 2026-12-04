@@ -108,12 +108,19 @@ hàng, CLO/khái niệm, ba người học và bốn bài lịch sử. `linh@dbc
 `minh@dbcas.local` cũng dùng mật khẩu demo ở trên.
 
 Free/Pro là mô phỏng UI, bật mặc định trong demo: gói Free chỉ mở Chế độ 1 và hiện
-"5 bài/ngày"; gói Pro mở Chế độ 2 và không giới hạn. Nút **Nâng cấp Pro (Demo)** mở
-hộp thoại đơn hàng mô phỏng (xem lại → đang xử lý → biên nhận) rồi lưu gói trong
-`localStorage` (`dbcas_demo_plan`, `dbcas_demo_plan_meta`). Trang `/upgrade` so sánh
-gói, cho chuyển về Free và hiện lịch sử sử dụng mẫu; quản trị viên có trang
+"5 bài/ngày"; gói Pro mở Chế độ 2 và không giới hạn. Nút **Nâng cấp lên Pro** mở hộp
+thoại thanh toán (gói, giá, quyền lợi, thông tin thẻ → đang xử lý → xác nhận) rồi lưu
+gói trong `localStorage` (`dbcas_demo_plan`, `dbcas_demo_plan_meta`). Trang `/upgrade`
+so sánh gói, cho chuyển về Free và hiện lịch sử sử dụng mẫu; quản trị viên có trang
 `/admin/costs` với doanh thu, chi phí AI theo tính năng và đơn Pro từ dữ liệu mẫu tĩnh.
-Không có API, migration, thông tin thẻ hay thanh toán thật.
+
+**Chưa kết nối cổng thanh toán và không thu phí.** Hộp thoại chỉ chấp nhận thẻ thử
+nghiệm `4242 4242 4242 4242` (ngày hết hạn trong tương lai, CVC 3 chữ số bất kỳ) và
+từ chối mọi số thẻ khác. Dữ liệu thẻ chỉ được kiểm tra trong trình duyệt: không gửi
+đi, không lưu, không ghi log, không có trong biên nhận và bị xóa khỏi hộp thoại khi
+xác nhận hoặc đóng. Theo quyết định của chủ dự án (2026-12-04), màn hình người học
+không ghi chữ "demo"; README này là nơi công bố việc chưa có thanh toán thật. Không
+có API hay migration cho Free/Pro.
 
 Câu trả lời tự lưu nháp, tiếp tục được sau tải lại. SQL chạy trong sandbox tạm,
 mặc định chỉ SELECT, không mạng, có giới hạn thời gian/tài nguyên. Hồ sơ demo
