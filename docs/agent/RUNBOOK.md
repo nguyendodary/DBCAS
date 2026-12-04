@@ -66,9 +66,9 @@ The public demo runs from `deploy/render-free` (`main` plus `render.yaml` and `d
 3. Merge `origin/main` into `deploy/render-free` (a normal merge commit, never a force push); `git diff --stat origin/main HEAD` must list only the Render deploy files.
 4. Push, wait for both deployments to report `success`, then run the API smoke (health, readiness, static `/api` rewrite, sign-in, one bank practice with MCQ, SQL and essay, administrator publication, result).
 
-Rollback, first the code: `git revert -m 1 <deploy merge commit>` on `deploy/render-free` and push, so Render rebuilds the previous code; or use Rollback on each service in the Render dashboard (re-enable auto-deploy afterwards if Render turned it off). Without a migration the database needs nothing; the demo-password marker in `system_setting` is ignored by older code. Restore the Neon backup only if data is damaged, with the owner's approval, and only while the API is asleep with no application connection (a running worker deadlocks `pg_restore`).
+Rollback, first the code: on `deploy/render-free` revert the deploy merge (`git revert -m 1 <deploy merge commit>`) and any deploy-only commit made after it, then push, so Render rebuilds the previous code; or use Rollback on each service in the Render dashboard (re-enable auto-deploy afterwards if Render turned it off). Without a migration the database needs nothing; the demo-password marker in `system_setting` is ignored by older code. Restore the Neon backup only if data is damaged, with the owner's approval, and only while the API is asleep with no application connection (a running worker deadlocks `pg_restore`).
 
-Current release: tag `demo-release-20261204` (`087b1ef6`); the previous live commit is `86968546`.
+Current release: tag `demo-release-20261204-2` (`105e92ec`: the merge `cc1cae0c` of `main` `8a27fa5a`, then `MALLOC_ARENA_MAX=2` in `deploy/render/Dockerfile`); the previous release is tag `demo-release-20261204` (`087b1ef6`).
 
 ## Docker readiness and flaky signals
 

@@ -180,7 +180,10 @@
     --surface-muted: #121315;
     --surface-sidebar: #09090a;
     --border: #292b2f;
-    --border-strong: #3b3e43;
+    /* Form-control boundary (inputs, selects, ghost buttons, checkboxes): 3:1
+       on every dark surface, WCAG 2.2 SC 1.4.11 (checked by
+       scripts/check_contrast.mjs). */
+    --border-strong: #62666d;
     --text: #f4f4f5;
     --text-muted: #c4c6ca;
     --text-subtle: #a1a1aa;
@@ -3790,6 +3793,12 @@
 :root[data-theme='light'] .page-hero .hero-sub {
   color: #cbd5e1;
 }
+/* Dark theme: the hero subtitle sits on the photo under the dark overlay.
+   --text-muted keeps it at 4.5:1 over the brightest photo areas behind it
+   (checked by scripts/check_contrast.mjs). */
+:root:not([data-theme='light']) .page-hero .hero-sub {
+  color: var(--text-muted);
+}
 
 :root[data-theme='light'] .page-hero .eyebrow {
   color: #67e8f9;
@@ -3847,6 +3856,14 @@
 :root[data-theme='light'] .landing-header .header-icon-button {
   border-color: rgb(226 232 240 / 0.28);
   color: #e2e8f0;
+  /* The header sits on the dark landing photo: a dark glass background keeps
+     the light icon at 3:1 or more (the light --surface made it white on white). */
+  background: rgb(7 7 8 / 0.42);
+}
+
+:root[data-theme='light'] .landing-header .header-icon-button:hover {
+  color: #ffffff;
+  background: rgb(7 7 8 / 0.62);
 }
 
 :root[data-theme='light'] .landing-intro > p.text-mute {
@@ -3874,10 +3891,23 @@
    image: the `background` shorthand would reset background-clip and paint
    the gradient as a solid block over the transparent title text. */
 :root[data-theme='light'] .landing-title {
-  background-image: linear-gradient(125deg, #f8fafc 25%, var(--brand-soft) 100%);
+  /* Light end colour: the light-theme --brand-soft is a dark teal meant for
+     light surfaces and fell under 3:1 on the photo. */
+  background-image: linear-gradient(125deg, #f8fafc 25%, #a5f3fc 100%);
   background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
+}
+
+/* Keyboard focus in light mode: form controls and toggle chips only changed
+   their border colour (1.35-2.56:1 against the unfocused state). A 2px ring in
+   the primary colour, drawn over the control's own border so scroll
+   containers cannot clip it, makes the focused control stand out. */
+:root[data-theme='light']
+  :is(input:not([type='checkbox'], [type='radio']), select, textarea):focus-visible,
+:root[data-theme='light'] button[aria-pressed]:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
 }
 
 :root[data-theme='light'] .option-dark[data-selected='true'] {
