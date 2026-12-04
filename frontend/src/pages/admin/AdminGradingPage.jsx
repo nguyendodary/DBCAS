@@ -8,6 +8,7 @@ import { Card, Badge, TypeBadge, btnPrimary, btnGhost, inputCls } from '../../co
 import { Loading, EmptyState, ErrorState } from '../../components/States'
 import { AdminPageHeader } from '../../components/admin'
 import AdminReviewQueue from './AdminReviewQueue'
+import QuestionPrompt from '../../components/QuestionPrompt'
 
 export default function AdminGradingPage() {
   useLocale()
@@ -514,7 +515,11 @@ function ReviewItem({
               : t('supervisor.requiredReview')}
         </Badge>
       </div>
-      <h3 className="whitespace-pre-wrap font-semibold text-ink">{item.prompt}</h3>
+      <QuestionPrompt
+        prompt={item.prompt}
+        stripMetadata={false}
+        className="text-sm font-semibold text-ink"
+      />
       <p className="text-sm text-sub">{t('supervisor.response')}</p>
       <pre
         className={`overflow-x-auto whitespace-pre-wrap break-words rounded bg-elev p-3 text-sm text-ink ${item.question_type === 'sql' ? 'font-mono' : 'font-sans'}`}

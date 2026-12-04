@@ -10,6 +10,7 @@ import {
   start,
   take,
   checkArithmetic,
+  expectQuestionPrompt,
   checkViewport,
   providerControl,
 } from './practice-harness.js'
@@ -103,7 +104,7 @@ test('AI-generated source stays inside chosen concepts and hard difficulty', asy
     expect(state.ai_generated_count).toBe(2)
   }
   expect(state.current_question.difficulty_level).toBeGreaterThanOrEqual(4)
-  await expect(page.getByText(state.current_question.prompt, { exact: true })).toBeVisible()
+  await expectQuestionPrompt(page, state.current_question)
   await page.screenshot({ path: info.outputPath('generated-source.png'), fullPage: true })
   const { sid } = await take(page, state)
   const adminContext = await page

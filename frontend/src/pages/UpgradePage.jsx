@@ -19,7 +19,6 @@ import {
   DEMO_PRO_PRICE_VND,
   DEMO_USAGE_HISTORY,
   DEMO_USED_TODAY,
-  DemoTag,
   PlanBadge,
   UpgradeDialog,
   UsageMeter,
@@ -105,7 +104,6 @@ export default function UpgradePage() {
         subtitle={t('ui.demo.pageSubtitle')}
         videoSrc={heroVideo}
         videoPoster={heroPoster}
-        aside={<DemoTag />}
       />
       <div className="content-wrap space-y-6 py-8">
         <Card>
@@ -124,8 +122,7 @@ export default function UpgradePage() {
               </p>
               {pro && meta ? (
                 <p className="text-sub">
-                  {t('ui.demo.validUntilLine', { date: dateOnly(meta.expiresAt) })} ·{' '}
-                  <span className="font-mono text-xs">{meta.orderId}</span>
+                  {t('ui.demo.validUntilLine', { date: dateOnly(meta.expiresAt) })}
                 </p>
               ) : (
                 <p className="text-sub">{t('ui.demo.freeNotice', { count: DEMO_FREE_SESSIONS })}</p>
@@ -161,9 +158,7 @@ export default function UpgradePage() {
         </div>
 
         <Card className="overflow-hidden">
-          <CardTitle title={t('ui.demo.usageTitle')}>
-            <DemoTag />
-          </CardTitle>
+          <CardTitle title={t('ui.demo.usageTitle')} />
           <TableShell>
             <thead>
               <tr>

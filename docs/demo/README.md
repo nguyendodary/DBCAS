@@ -47,9 +47,13 @@ Accounts (local demo only): `admin@dbcas.local` / `Demo12345!`,
   a TTL and rollback-only transactions.
 - `DBCAS_DEMO_PROFILE=free-pro` adds `docker-compose.demo-free-pro.yml` and
   builds the frontend with `VITE_DEMO_FREE_PRO=true`. This is a **UI-only
-  simulation**: static sample costs, an in-browser plan badge and a fake
-  upgrade button; no backend route, migration, API call, payment or stored
-  data. Default is OFF. Combine profiles as `writable,free-pro` if needed.
+  simulation**: static sample costs, an in-browser plan badge and a checkout
+  dialog with card fields. **No payment gateway is connected and nothing is
+  charged.** The dialog accepts only the test card `4242 4242 4242 4242`
+  (any future expiry, any 3-digit CVC) and declines every other number. Card
+  details are checked in the browser and are never sent, stored or logged;
+  they are cleared when the upgrade is confirmed or the dialog closes. No
+  backend route, migration or API call. Default is OFF. Combine profiles as `writable,free-pro` if needed.
 - Backend Free/Pro design flags (`FREE_PRO_ENABLED`, etc.) are not used; the
   design is in [free-pro-design](../analysis/free-pro-design.md).
 
@@ -90,7 +94,9 @@ does not set them.
   confirm**; the discriminating observation is recorded in the issue.
 - A seed snapshot (#89) is not in this build; the full seed is used.
 - OTP vs reset-link remains an owner decision ([#25](https://github.com/nguyendodary/DBCAS/pull/25)).
-- Free/Pro is simulated design only; no real payment and no real charge.
+- Free/Pro is simulated design only; no payment gateway, no real charge and
+  only the test card is accepted. By owner decision (2026-12-04) the learner
+  screens carry no "demo" label; this runbook and `README.md` disclose it.
 - Never use real student data, real cards or production credentials.
 
 ## Rehearsal and tag

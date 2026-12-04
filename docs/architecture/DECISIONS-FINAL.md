@@ -78,7 +78,7 @@ As of: 2026-11-24. Frozen baseline: `develop2` architecture-freeze commit record
 | --- | --- | --- |
 | Executor broker cutover | **Not in scope; future work.** | Code merged as `23d4d65` with B2 constrained runtime; `SANDBOX_BROKER=false` (`config.py:81`) and `sandbox_runner` still uses Docker CLI/socket. See `docs/analysis/broker-validation.md`. |
 | `docker.sock` in the API | **Known limitation.** | `docker-compose.local.yml:72,84-85` mounts it for init/app; the API shells out to Docker (`ephemeral_sandbox.py:25-67`). Closing #66 needs the broker (F13). |
-| Free/Pro | **UI-only simulation.** | `frontend/src/demo/freePro.jsx` stores the plan in `dbcas_demo_plan`; `VITE_DEMO_FREE_PRO=true` is the demo default; no backend route, table or payment. Free locks Mode 2 and shows `5 sessions/day`; Pro unlocks Mode 2. |
+| Free/Pro | **UI-only simulation.** | `frontend/src/demo/freePro.jsx` stores the plan in `dbcas_demo_plan`; `VITE_DEMO_FREE_PRO=true` is the demo default; no backend route, table or payment gateway. Free locks Mode 2 and shows `5 sessions/day`; Pro unlocks Mode 2. The checkout accepts only the test card `4242 4242 4242 4242`, checked in the browser and never sent or stored. |
 | Seed snapshot | **Adopted demo-only.** | `npm run demo:snapshot` in `package.json`; `scripts/demo-seed-snapshot.mjs` writes a versioned data-only dump; `seed_demo.py:_restore_snapshot` restores it with full-seed fallback. |
 | OTP #25 | **Not adopted.** | The implemented flow is a reset link (`auth.py:97-172`); #25 remains an unmerged owner item. |
 | Production | **HOLD.** | No release deployment is claimed; `docs/agent/STATUS.md:7` and `docs/demo/README.md:3-5`. |
