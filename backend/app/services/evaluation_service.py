@@ -387,7 +387,11 @@ def _view(db, learner_id, session_id=None, *, admin=False, retry=False):
     now = datetime.now(timezone.utc)
     leased = row.status == "processing" and row.lease_until is not None and row.lease_until > now
     stale = (now - row.updated_at).total_seconds() > STALE_EVALUATION_SECONDS and not leased
-    force = row.status != "ready" and (retry or stale)
+    # An explicit retry stays the learner's bounded way out of a hung provider,
+    # except on an AI-official test: its score is published without a human,
+    # so a retry there must not swap a leased provider analysis for the rules.
+    protected = leased and session is not None and is_ai_official(session)
+    force = row.status != "ready" and not protected and (retry or stale)
     if force:
         db.commit()
         process_one(db, force_id=row.evaluation_id, force_fallback=True)

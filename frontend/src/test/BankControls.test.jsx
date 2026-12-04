@@ -82,6 +82,28 @@ it('pages the bank on the server and shows the total number of matches', async (
   )
 })
 
+it('returns to the new last page when the current page has been emptied', async () => {
+  api.get.mockImplementation((url, options) => {
+    if (url === '/admin/concepts') return Promise.resolve({ data: row.concepts })
+    // 13 matches (two pages) on the first load; the only question of page 2
+    // was removed before the admin opens it, leaving 12 (one page).
+    if (options.params.offset === 0)
+      return Promise.resolve({ data: [row], headers: { 'x-total-count': '13' } })
+    return Promise.resolve({ data: [], headers: { 'x-total-count': '12' } })
+  })
+  render(<AdminQuestionsPage />)
+  await screen.findByText('Projection')
+  await userEvent.click(screen.getByRole('button', { name: /Next/ }))
+  await waitFor(() =>
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/admin/questions',
+      expect.objectContaining({ params: { limit: 12, offset: 0 } }),
+    ),
+  )
+  expect(await screen.findByText('Projection')).toBeInTheDocument()
+  expect(screen.queryByText('No questions match')).not.toBeInTheDocument()
+})
+
 it('labels assessment fields and fixes the documented question and time limits', async () => {
   api.get.mockResolvedValue({ data: [] })
   render(<AdminAssessmentsPage />)

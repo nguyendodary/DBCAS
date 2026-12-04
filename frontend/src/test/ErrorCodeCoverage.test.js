@@ -22,6 +22,8 @@ it('translates every error code the backend raises', () => {
     const source = readFileSync(file, 'utf8')
     for (const match of source.matchAll(/AppError\(\s*\d{3},\s*"([a-z0-9_]+)"/g))
       codes.add(match[1])
+    // The SQL run re-raises a SandboxError as AppError(503, exc.code, ...).
+    for (const match of source.matchAll(/SandboxError\(\s*"([a-z0-9_]+)"/g)) codes.add(match[1])
   }
   expect(codes.size).toBeGreaterThan(100)
   const missing = [...codes].filter((code) => !Object.hasOwn(en.errors, code)).sort()

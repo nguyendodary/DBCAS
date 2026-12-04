@@ -3641,6 +3641,17 @@
       },
       "GradingDetail": {
         "properties": {
+          "assembly_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assembly Mode"
+          },
           "assessment_title": {
             "title": "Assessment Title",
             "type": "string"
@@ -3713,9 +3724,31 @@
             "title": "Manual Review Required",
             "type": "boolean"
           },
+          "purpose": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purpose"
+          },
           "release_status": {
             "title": "Release Status",
             "type": "string"
+          },
+          "result_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Kind"
           },
           "result_release_policy": {
             "enum": [
@@ -3728,6 +3761,17 @@
           "revision": {
             "title": "Revision",
             "type": "integer"
+          },
+          "runner_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runner Mode"
           },
           "score_edits": {
             "items": {
@@ -3947,6 +3991,17 @@
       },
       "GradingSummary": {
         "properties": {
+          "assembly_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assembly Mode"
+          },
           "assessment_title": {
             "title": "Assessment Title",
             "type": "string"
@@ -3966,9 +4021,31 @@
             ],
             "title": "Learner Name"
           },
+          "purpose": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purpose"
+          },
           "release_status": {
             "title": "Release Status",
             "type": "string"
+          },
+          "result_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Kind"
           },
           "result_release_policy": {
             "enum": [
@@ -3981,6 +4058,17 @@
           "revision": {
             "title": "Revision",
             "type": "integer"
+          },
+          "runner_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runner Mode"
           },
           "session_id": {
             "title": "Session Id",

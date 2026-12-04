@@ -94,7 +94,15 @@ export default function AdminQuestionsPage() {
       .then((r) => {
         if (controller.signal.aborted) return
         const count = Number(r.headers?.['x-total-count'])
-        setTotal(Number.isFinite(count) ? count : r.data.length)
+        const matches = Number.isFinite(count) ? count : r.data.length
+        // Deleting or retiring the last question of the last page leaves the
+        // page past the end: go to the new last page, not an empty bank.
+        const lastPage = Math.ceil(matches / PAGE_SIZE)
+        if (!r.data.length && lastPage >= 1 && page > lastPage) {
+          setPage(lastPage)
+          return
+        }
+        setTotal(matches)
         setItems(r.data)
         setConceptOptions((existing) => {
           const byId = new Map(existing.map((c) => [c.concept_id, c]))
