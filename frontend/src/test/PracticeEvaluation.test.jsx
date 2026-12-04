@@ -123,6 +123,8 @@ it('shows real grading progress and one final score, never a partial one', async
   expect(await screen.findByText(/\(1\/3 questions\)/)).toBeInTheDocument()
   expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '23')
   expect(screen.queryByText(/%$/)).not.toBeInTheDocument()
+  // A retry would replace the running AI analysis with the rule-based result.
+  expect(screen.queryByRole('button', { name: /Retry/i })).not.toBeInTheDocument()
   expect(api.post).not.toHaveBeenCalled()
   expect(await screen.findByText('Câu trả lời đúng.', {}, { timeout: 3000 })).toBeVisible()
 })

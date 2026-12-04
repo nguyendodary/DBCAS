@@ -945,3 +945,32 @@ def test_late_worker_cannot_overwrite_an_evaluation_recovered_by_retry(client, d
     db_session.expire_all()
     record = db_session.scalar(select(EvaluationRecord).where(EvaluationRecord.session_id == state["session_id"]))
     assert record.status == "ready" and record.payload["evaluation"]["summary"] == "Newer completed evaluation"
+
+
+def test_retry_leaves_a_running_ai_analysis_alone(client, db_session):
+    """A retry must not swap a leased provider analysis for the rules."""
+    from datetime import datetime, timedelta, timezone
+    _, learner, concepts = fixture(db_session)
+    payload = selection(concepts)
+    payload.update(source="ai", question_count=1)
+    state = client.post('/api/v1/practice/start', headers=headers(learner), json=payload).json()
+    complete(client, db_session, learner, state)
+    path = f"/api/v1/evaluations/attempts/{state['session_id']}"
+    assert client.get(path, headers=headers(learner)).status_code == 200
+    record = db_session.scalar(select(EvaluationRecord).where(EvaluationRecord.session_id == state["session_id"]))
+    record.status, record.lease_until = "processing", datetime.now(timezone.utc) + timedelta(seconds=120)
+    db_session.commit()
+
+    running = client.post(path + "/retry", headers=headers(learner))
+    assert running.status_code == 200, running.text
+    assert running.json()["status"] in ("pending", "processing")
+    db_session.expire_all()
+    kept = db_session.get(EvaluationRecord, record.evaluation_id)
+    assert kept.status == "processing" and kept.payload is None
+
+    # Once the lease has lapsed the worker is gone: a retry recovers as before.
+    db_session.get(EvaluationRecord, record.evaluation_id).lease_until = datetime.now(timezone.utc) - timedelta(seconds=1)
+    db_session.commit()
+    recovered = client.post(path + "/retry", headers=headers(learner))
+    assert recovered.status_code == 200, recovered.text
+    assert recovered.json()["status"] in ("ready", "provisional")

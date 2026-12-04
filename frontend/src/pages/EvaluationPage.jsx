@@ -484,10 +484,10 @@ export default function EvaluationPage({ overall = false }) {
           </Card>
         ) : waiting && data && !expired && !error ? (
           <AnalysisWait progress={data.progress} startedAt={startedAt}>
-            <button type="button" disabled={busy} onClick={retry} className={btnGhost}>
-              {busy ? t('ui.evaluation.loading') : t('common.retry')}
-            </button>
-            <Link to="/history" className="ml-3 underline">
+            {/* No retry while the analysis is progressing: the server would
+                replace a running AI analysis with the rule-based fallback.
+                Retry appears once waiting has expired or failed. */}
+            <Link to="/history" className="underline">
               {t('ui.evaluation.history')}
             </Link>
           </AnalysisWait>
