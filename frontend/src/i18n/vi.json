@@ -719,7 +719,8 @@
     "yourSelection": "Câu trả lời của bạn",
     "noSavedResponse": "Chưa có câu trả lời đã nộp.",
     "resultTable": "Bảng kết quả, {{count}} dòng",
-    "emptyResult": "(không có dòng nào)"
+    "emptyResult": "(không có dòng nào)",
+    "promptCode": "SQL trong đề bài"
   },
   "paper": {
     "loading": "Đang tải bài làm…",

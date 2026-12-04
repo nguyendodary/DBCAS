@@ -10,6 +10,7 @@ import heroPoster from '../assets/brand/nen1.jpg'
 import heroVideo from '../assets/brand/video1.mp4'
 import usePendingResults from '../usePendingResults'
 import GradingStatusPanel from '../components/GradingStatusPanel'
+import QuestionPrompt from '../components/QuestionPrompt'
 
 // UC18 — the evidence record of one finalized session.
 // Per-question outcome cards render the immutable server grading record.
@@ -218,12 +219,11 @@ function AttemptCard({ item }) {
             language: t(`authoring.${item.content_locale === 'vi' ? 'vi' : 'en'}`),
           })}
         </p>
-        <p
+        <QuestionPrompt
           lang={item.content_locale || 'en'}
-          className="whitespace-pre-wrap text-sm font-medium leading-relaxed text-ink"
-        >
-          {item.prompt}
-        </p>
+          prompt={item.prompt}
+          className="text-sm font-medium leading-relaxed text-ink"
+        />
         {item.explanation && (
           <p lang={item.content_locale || 'en'} className="mt-2 text-sm leading-relaxed text-sub">
             <span className="font-medium">{t('evidence.explanation')}: </span>

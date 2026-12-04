@@ -3,7 +3,7 @@ import ThemeSelector from '../components/ThemeSelector'
 import { t, useLocale, message, resolveMessage, number, resources } from '../i18n'
 import OptionText, { optionPlainText } from '../components/OptionText'
 import { sessionTitle } from '../sessionTitle'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import api, { apiMessage } from '../api'
 import { ActionSpinner, EmptyState, ErrorState, Loading } from '../components/States'
@@ -14,6 +14,7 @@ import { BrandWordmark } from '../components/BrandLogo'
 import { useAnswerDraft } from '../useAnswerDraft'
 import SqlEditor from '../components/SqlEditor'
 import SqlSchema from '../components/SqlSchema'
+import QuestionPrompt from '../components/QuestionPrompt'
 import FixedPaperRunner from './FixedPaperRunner'
 
 function fmtClock(sec) {
@@ -29,47 +30,6 @@ const SECTION_TYPES = [
   { type: 'sql', icon: 'code', label: 'exam.sqlSection' },
   { type: 'essay', icon: 'edit', label: 'exam.essaySection' },
 ]
-
-// Bank prompts start with authoring metadata and embed the dataset inline.
-// Neither belongs in the learner's question card.
-function cleanPrompt(prompt) {
-  return (prompt || '')
-    .trim()
-    .replace(
-      /^(?:Nội dung câu hỏi|Question content):[^.]+\.\s*(?:Hiển thị bản dịch[^.]*\.|Shows the approved translation[^.]*\.)\s*/i,
-      '',
-    )
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-function stripDataset(prompt, schema) {
-  let text = cleanPrompt(prompt)
-  if (schema) {
-    const index = text.indexOf(schema)
-    if (index >= 0) text = `${text.slice(0, index)} ${text.slice(index + schema.length)}`
-  }
-  text = text
-    .replace(/(?:Dữ liệu PostgreSQL cố định|Fixed PostgreSQL data)[^:]{0,160}:\s*/i, ' ')
-    .replace(/\bCREATE\s+TABLE\b[\s\S]*?;\s*/gi, ' ')
-    .replace(/\bINSERT\s+INTO\b[\s\S]*?;\s*/gi, ' ')
-  return text.replace(/\s+/g, ' ').trim()
-}
-
-function splitParagraphs(text, maxLength = 280) {
-  const sentences = text.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ỹ0-9"“(])/u).filter(Boolean)
-  const paragraphs = []
-  let current = ''
-  for (const sentence of sentences) {
-    const next = current ? `${current} ${sentence}` : sentence
-    if (current && (next.length > maxLength || current.split(/(?<=[.!?])/).length >= 2)) {
-      paragraphs.push(current)
-      current = sentence
-    } else current = next
-  }
-  if (current) paragraphs.push(current)
-  return paragraphs.length ? paragraphs : [text]
-}
 
 export default function ExamPage() {
   const { sessionId } = useParams()
@@ -160,10 +120,6 @@ function ExamWorkspace({ sessionId, initialState }) {
   const isPracticeSession = state?.assembly_mode === 'PRACTICE' || state?.assessment_id === null
   const { draft, setDraft, flushDraft, saveStatus, saveError, saveConflict, reloadSavedDraft } =
     useAnswerDraft(sessionId, q)
-  const sqlParagraphs = useMemo(
-    () => (q?.question_type === 'sql' ? splitParagraphs(stripDataset(q.prompt, q.schema_sql)) : []),
-    [q?.question_type, q?.prompt, q?.schema_sql],
-  )
 
   const acceptState = useCallback((next) => {
     const remainingMs =
@@ -687,7 +643,10 @@ function ExamWorkspace({ sessionId, initialState }) {
               ) : (
                 <>
                   <div className="question-content">
-                    <p lang={reviewQuestion.content_locale}>{reviewQuestion.prompt}</p>
+                    <QuestionPrompt
+                      lang={reviewQuestion.content_locale}
+                      prompt={reviewQuestion.prompt}
+                    />
                   </div>
                   {reviewQuestion.question_type === 'mcq' ? (
                     <ul className="space-y-3" aria-label={t('exam.savedResponse')}>
@@ -815,17 +774,13 @@ function ExamWorkspace({ sessionId, initialState }) {
                       </button>
                     </p>
                   )}
-                  {q.question_type === 'sql' ? (
-                    <div className="sql-prompt">
-                      {sqlParagraphs.map((paragraph, index) => (
-                        <p key={index} lang={q.content_locale || 'en'}>
-                          {paragraph}
-                        </p>
-                      ))}
-                    </div>
-                  ) : (
-                    <p lang={q.content_locale || 'en'}>{cleanPrompt(q.prompt)}</p>
-                  )}
+                  <QuestionPrompt
+                    className={q.question_type === 'sql' ? 'sql-prompt' : ''}
+                    lang={q.content_locale || 'en'}
+                    prompt={q.prompt}
+                    omitDataset={q.question_type === 'sql' && Boolean(q.schema_sql)}
+                    schema={q.schema_sql || ''}
+                  />
                   {q.concepts?.length > 0 && (
                     <div className="concept-row" aria-label={t('common.concepts')}>
                       {q.concepts.map((concept) => (

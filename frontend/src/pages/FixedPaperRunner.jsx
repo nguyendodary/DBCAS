@@ -3,7 +3,7 @@ import ThemeSelector from '../components/ThemeSelector'
 import { t, useLocale, message, number } from '../i18n'
 import OptionText, { optionPlainText } from '../components/OptionText'
 import { sessionTitle } from '../sessionTitle'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api, { apiMessage } from '../api'
 import { ActionSpinner, ErrorState, Loading } from '../components/States'
@@ -22,52 +22,13 @@ import { usePaperDraft } from '../usePaperDraft'
 import QuestionPalette from '../components/QuestionPalette'
 import SqlEditor from '../components/SqlEditor'
 import SqlSchema from '../components/SqlSchema'
+import QuestionPrompt from '../components/QuestionPrompt'
 import { useTabLeaveGuard } from '../useTabLeaveGuard'
 
 function fmtClock(sec) {
   const m = Math.floor(sec / 60)
   const s = sec % 60
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-}
-
-function cleanPrompt(prompt) {
-  return (prompt || '')
-    .trim()
-    .replace(
-      /^(?:Nội dung câu hỏi|Question content):[^.]+\.\s*(?:Hiển thị bản dịch[^.]*\.|Shows the approved translation[^.]*\.)\s*/i,
-      '',
-    )
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-function stripDataset(prompt, schema) {
-  let text = cleanPrompt(prompt)
-  if (schema) {
-    const index = text.indexOf(schema)
-    if (index >= 0) text = `${text.slice(0, index)} ${text.slice(index + schema.length)}`
-  }
-  return text
-    .replace(/(?:Dữ liệu PostgreSQL cố định|Fixed PostgreSQL data)[^:]{0,160}:\s*/i, ' ')
-    .replace(/\bCREATE\s+TABLE\b[\s\S]*?;\s*/gi, ' ')
-    .replace(/\bINSERT\s+INTO\b[\s\S]*?;\s*/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-function splitParagraphs(text, maxLength = 280) {
-  const sentences = text.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ỹ0-9"“(])/u).filter(Boolean)
-  const paragraphs = []
-  let current = ''
-  for (const sentence of sentences) {
-    const next = current ? `${current} ${sentence}` : sentence
-    if (current && (next.length > maxLength || current.split(/(?<=[.!?])/).length >= 2)) {
-      paragraphs.push(current)
-      current = sentence
-    } else current = next
-  }
-  if (current) paragraphs.push(current)
-  return paragraphs.length ? paragraphs : [text]
 }
 
 const codeOf = (error) => error?.response?.data?.error?.code
@@ -423,13 +384,6 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
 
   const questions = paper?.questions ?? []
   const index = questions.findIndex((item) => item.seq_no === currentSeq)
-  const sqlParagraphs = useMemo(
-    () =>
-      question?.question_type === 'sql'
-        ? splitParagraphs(stripDataset(question.prompt, question.schema_sql))
-        : [],
-    [question?.question_type, question?.prompt, question?.schema_sql],
-  )
   const wordCount = draft?.essay?.trim() ? draft.essay.trim().split(/\s+/).length : 0
   const ended = secondsLeft !== null && secondsLeft <= 0
   const lowTime = secondsLeft !== null && secondsLeft <= 600
@@ -634,17 +588,13 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
           <div
             className={`question-content${question.question_type === 'sql' ? ' sql-brief' : ''}`}
           >
-            {question.question_type === 'sql' ? (
-              <div className="sql-prompt">
-                {sqlParagraphs.map((paragraph, i) => (
-                  <p key={i} lang={question.content_locale || 'en'}>
-                    {paragraph}
-                  </p>
-                ))}
-              </div>
-            ) : (
-              <p lang={question.content_locale || 'en'}>{cleanPrompt(question.prompt)}</p>
-            )}
+            <QuestionPrompt
+              className={question.question_type === 'sql' ? 'sql-prompt' : ''}
+              lang={question.content_locale || 'en'}
+              prompt={question.prompt}
+              omitDataset={question.question_type === 'sql' && Boolean(question.schema_sql)}
+              schema={question.schema_sql || ''}
+            />
           </div>
           {question.question_type === 'sql' && <SqlSchema schema={question.schema_sql} />}
 

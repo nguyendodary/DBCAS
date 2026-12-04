@@ -719,7 +719,8 @@
     "yourSelection": "Your answer",
     "noSavedResponse": "No submitted answer.",
     "resultTable": "Result table, {{count}} rows",
-    "emptyResult": "(no rows)"
+    "emptyResult": "(no rows)",
+    "promptCode": "SQL in the question"
   },
   "paper": {
     "loading": "Loading paper…",

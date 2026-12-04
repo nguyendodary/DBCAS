@@ -7,6 +7,32 @@ export const vi = JSON.parse(
 export const demoPassword = 'Demo12345!'
 
 // UI labels and scores use Inter; only SQL content uses the monospace font.
+// QuestionPrompt keeps every non-space character of a stem but lays it out as
+// paragraphs and SQL blocks, and SQL questions with schema cards leave the
+// dataset out. Single-line stems are still one paragraph. Multi-line stems are
+// compared without whitespace: in full, or by first and last line when the
+// dataset may be omitted.
+export async function expectQuestionPrompt(page, question, { partial } = {}) {
+  const { prompt } = question
+  const omitsDataset = partial ?? (question.question_type === 'sql' && Boolean(question.schema_sql))
+  if (!prompt.includes('\n')) {
+    if (omitsDataset) {
+      const firstSentence = prompt.split(/(?<=[.!?])\s/)[0]
+      await expect(page.getByText(firstSentence, { exact: false }).first()).toBeVisible()
+    } else {
+      await expect(page.getByText(prompt, { exact: true })).toBeVisible()
+    }
+    return
+  }
+  const squash = (value) => value.replace(/\s+/g, '')
+  const shown = page.locator('.question-prompt:visible').first()
+  await expect(shown).toBeVisible()
+  const lines = prompt.split('\n').filter((line) => line.trim())
+  for (const part of omitsDataset ? [lines[0], lines.at(-1)] : [prompt]) {
+    await expect.poll(async () => squash((await shown.textContent()) ?? '')).toContain(squash(part))
+  }
+}
+
 export async function checkInterfaceTypography(page) {
   const labels = page.locator(
     '.eyebrow, .stat-tile-value, .landing-stat, .exam-heading p, .timer-value, .question-cell, .question-top h2, .answer-text, .word-count, .help-context-label, .help-role-label',
@@ -206,14 +232,9 @@ export async function start(
     await expect(
       page.getByRole('heading', { name: /^(QUESTION|CÂU)\s*1\s*\/\s*\d+$/ }),
     ).toBeVisible()
-    if (first.question_type === 'sql') {
-      const firstSentence = first.prompt.split(/(?<=[.!?])\s/)[0]
-      await expect(page.getByText(firstSentence, { exact: false }).first()).toBeVisible()
-    } else {
-      await expect(page.getByText(first.prompt, { exact: true })).toBeVisible()
-    }
+    await expectQuestionPrompt(page, first, { partial: first.question_type === 'sql' })
   } else if (state.current_question) {
-    await expect(page.getByText(state.current_question.prompt, { exact: true })).toBeVisible()
+    await expectQuestionPrompt(page, state.current_question)
   }
   return { ...state, _startRequest: payload }
 }
