@@ -21,6 +21,8 @@ it('wakes the API early and explains a cold start only while requests are slow',
   expect(screen.queryByRole('status')).not.toBeInTheDocument()
   act(() => window.dispatchEvent(new CustomEvent('dbcas:server-slow', { detail: true })))
   expect(screen.getByRole('status')).toHaveTextContent('The demo server is starting…')
+  // It overlays the page header: clicks must reach the controls below it.
+  expect(screen.getByRole('status')).toHaveClass('pointer-events-none')
   act(() => window.dispatchEvent(new CustomEvent('dbcas:server-slow', { detail: false })))
   expect(screen.queryByRole('status')).not.toBeInTheDocument()
 })

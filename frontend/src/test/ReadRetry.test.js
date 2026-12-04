@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import api from '../api'
+import api, { SERVER_SLOW_EVENT } from '../api'
 
 const original = api.defaults.adapter
 
@@ -40,4 +40,59 @@ it('never repeats a write after a busy answer', async () => {
     response: { status: 503 },
   })
   expect(seen).toEqual(['post'])
+})
+
+function slowNotices() {
+  const seen = []
+  const listener = (event) => seen.push(event.detail)
+  window.addEventListener(SERVER_SLOW_EVENT, listener)
+  return { seen, stop: () => window.removeEventListener(SERVER_SLOW_EVENT, listener) }
+}
+
+function answerAfter(ms, fail = false) {
+  api.defaults.adapter = (config) =>
+    new Promise((resolve, reject) =>
+      setTimeout(() => {
+        if (!fail) return resolve({ status: 200, data: {}, headers: {}, config, statusText: '' })
+        const error = new Error('Network Error')
+        reject(Object.assign(error, { config, code: 'ERR_NETWORK', isAxiosError: true }))
+      }, ms),
+    )
+}
+
+it('explains a slow request as a cold start only when the server has been silent', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2030-01-01T00:00:00Z'))
+  const notices = slowNotices()
+  try {
+    answerAfter(8000)
+    const first = api.get('/ping')
+    await vi.advanceTimersByTimeAsync(8000)
+    await first
+    expect(notices.seen).toEqual([true, false])
+    // Right after an answer the host is awake: a slow AI or SQL call is not a
+    // cold start and must not show the banner.
+    const second = api.post('/practice/start', {})
+    await vi.advanceTimersByTimeAsync(8000)
+    await second
+    expect(notices.seen).toEqual([true, false])
+  } finally {
+    notices.stop()
+  }
+})
+
+it('clears the cold-start notice when the last request fails without an answer', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2031-01-01T00:00:00Z'))
+  const notices = slowNotices()
+  try {
+    answerAfter(8000, true)
+    const request = api.post('/auth/login', {})
+    const failed = expect(request).rejects.toMatchObject({ code: 'ERR_NETWORK' })
+    await vi.advanceTimersByTimeAsync(8000)
+    await failed
+    expect(notices.seen).toEqual([true, false])
+  } finally {
+    notices.stop()
+  }
 })
