@@ -112,3 +112,25 @@ def test_slot_is_released_when_the_operation_fails(one_slot):
             raise RuntimeError("boom")
     with sandbox_runner._sandbox_slot():
         pass
+
+
+def test_one_learner_cannot_hold_several_sql_runs():
+    """The session lock no longer serialises one learner's runs; this does."""
+    from app.errors import AppError
+    from app.services.sql_service import _one_run_per_learner
+
+    with _one_run_per_learner(1):
+        with pytest.raises(AppError) as busy:
+            with _one_run_per_learner(1):
+                pass
+        assert busy.value.status_code == 503 and busy.value.code == "sandbox_busy"
+        assert busy.value.headers == {"Retry-After": "5"}
+        with _one_run_per_learner(2):
+            pass  # other learners are not affected
+    with _one_run_per_learner(1):
+        pass  # released after the run, also when it failed
+    with pytest.raises(RuntimeError):
+        with _one_run_per_learner(1):
+            raise RuntimeError("run failed")
+    with _one_run_per_learner(1):
+        pass
