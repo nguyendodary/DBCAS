@@ -246,3 +246,19 @@ def test_full_size_fake_generation_uses_verified_grids_and_serves_thirteen_ai_qu
     assert {kind for origin, kind in origins if origin == "ai"} == {"mcq", "essay"}
     assert {kind for origin, kind in origins if origin == "bank"} == {"sql"}
     assert provider.calls == 1
+
+
+def test_english_session_generation_records_english_as_the_original_language(db_session):
+    from app.services.practice_generation import generate_entries
+    _, learner, concepts = valid_bank(db_session)
+    payload = PracticeStart(concept_ids=[concepts[0].concept_id], difficulties=["EASY"], source="ai",
+                            question_count=3, request_id=uuid4())
+    wire = ai_wire(concepts, payload)
+    class Provider:
+        def is_configured(self): return True
+        def generate_structured(self, *args, **kwargs): return {"questions": deepcopy(wire)}
+    entries = generate_entries(concepts, payload, learner, None, Provider(), locale="en")
+    assert [item["original_locale"] for item in entries] == ["en", "en"]
+    from app.services.practice_bank import _persist
+    question = _persist(db_session, entries[0], learner, "ai")
+    assert question.original_locale == "en"

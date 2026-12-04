@@ -253,6 +253,7 @@ def validate_generated(raw, concepts, payload, runner, *, deadline=None, allowed
             raise GenerationRejected("generation_content", question_type=item["question_type"],
                                      excerpt=str(errors[0]).split(":", 1)[0][:60], index=index)
         item["_datasets"] = datasets
+        item["original_locale"] = original_locale
         parsed.append(item)
     if expected_types is not None:
         actual = Counter(item["question_type"] for item in parsed)
@@ -381,7 +382,7 @@ def _diagnostic(attempt, exc):
             "question_type": question_type, "index": index, "excerpt": excerpt}
 
 
-def generate_entries(concepts, payload, learner, runner, llm, diagnostics=None):
+def generate_entries(concepts, payload, learner, runner, llm, diagnostics=None, locale="vi"):
     if not llm or not llm.is_configured():
         return []
     targets = ai_type_targets(payload.question_count)
@@ -394,7 +395,10 @@ def generate_entries(concepts, payload, learner, runner, llm, diagnostics=None):
                     "type_counts": targets,
                     "sql_from_bank": payload.question_count - ai_count,
                     "documentation_urls": [reference(RECIPES[c.concept_code].document)["url"] for c in concepts if getattr(c, "concept_code", None) in RECIPES]}
-    prompt = ("Tạo câu hỏi cơ sở dữ liệu bằng tiếng Việt theo schema JSON và đúng phạm vi. "
+    # The question language follows the session locale (User Story LN-11).
+    locale = "en" if str(locale or "").lower().startswith("en") else "vi"
+    language = "tiếng Anh (English)" if locale == "en" else "tiếng Việt"
+    prompt = (f"Tạo câu hỏi cơ sở dữ liệu bằng {language} theo schema JSON và đúng phạm vi. "
         "Chỉ tạo MCQ và tự luận; câu SQL do ngân hàng đã kiểm chứng cung cấp nên không tạo question_type sql. Cân bằng khái niệm và độ khó. "
         "Mỗi câu có explanation và source_refs là URL chính thức https://www.postgresql.org/docs/18/. MCQ đúng một trong 4 đáp án, reference_answer khớp đáp án đó. "
         "Phải đúng số câu từng loại trong type_counts. "
@@ -422,7 +426,8 @@ def generate_entries(concepts, payload, learner, runner, llm, diagnostics=None):
                 raise GenerationRejected("generation_count", excerpt=_shape(raw))
             validated = validate_generated(
                 raw, concepts, payload.model_copy(update={"question_count": count}), runner,
-                deadline=deadline, allowed_types=set(targets), expected_types=targets if count == ai_count else None)
+                deadline=deadline, allowed_types=set(targets), expected_types=targets if count == ai_count else None,
+                original_locale=locale)
             if count != ai_count:
                 retained.extend(validated)
                 raise GenerationRejected("generation_partial", excerpt=f"count={count}/{ai_count}")
