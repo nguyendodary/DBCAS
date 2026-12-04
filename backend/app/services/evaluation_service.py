@@ -490,11 +490,16 @@ def process_one(db, llm=None, settings=None, *, force_id=None, force_fallback=Fa
     row_id, expected_hash, lease = row.evaluation_id, row.input_hash, row.lease_until
     data, _ = data_for(db, row.learner_id, row.session_id)
     concept_context = concept_context_for(db, session) if session else []
+    # Feedback follows the session language; a cumulative record follows the
+    # learner's latest session.
+    locale = session.locale if session else db.scalar(
+        select(AssessmentSession.locale).where(AssessmentSession.learner_id == row.learner_id)
+        .order_by(AssessmentSession.started_at.desc(), AssessmentSession.session_id.desc()).limit(1))
     db.commit()
     # Never hold a database lock across local inference or a provider request.
     payload = evaluate(data, llm, settings=settings,
                        force_fallback=force_fallback or not data["attempt_count"],
-                       concept_context=concept_context)
+                       concept_context=concept_context, locale=locale or "vi")
     # Other transactions may have retried or edited while inference was running.
     # expire_on_commit=False must not turn the lease check into a stale read.
     db.expire_all()

@@ -313,7 +313,8 @@ def start(db, learner, payload, runner=None, llm=None, *, locale="vi"):
         db.commit()
         return adaptive_engine._state(AssessmentRepository(db), session)
     diagnostics = []
-    generated = generate_entries(concepts, payload, learner, runner, llm, diagnostics=diagnostics) if payload.source == "ai" else []
+    generated = (generate_entries(concepts, payload, learner, runner, llm, diagnostics=diagnostics, locale=locale)
+                 if payload.source == "ai" else [])
     questions, picks, notice = assemble(db, learner, payload, generated)
     covered_ids = {tag.concept_id for question in questions for tag in question.concept_tags if tag.confirmed}
     _, uncovered = _coverage(concepts, covered_ids)
