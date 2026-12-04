@@ -859,7 +859,11 @@
     pointer-events: none;
   }
   .page-photo {
-    background-image: linear-gradient(var(--page-photo-veil, var(--media-veil)), var(--page-photo-veil, var(--media-veil))),
+    background-image:
+      linear-gradient(
+        var(--page-photo-veil, var(--media-veil)),
+        var(--page-photo-veil, var(--media-veil))
+      ),
       var(--page-img);
     background-size: cover;
     background-position: center;
