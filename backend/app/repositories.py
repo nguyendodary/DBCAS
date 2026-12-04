@@ -570,6 +570,9 @@ class AssessmentRepository:
             payloads.extend([selectinload(Question.datasets), selectinload(Question.rubrics)])
         opening_filter = [Question.question_type == "mcq", Question.difficulty_level <= 2] if opening_only else []
         curated = select(AssessmentQuestion.question_id).where(AssessmentQuestion.assessment_id == getattr(assessment, "assessment_id", None))
+        # Like practice, an assessment must never draw a question graded on
+        # table state (DML/DDL) that this deployment's sandbox cannot run.
+        from .services.practice_bank import runnable_in_sandbox
         return list(
             self.db.scalars(
                 select(Question)
@@ -581,6 +584,7 @@ class AssessmentRepository:
                     QuestionConcept.concept_id.in_(target_ids),
                     Question.question_id.not_in(served_ids or {0}),
                     (~curated.exists()) | Question.question_id.in_(curated),
+                    runnable_in_sandbox(),
                     *opening_filter,
                 )
                 .distinct()

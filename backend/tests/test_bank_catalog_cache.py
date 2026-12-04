@@ -4,7 +4,7 @@ from sqlalchemy import update
 from app.config import get_settings
 from app.models import Question, QuestionConcept, SqlTestDataset
 from app.services import practice_bank
-from test_adaptive_engine import _concept, _make_account, _mcq, _sql
+from test_adaptive_engine import _assessment, _concept, _make_account, _mcq, _sql
 
 
 def _ids(db):
@@ -76,3 +76,25 @@ def test_state_graded_questions_need_the_writable_sandbox(db_session, monkeypatc
     writable = get_settings().model_copy(update={"sandbox_writable": True, "sandbox_multi_statement": True})
     monkeypatch.setattr(practice_bank, "get_settings", lambda: writable)
     assert _ids(db_session) == sorted([select_q.question_id, dml_q.question_id])
+
+
+def test_assessments_draw_state_graded_questions_only_with_the_writable_sandbox(db_session, monkeypatch):
+    from app.repositories import AssessmentRepository
+
+    admin = _make_account(db_session, "eligible-dml@test.dev", "Administrator")
+    concept = _concept(db_session, "SQL-DML-ASSESS")
+    select_q = _sql(db_session, concept, admin=admin)
+    dml_q = _sql(db_session, concept, admin=admin)
+    for dataset in db_session.query(SqlTestDataset).filter_by(question_id=dml_q.question_id):
+        dataset.expected_result = {"tables": [{"table": "t", "columns": ["id"], "rows": [[2]]}]}
+    assessment = _assessment(db_session, admin, [concept], complete=False)
+    db_session.commit()
+    repo = AssessmentRepository(db_session)
+
+    def eligible():
+        return sorted(q.question_id for q in repo.eligible_questions(assessment, set()))
+
+    assert eligible() == [select_q.question_id]
+    writable = get_settings().model_copy(update={"sandbox_writable": True, "sandbox_multi_statement": True})
+    monkeypatch.setattr(practice_bank, "get_settings", lambda: writable)
+    assert eligible() == sorted([select_q.question_id, dml_q.question_id])
