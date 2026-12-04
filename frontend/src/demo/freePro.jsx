@@ -1,12 +1,25 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { dateOnly, intlLocale, t, useLocale } from '../i18n'
-import { Badge, Card, CardTitle, Icon, Modal, btnGhost, btnPrimary } from '../components/ui'
+import {
+  Badge,
+  Card,
+  CardTitle,
+  Icon,
+  Modal,
+  btnGhost,
+  btnPrimary,
+  inputCls,
+} from '../components/ui'
 import { ActionSpinner } from '../components/States'
 
-// Free/Pro is a UI-only demo simulation (DECISIONS-FINAL: no backend route,
-// table, migration or payment). Everything below is client state or static
-// sample data, and every surface is labelled DEMO.
+// Free/Pro is UI-only (DECISIONS-FINAL: no backend route, table, migration or
+// payment gateway). Everything below is client state or static sample data.
+// Learner screens present the plan like a normal checkout (owner decision
+// 2026-12-04); the administrator cost report stays labelled as sample data.
+// The card form accepts only the public test card, is checked in the browser
+// and is never sent, stored or logged; it is cleared once the upgrade is
+// confirmed or the dialog closes.
 
 export const DEMO_FREE_SESSIONS = 5
 export const DEMO_PRO_PRICE_VND = 99000
@@ -129,6 +142,86 @@ export function formatVnd(value) {
   return `${Number(value).toLocaleString(intlLocale())} ₫`
 }
 
+export const TEST_CARD_NUMBER = '4242424242424242'
+const EMPTY_CARD = { number: '', expiry: '', cvc: '' }
+// Shown while the upgrade is processed; not derived from what was typed.
+const MASKED_CARD = { number: '•••• •••• •••• ••••', expiry: '••/••', cvc: '•••' }
+
+export function luhnValid(digits) {
+  if (!/^\d+$/.test(digits)) return false
+  let sum = 0
+  for (let i = 0; i < digits.length; i += 1) {
+    let value = Number(digits[digits.length - 1 - i])
+    if (i % 2 === 1) {
+      value *= 2
+      if (value > 9) value -= 9
+    }
+    sum += value
+  }
+  return sum % 10 === 0
+}
+
+export function formatCardNumber(value) {
+  return value
+    .replace(/\D/g, '')
+    .slice(0, 16)
+    .replace(/(\d{4})(?=\d)/g, '$1 ')
+}
+
+export function formatExpiry(value) {
+  const digits = value.replace(/\D/g, '').slice(0, 4)
+  return digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits
+}
+
+// Returns i18n keys (under ui.demo) for the fields that fail.
+export function checkCard(card, now = new Date()) {
+  const errors = {}
+  const digits = card.number.replace(/\D/g, '')
+  if (digits.length !== 16 || !luhnValid(digits)) errors.number = 'cardInvalid'
+  else if (digits !== TEST_CARD_NUMBER) errors.number = 'cardDeclined'
+  const expiry = /^(\d{2})\/(\d{2})$/.exec(card.expiry)
+  const month = expiry ? Number(expiry[1]) : 0
+  if (!expiry || month < 1 || month > 12) errors.expiry = 'expiryInvalid'
+  else if (new Date(2000 + Number(expiry[2]), month, 1) <= now) errors.expiry = 'expiryPast'
+  if (!/^\d{3}$/.test(card.cvc)) errors.cvc = 'cvcInvalid'
+  return errors
+}
+
+function CardField({ label, value, onChange, error, placeholder, maxLength, disabled }) {
+  const id = useId()
+  const errorId = `${id}-error`
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-xs font-medium text-sub">
+        {label}
+      </label>
+      <input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        spellCheck={false}
+        data-lpignore="true"
+        data-1p-ignore="true"
+        value={value}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        disabled={disabled}
+        readOnly={disabled}
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={error ? errorId : undefined}
+        onChange={onChange}
+        className={`${inputCls} font-mono tabular-nums`}
+      />
+      {error && (
+        <p id={errorId} className="mt-1 text-xs text-rose-300">
+          {t(`ui.demo.${error}`)}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function DemoTag() {
   return (
     <Badge tone="teal" className="tracking-wide">
@@ -150,18 +243,39 @@ export function PlanBadge({ plan }) {
   )
 }
 
-// Simulated checkout: review → processing → receipt. No card details are
-// requested and nothing leaves the browser.
+// Checkout: review and card → processing → confirmation. The card fields live
+// only in this component's state and are cleared on confirm and on close.
 export function UpgradeDialog({ open, onClose }) {
   useLocale()
   const [step, setStep] = useState('review')
+  const [card, setCard] = useState(EMPTY_CARD)
+  const [errors, setErrors] = useState({})
   const [, upgrade, meta] = useDemoPlan()
   const timer = useRef(null)
   useEffect(() => {
-    if (open) setStep('review')
+    if (open) {
+      setStep('review')
+      setCard(EMPTY_CARD)
+      setErrors({})
+    }
     return () => clearTimeout(timer.current)
   }, [open])
+  const close = () => {
+    setCard(EMPTY_CARD)
+    setErrors({})
+    onClose()
+  }
+  const change = (field, format) => (event) => {
+    const value = format(event.target.value)
+    setCard((current) => ({ ...current, [field]: value }))
+    setErrors((current) => ({ ...current, [field]: undefined }))
+  }
   const confirm = () => {
+    const found = checkCard(card)
+    setErrors(found)
+    if (Object.keys(found).length) return
+    // The card is not needed after the check: drop it before anything else.
+    setCard(EMPTY_CARD)
     setStep('processing')
     timer.current = setTimeout(() => {
       upgrade('pro')
@@ -169,13 +283,14 @@ export function UpgradeDialog({ open, onClose }) {
     }, DEMO_PROCESSING_MS)
   }
   const busy = step === 'processing'
+  const shown = busy ? MASKED_CARD : card
   const price = formatVnd(DEMO_PRO_PRICE_VND)
   return (
     <Modal
       open={open}
       size="md"
       busy={busy}
-      onClose={onClose}
+      onClose={close}
       title={step === 'done' ? t('ui.demo.successTitle') : t('ui.demo.checkoutTitle')}
       description={
         step === 'done'
@@ -184,12 +299,12 @@ export function UpgradeDialog({ open, onClose }) {
       }
       footer={
         step === 'done' ? (
-          <button type="button" className={btnPrimary} onClick={onClose}>
+          <button type="button" className={btnPrimary} onClick={close}>
             {t('ui.demo.done')}
           </button>
         ) : (
           <>
-            <button type="button" className={btnGhost} onClick={onClose} disabled={busy}>
+            <button type="button" className={btnGhost} onClick={close} disabled={busy}>
               {t('common.cancel')}
             </button>
             <button type="button" className={btnPrimary} onClick={confirm} disabled={busy}>
@@ -205,15 +320,13 @@ export function UpgradeDialog({ open, onClose }) {
           data-testid="demo-receipt"
           className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-lg border border-emerald-400/30 bg-emerald-400/[0.06] p-4 text-sm"
         >
-          <dt className="text-mute">{t('ui.demo.orderId')}</dt>
-          <dd className="font-mono text-ink">{meta.orderId}</dd>
           <dt className="text-mute">{t('ui.demo.plan')}</dt>
           <dd className="text-ink">Pro · {price}</dd>
           <dt className="text-mute">{t('ui.demo.validUntil')}</dt>
           <dd className="text-ink">{dateOnly(meta.expiresAt)}</dd>
         </dl>
       ) : (
-        <div className="mt-4 space-y-3">
+        <div className="mt-4 space-y-4">
           <div className="flex items-center justify-between rounded-lg border border-edge bg-elev/60 p-4">
             <div>
               <p className="text-sm font-semibold text-ink">Pro</p>
@@ -229,10 +342,45 @@ export function UpgradeDialog({ open, onClose }) {
               </li>
             ))}
           </ul>
-          <p className="flex items-start gap-2 rounded-md border border-amber-400/30 bg-amber-400/[0.07] p-2.5 text-xs text-amber-200">
-            <Icon name="info" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            {t('ui.demo.noCharge')}
-          </p>
+          <fieldset className="space-y-3 border-t border-edge pt-4" disabled={busy}>
+            <legend className="sr-only">{t('ui.demo.cardDetails')}</legend>
+            <p
+              aria-hidden="true"
+              className="flex items-center gap-2 text-sm font-semibold text-ink"
+            >
+              <Icon name="lock" className="h-4 w-4 text-mute" />
+              {t('ui.demo.cardDetails')}
+            </p>
+            <CardField
+              label={t('ui.demo.cardNumber')}
+              value={shown.number}
+              onChange={change('number', formatCardNumber)}
+              error={errors.number}
+              placeholder="4242 4242 4242 4242"
+              maxLength={19}
+              disabled={busy}
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <CardField
+                label={t('ui.demo.cardExpiry')}
+                value={shown.expiry}
+                onChange={change('expiry', formatExpiry)}
+                error={errors.expiry}
+                placeholder="MM/YY"
+                maxLength={5}
+                disabled={busy}
+              />
+              <CardField
+                label={t('ui.demo.cardCvc')}
+                value={shown.cvc}
+                onChange={change('cvc', (value) => value.replace(/\D/g, '').slice(0, 3))}
+                error={errors.cvc}
+                placeholder="123"
+                maxLength={3}
+                disabled={busy}
+              />
+            </div>
+          </fieldset>
         </div>
       )}
     </Modal>
@@ -321,12 +469,11 @@ export function DemoPlanPanel({ className = '' }) {
                   days: DEMO_PRO_DAYS,
                 })
               : t('ui.demo.freePlan', { count: DEMO_FREE_SESSIONS })}
-            <DemoTag />
           </p>
           <p className="mt-0.5 text-xs text-mute">
             {pro && meta
               ? t('ui.demo.validUntilLine', { date: dateOnly(meta.expiresAt) })
-              : t('ui.demo.uiOnly')}
+              : t('ui.demo.proDescription')}
           </p>
         </div>
       </div>
