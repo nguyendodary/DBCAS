@@ -57,6 +57,19 @@ Choose the actual smoke shard number. Preserve the run ID, head SHA, artifact an
 failed log; inspect init exit/state and timestamps alongside database health and log.
 Do not infer a root cause from duration alone. Review diagnostics before sharing.
 
+## Render demo: deploy and rollback
+
+The public demo runs from `deploy/render-free` (`main` plus `render.yaml` and `deploy/render/*`); Render deploys both services on every push to it (`autoDeployTrigger: commit`) and reports each deployment on the commit (`gh api "repos/nguyendodary/DBCAS/deployments?sha=<sha>"`, then `/deployments/<id>/statuses`). Deploy only a `main` commit whose CI passed, with the owner's confirmation:
+
+1. Check that no migration changed between the live commit and `main` (`git diff --stat <live> origin/main -- db`) and that Neon has no session in progress and empty grading and evaluation queues.
+2. Back up Neon: `pg_dump --format=custom --no-owner --no-privileges` to a file outside git, next to the other demo secrets.
+3. Merge `origin/main` into `deploy/render-free` (a normal merge commit, never a force push); `git diff --stat origin/main HEAD` must list only the Render deploy files.
+4. Push, wait for both deployments to report `success`, then run the API smoke (health, readiness, static `/api` rewrite, sign-in, one bank practice with MCQ, SQL and essay, administrator publication, result).
+
+Rollback, first the code: `git revert -m 1 <deploy merge commit>` on `deploy/render-free` and push, so Render rebuilds the previous code; or use Rollback on each service in the Render dashboard (re-enable auto-deploy afterwards if Render turned it off). Without a migration the database needs nothing; the demo-password marker in `system_setting` is ignored by older code. Restore the Neon backup only if data is damaged, with the owner's approval, and only while the API is asleep with no application connection (a running worker deadlocks `pg_restore`).
+
+Current release: tag `demo-release-20261204` (`087b1ef6`); the previous live commit is `86968546`.
+
 ## Docker readiness and flaky signals
 
 For the 15-second `docker info` failure, preserve the exact-head job log and classify
