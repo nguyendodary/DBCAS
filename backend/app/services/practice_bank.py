@@ -25,11 +25,13 @@ def canonical_question(question):
         "rubrics": [{k: getattr(r, k) for k in ("level_name", "min_score", "max_score", "criteria")} for r in question.rubrics]}
 
 
-def content_errors(question):
+def content_errors(question, *, bank=True):
+    """Bank items need a Vietnamese translation; learner practice items are written
+    in the session language and are never served to anyone else."""
     translated = next((t for t in question.translations if t.locale == "vi" and translation_is_current(question, t)), None)
     vi = {k: getattr(translated, k) for k in ("prompt", "explanation", "option_texts", "rubrics")} if translated else None
     errors = question_problems(canonical_question(question), vietnamese=vi)
-    if question.original_locale != "vi" and vi is None:
+    if bank and question.original_locale != "vi" and vi is None:
         errors.append("Vietnamese translation required")
     return errors
 
@@ -110,7 +112,8 @@ def _build_bank_catalog(db, *, writable=False):
 
 
 def _persist(db, item, learner, origin):
-    q = Question(question_type=item["question_type"], prompt=item["prompt"], original_locale="vi",
+    q = Question(question_type=item["question_type"], prompt=item["prompt"],
+        original_locale=item.get("original_locale", "vi"),
         reference_answer=item["reference_answer"], explanation=item["explanation"],
         source_refs=[{"url": url, "version": "18"} for url in item["source_refs"]],
         difficulty_level=item["difficulty_level"], points=Decimal(item["points"]),
@@ -125,7 +128,7 @@ def _persist(db, item, learner, origin):
     db.add_all([Rubric(question_id=q.question_id, **rubric) for rubric in item["rubrics"]])
     db.flush()
     result = QuestionRepository(db).get_detail(q.question_id)
-    if content_errors(result):
+    if content_errors(result, bank=False):
         raise AppError(500, "generation_integrity", "Không thể lưu câu hỏi hợp lệ. Hãy thử lại.")
     return result
 
