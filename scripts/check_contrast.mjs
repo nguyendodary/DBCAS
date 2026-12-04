@@ -159,13 +159,15 @@ function check(label, foreground, background, minimum, note = '') {
   console.log(`  ${pass ? 'PASS' : 'FAIL'} ${label}: ${ratio.toFixed(2)}:1${note}`)
 }
 
-// Light theme structure: white cards must stand apart from the page canvas, and
-// form-control borders (--border-strong) must reach 3:1 on every surface
-// (WCAG 2.2 SC 1.4.11). The dark theme's control borders are tracked separately.
-{
-  const values = themes.light
-  console.log('\nlight structure')
-  check('surface on bg (card vs page)', values.surface, values.bg, 1.05, ' (separation 1.05:1)')
+// Theme structure: form-control borders (--border-strong) must reach 3:1 on
+// every surface (WCAG 2.2 SC 1.4.11), and in the light theme white cards must
+// stand apart from the page canvas.
+for (const theme of ['dark', 'light']) {
+  const values = themes[theme]
+  console.log(`\n${theme} structure`)
+  if (theme === 'light') {
+    check('surface on bg (card vs page)', values.surface, values.bg, 1.05, ' (separation 1.05:1)')
+  }
   for (const background of surfaces) {
     check(`border-strong on ${background}`, values['border-strong'], values[background], 3, ' (control 3:1)')
   }
@@ -176,11 +178,13 @@ function check(label, foreground, background, minimum, note = '') {
 // the brightest 10 % of the hero photo behind its text, sampled in the browser
 // on 2026-12-04 (relative luminance 0.56). That text must reach 4.5:1 (3:1 for
 // the large page title) over that pixel under the thinnest stop of the light
-// --animated-media-overlay. The dark theme's hero uses theme tokens under a
-// 72-84 % overlay and was measured in the browser instead (subtitle 4.9:1 or
-// more on 2026-12-04); this model is stricter than that measurement.
+// --animated-media-overlay. The dark theme's hero uses theme tokens under its
+// own 72-84 % overlay and is checked the same way.
 const REFERENCE_PHOTO_PIXEL = [198, 198, 198]
 const heroText = {
+  dark: [
+    [":root:not([data-theme='light']) .page-hero .hero-sub", 4.5],
+  ],
   light: [
     [":root[data-theme='light'] .hero-photo-inner h1", 3],
     [":root[data-theme='light'] .page-hero .hero-sub", 4.5],
@@ -201,7 +205,7 @@ function ruleColor(selector, theme) {
   return resolved
 }
 
-for (const [theme, selector] of [['light', ":root[data-theme='light'] {"]]) {
+for (const [theme, selector] of [['dark', ':root {'], ['light', ":root[data-theme='light'] {"]]) {
   const overlay = block(selector).match(/--animated-media-overlay:\s*linear-gradient\(([\s\S]*?)\);/)
   if (!overlay) throw new Error(`Missing ${theme} --animated-media-overlay`)
   const stops = [...overlay[1].matchAll(/rgb\(\s*(\d+)\s+(\d+)\s+(\d+)\s*\/\s*([\d.]+)\s*\)/g)].map(
@@ -215,6 +219,29 @@ for (const [theme, selector] of [['light', ":root[data-theme='light'] {"]]) {
   for (const [rule, minimum] of heroText[theme]) {
     check(rule, ruleColor(rule, theme), pixel, minimum)
   }
+}
+
+// The landing stays a dark photo surface in light mode too: its header icon
+// buttons and every stop of the title gradient must reach 3:1 over the same
+// bright photo pixel under the thinnest light overlay stop.
+{
+  const light = block(":root[data-theme='light'] {")
+  const overlay = light.match(/--animated-media-overlay:\s*linear-gradient\(([\s\S]*?)\);/)
+  const stops = [...overlay[1].matchAll(/rgb\(\s*(\d+)\s+(\d+)\s+(\d+)\s*\/\s*([\d.]+)\s*\)/g)].map(
+    (stop) => [Number(stop[1]), Number(stop[2]), Number(stop[3]), Number(stop[4])],
+  )
+  const thinnest = stops.reduce((low, stop) => (stop[3] < low[3] ? stop : low))
+  const photo = REFERENCE_PHOTO_PIXEL.map((value, index) => thinnest[index] * thinnest[3] + value * (1 - thinnest[3]))
+  const button = block(":root[data-theme='light'] .landing-header .header-icon-button {")
+  const glass = button.match(/background:\s*rgb\(\s*(\d+)\s+(\d+)\s+(\d+)\s*\/\s*([\d.]+)\s*\)/)
+  if (!glass) throw new Error('Missing light landing header icon background (rgb with alpha)')
+  const behindIcon = hex(photo.map((value, index) => Number(glass[index + 1]) * Number(glass[4]) + value * (1 - Number(glass[4]))))
+  console.log(`\nlight landing (photo pixel ${hex(photo)}, icon button background ${behindIcon})`)
+  check('landing header icon', ruleColor(":root[data-theme='light'] .landing-header .header-icon-button", 'light'), behindIcon, 3)
+  const title = block(":root[data-theme='light'] .landing-title {").match(/background-image:\s*linear-gradient\(([^;]*)\);/)
+  if (!title) throw new Error('Missing light landing title gradient')
+  const titleStops = [...title[1].matchAll(/#[0-9a-f]{6}\b|var\(--([\w-]+)\)/gi)].map((stop) => (stop[1] ? themes.light[stop[1]] : stop[0]))
+  for (const stop of titleStops) check(`landing title gradient stop ${stop}`, stop, hex(photo), 3)
 }
 
 // Admin pages put their title and description directly on a photo (.page-photo).
