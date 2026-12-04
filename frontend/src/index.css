@@ -248,6 +248,10 @@
     color-scheme: light;
     --bg: #ffffff;
     --media-veil: rgb(255 255 255 / 0.18);
+    /* Admin page titles and descriptions sit directly on the photo, so the
+       light veil must keep even --text-faint at 4.5:1 over a black pixel
+       (checked by scripts/check_contrast.mjs). */
+    --page-photo-veil: rgb(255 255 255 / 0.95);
     --animated-media-overlay: linear-gradient(
       180deg,
       rgb(7 7 8 / 0.42) 0%,
@@ -855,7 +859,12 @@
     pointer-events: none;
   }
   .page-photo {
-    background-image: linear-gradient(var(--media-veil), var(--media-veil)), var(--page-img);
+    background-image:
+      linear-gradient(
+        var(--page-photo-veil, var(--media-veil)),
+        var(--page-photo-veil, var(--media-veil))
+      ),
+      var(--page-img);
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
