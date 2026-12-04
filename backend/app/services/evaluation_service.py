@@ -382,14 +382,16 @@ def _view(db, learner_id, session_id=None, *, admin=False, retry=False):
         session = AssessmentRepository(db).lock_session(session.session_id)
     row, data, pending = ensure(db, learner_id, session_id)
     # A stale worker is safely recoverable, even after a process restart. A
-    # provider call that still holds its lease is left alone, also on an
-    # explicit retry: a real model can take longer than a template, and its
-    # analysis must not be replaced by the rules (for an AI-official test the
-    # rules' essay score would become the official one).
+    # provider call that still holds its lease is left alone: a real model can
+    # take longer than a template and must not be replaced by the rules.
     now = datetime.now(timezone.utc)
     leased = row.status == "processing" and row.lease_until is not None and row.lease_until > now
-    stale = (now - row.updated_at).total_seconds() > STALE_EVALUATION_SECONDS
-    force = row.status != "ready" and not leased and (retry or stale)
+    stale = (now - row.updated_at).total_seconds() > STALE_EVALUATION_SECONDS and not leased
+    # An explicit retry stays the learner's bounded way out of a hung provider,
+    # except on an AI-official test: its score is published without a human,
+    # so a retry there must not swap a leased provider analysis for the rules.
+    protected = leased and session is not None and is_ai_official(session)
+    force = row.status != "ready" and not protected and (retry or stale)
     if force:
         db.commit()
         process_one(db, force_id=row.evaluation_id, force_fallback=True)

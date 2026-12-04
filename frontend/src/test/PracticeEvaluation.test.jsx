@@ -99,6 +99,8 @@ it('shows loading, automatically refreshes and renders per-question feedback', a
   renderEvaluation()
   expect(screen.getByText('Loading…')).toBeInTheDocument()
   expect(await screen.findByText('The AI is analysing your work')).toBeInTheDocument()
+  // Practice keeps Retry as the way out of a hung provider.
+  expect(screen.getByRole('button', { name: /Retry/i })).toBeInTheDocument()
   expect(await screen.findByText('Câu trả lời đúng.', {}, { timeout: 3000 })).toBeInTheDocument()
   // one evaluation fetch, one session-result-kind fetch, then the bounded poll
   expect(api.get).toHaveBeenCalledTimes(3)
@@ -123,7 +125,7 @@ it('shows real grading progress and one final score, never a partial one', async
   expect(await screen.findByText(/\(1\/3 questions\)/)).toBeInTheDocument()
   expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '23')
   expect(screen.queryByText(/%$/)).not.toBeInTheDocument()
-  // A retry would replace the running AI analysis with the rule-based result.
+  // An AI-official result: a retry would publish the rule-based fallback.
   expect(screen.queryByRole('button', { name: /Retry/i })).not.toBeInTheDocument()
   expect(api.post).not.toHaveBeenCalled()
   expect(await screen.findByText('Câu trả lời đúng.', {}, { timeout: 3000 })).toBeVisible()

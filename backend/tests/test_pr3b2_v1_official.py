@@ -15,6 +15,7 @@ from app.models import (
     AssessmentSession,
     Attempt,
     AttemptRubricCriterion,
+    EvaluationRecord,
     SessionResultCriterionScore,
     SessionResultPublication,
     SessionResultVersion,
@@ -131,6 +132,38 @@ def test_unscored_essay_waits_in_the_analysis_stage(client, db_session):
     _settle(db_session)
     ready = client.get(f"/api/v1/evaluations/attempts/{sid}", headers=headers(learner)).json()
     assert ready["status"] == "ready" and ready["result_version"] == 1
+
+
+def test_retry_keeps_a_running_official_analysis(client, db_session):
+    """An AI-official score is published without a human: a retry must not
+    swap a provider analysis that still holds its lease for the rules."""
+    def with_essay(concepts):
+        return {**_fixed_payload(concepts),
+                "question_count": 1,
+                "question_mix": {"mcq": 0, "sql": 0, "essay": 1},
+                "difficulties": ["MEDIUM"]}
+
+    learner, sid, _ = _finalize_fixed(client, db_session, payload=with_essay, settle=False)
+    path = f"/api/v1/evaluations/attempts/{sid}"
+    assert client.get(path, headers=headers(learner)).status_code == 200
+    record = db_session.scalar(select(EvaluationRecord).where(EvaluationRecord.session_id == sid))
+    record.status, record.lease_until = "processing", datetime.now(timezone.utc) + timedelta(seconds=120)
+    db_session.commit()
+
+    running = client.post(path + "/retry", headers=headers(learner))
+    assert running.status_code == 200, running.text
+    assert running.json()["status"] in ("pending", "processing")
+    db_session.expire_all()
+    kept = db_session.get(EvaluationRecord, record.evaluation_id)
+    assert kept.status == "processing" and kept.payload is None
+    assert db_session.get(AssessmentSession, sid).current_result_version_id is None
+
+    # Once the lease has lapsed the worker is gone: a retry recovers as before.
+    kept.lease_until = datetime.now(timezone.utc) - timedelta(seconds=1)
+    db_session.commit()
+    recovered = client.post(path + "/retry", headers=headers(learner))
+    assert recovered.status_code == 200, recovered.text
+    assert recovered.json()["status"] == "ready"
 
 
 def test_finalize_creates_v1_official_and_pointer(client, db_session):

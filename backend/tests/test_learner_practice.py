@@ -957,8 +957,9 @@ def test_late_worker_cannot_overwrite_an_evaluation_recovered_by_retry(client, d
     assert record.status == "ready" and record.payload["evaluation"]["summary"] == "Newer completed evaluation"
 
 
-def test_retry_leaves_a_running_ai_analysis_alone(client, db_session):
-    """A retry must not swap a leased provider analysis for the rules."""
+def test_practice_retry_still_ends_a_hung_provider(client, db_session):
+    """Practice keeps Retry as the bounded way out of a provider that holds
+    its lease; an administrator still releases the fallback result."""
     from datetime import datetime, timedelta, timezone
     _, learner, concepts = fixture(db_session)
     payload = selection(concepts)
@@ -970,17 +971,6 @@ def test_retry_leaves_a_running_ai_analysis_alone(client, db_session):
     record = db_session.scalar(select(EvaluationRecord).where(EvaluationRecord.session_id == state["session_id"]))
     record.status, record.lease_until = "processing", datetime.now(timezone.utc) + timedelta(seconds=120)
     db_session.commit()
-
-    running = client.post(path + "/retry", headers=headers(learner))
-    assert running.status_code == 200, running.text
-    assert running.json()["status"] in ("pending", "processing")
-    db_session.expire_all()
-    kept = db_session.get(EvaluationRecord, record.evaluation_id)
-    assert kept.status == "processing" and kept.payload is None
-
-    # Once the lease has lapsed the worker is gone: a retry recovers as before.
-    db_session.get(EvaluationRecord, record.evaluation_id).lease_until = datetime.now(timezone.utc) - timedelta(seconds=1)
-    db_session.commit()
-    recovered = client.post(path + "/retry", headers=headers(learner))
-    assert recovered.status_code == 200, recovered.text
-    assert recovered.json()["status"] in ("ready", "provisional")
+    retried = client.post(path + "/retry", headers=headers(learner))
+    assert retried.status_code == 200, retried.text
+    assert retried.json()["status"] in ("ready", "provisional")
