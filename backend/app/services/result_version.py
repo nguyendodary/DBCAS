@@ -353,10 +353,15 @@ def official_progress(db, session, row=None):
     attempts = list(db.scalars(
         select(Attempt).where(Attempt.session_id == session.session_id)))
     waiting = [a for a in attempts if _awaits_grading(a)]
+    # In a learner-defined paper the evaluator scores the essays during the AI
+    # analysis, so an unscored essay belongs to that stage, not to grading.
+    learner_defined = bool((session.config_snapshot or {}).get("learner_defined"))
+    grading = [a for a in waiting
+               if not (learner_defined and question_view(a).question_type == "essay")]
     if row is None:
         from .evaluation_service import ensure
         row, _, _ = ensure(db, session.learner_id, session.session_id)
-    if waiting:
+    if grading:
         ai_step = "queued"
     elif row.status == "ready":
         ai_step = "done"
@@ -365,9 +370,10 @@ def official_progress(db, session, row=None):
     else:
         ai_step = "queued"
     return {
-        "stage": "grading" if waiting else ("publishing" if ai_step == "done" else "analysis"),
+        "stage": "grading" if grading else (
+            "publishing" if ai_step == "done" and not waiting else "analysis"),
         "answers_total": len(attempts),
-        "graded": len(attempts) - len(waiting),
+        "graded": len(attempts) - len(grading),
         "ai_step": ai_step,
     }
 

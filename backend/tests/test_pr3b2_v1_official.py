@@ -112,6 +112,27 @@ def test_official_result_waits_for_grading_and_analysis(client, db_session):
     assert Decimal(ready["score"]["earned"]) == version.total_score
 
 
+def test_unscored_essay_waits_in_the_analysis_stage(client, db_session):
+    """The evaluator scores a learner-defined essay, so it is not shown as
+    automatic grading that never finishes."""
+    def with_essay(concepts):
+        return {**_fixed_payload(concepts),
+                "question_count": 1,
+                "question_mix": {"mcq": 0, "sql": 0, "essay": 1},
+                "difficulties": ["MEDIUM"]}
+
+    learner, sid, _ = _finalize_fixed(client, db_session, payload=with_essay, settle=False)
+    view = client.get(f"/api/v1/evaluations/attempts/{sid}", headers=headers(learner))
+    assert view.status_code == 200, view.text
+    progress = view.json()["progress"]
+    assert progress["stage"] == "analysis" and progress["ai_step"] in ("queued", "running")
+    assert progress["graded"] == progress["answers_total"] == 1
+
+    _settle(db_session)
+    ready = client.get(f"/api/v1/evaluations/attempts/{sid}", headers=headers(learner)).json()
+    assert ready["status"] == "ready" and ready["result_version"] == 1
+
+
 def test_finalize_creates_v1_official_and_pointer(client, db_session):
     _, sid, body = _finalize_fixed(client, db_session)
     session = db_session.get(AssessmentSession, sid)
