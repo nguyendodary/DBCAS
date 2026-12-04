@@ -246,17 +246,22 @@
 
   :root[data-theme='light'] {
     color-scheme: light;
-    --bg: #ffffff;
+    /* A light neutral page canvas, so white cards (--surface) stand apart
+       from the page instead of white on white. */
+    --bg: #f2f4f1;
     --media-veil: rgb(255 255 255 / 0.18);
     /* Admin page titles and descriptions sit directly on the photo, so the
-       light veil must keep even --text-faint at 4.5:1 over a black pixel
-       (checked by scripts/check_contrast.mjs). */
-    --page-photo-veil: rgb(255 255 255 / 0.95);
+       light veil (tinted like the canvas) must keep even --text-faint at 4.5:1
+       over a black pixel (checked by scripts/check_contrast.mjs). */
+    --page-photo-veil: rgb(242 244 241 / 0.95);
+    /* The learner hero, its video and the landing stay dark photo surfaces
+       with light text in light mode. The overlay keeps that text at 4.5:1 over
+       the brightest photo areas behind it (checked by scripts/check_contrast.mjs). */
     --animated-media-overlay: linear-gradient(
       180deg,
-      rgb(7 7 8 / 0.42) 0%,
-      rgb(7 7 8 / 0.26) 48%,
-      rgb(7 7 8 / 0.42) 100%
+      rgb(7 7 8 / 0.64) 0%,
+      rgb(7 7 8 / 0.58) 48%,
+      rgb(7 7 8 / 0.66) 100%
     );
     --success-surface: #e6f1e8;
     --warning-surface: #f5efdf;
@@ -265,12 +270,14 @@
     --surface-elevated: #f9faf7;
     --surface-muted: #edf0ec;
     --surface-sidebar: #f4f6f2;
-    --border: #d1d7d2;
-    --border-strong: #adb8b1;
+    --border: #c8cec9;
+    /* Form-control boundary (inputs, selects, ghost buttons): 3:1 on every
+       light surface, WCAG 2.2 SC 1.4.11. */
+    --border-strong: #808a84;
     --text: #17201c;
-    --text-muted: #35413b;
-    --text-subtle: #46534c;
-    --text-faint: #536159;
+    --text-muted: #2c3732;
+    --text-subtle: #3a463f;
+    --text-faint: #47544d;
     --text-disabled: #626e67;
     --primary: #0e6f7c;
     --primary-hover: #0a5864;
@@ -3788,6 +3795,12 @@
   color: #67e8f9;
 }
 
+/* Hero badges (for example DEMO) keep light-theme token text, which is dark,
+   so they get the card surface instead of sitting on the dark photo. */
+:root[data-theme='light'] .page-hero .ring-inset {
+  background-color: var(--surface);
+}
+
 :root[data-theme='light'] .hero-photo-inner > .mb-7 > div:first-child p {
   color: #cbd5e1;
 }
@@ -3823,6 +3836,12 @@
    the landing header always sits on the dark photo surface. */
 :root[data-theme='light'] .landing-header .brand-wordmark {
   background-image: linear-gradient(105deg, #f8fafc 0%, #cffafe 68%, var(--primary) 100%);
+}
+
+/* The tagline mixes --text-subtle into its colour, which is dark in light
+   mode; the landing header always sits on the dark photo surface. */
+:root[data-theme='light'] .landing-header .brand-logo-tagline {
+  color: #a5f3fc;
 }
 
 :root[data-theme='light'] .landing-header .header-icon-button {
