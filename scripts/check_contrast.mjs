@@ -43,6 +43,10 @@ function luminance(hex) {
   return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
 }
 
+function hex(channels) {
+  return `#${channels.map((value) => Math.round(value).toString(16).padStart(2, '0')).join('')}`
+}
+
 function contrast(foreground, background) {
   const a = luminance(foreground)
   const b = luminance(background)
@@ -147,14 +151,81 @@ for (const [name, values] of Object.entries(themes)) {
   }
 }
 
+function check(label, foreground, background, minimum, note = '') {
+  checked += 1
+  const ratio = contrast(foreground, background)
+  const pass = ratio >= minimum
+  if (!pass) failed += 1
+  console.log(`  ${pass ? 'PASS' : 'FAIL'} ${label}: ${ratio.toFixed(2)}:1${note}`)
+}
+
+// Light theme structure: white cards must stand apart from the page canvas, and
+// form-control borders (--border-strong) must reach 3:1 on every surface
+// (WCAG 2.2 SC 1.4.11). The dark theme's control borders are tracked separately.
+{
+  const values = themes.light
+  console.log('\nlight structure')
+  check('surface on bg (card vs page)', values.surface, values.bg, 1.05, ' (separation 1.05:1)')
+  for (const background of surfaces) {
+    check(`border-strong on ${background}`, values['border-strong'], values[background], 3, ' (control 3:1)')
+  }
+}
+
+// In light mode the learner hero (.hero-photo), its video and the landing stay
+// dark photo surfaces with fixed light text colours. REFERENCE_PHOTO_PIXEL is
+// the brightest 10 % of the hero photo behind its text, sampled in the browser
+// on 2026-12-04 (relative luminance 0.56). That text must reach 4.5:1 (3:1 for
+// the large page title) over that pixel under the thinnest stop of the light
+// --animated-media-overlay. The dark theme's hero uses theme tokens under a
+// 72-84 % overlay and was measured in the browser instead (subtitle 4.9:1 or
+// more on 2026-12-04); this model is stricter than that measurement.
+const REFERENCE_PHOTO_PIXEL = [198, 198, 198]
+const heroText = {
+  light: [
+    [":root[data-theme='light'] .hero-photo-inner h1", 3],
+    [":root[data-theme='light'] .page-hero .hero-sub", 4.5],
+    [":root[data-theme='light'] .page-hero .eyebrow", 4.5],
+    [":root[data-theme='light'] .hero-photo-inner > .mb-7 > div:first-child p", 4.5],
+  ],
+}
+
+function ruleColor(selector, theme) {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = css.match(new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`))
+  if (!match) throw new Error(`Missing rule ${selector}`)
+  const value = match[1].match(/(?:^|[;{\s])color:\s*([^;]+);/)?.[1].trim()
+  if (!value) throw new Error(`Rule ${selector} sets no color`)
+  const token = value.match(/^var\(--([\w-]+)\)$/)
+  const resolved = token ? themes[theme][token[1]] : value
+  if (!/^#[0-9a-f]{6}$/i.test(resolved ?? '')) throw new Error(`Cannot resolve ${selector} color ${value}`)
+  return resolved
+}
+
+for (const [theme, selector] of [['light', ":root[data-theme='light'] {"]]) {
+  const overlay = block(selector).match(/--animated-media-overlay:\s*linear-gradient\(([\s\S]*?)\);/)
+  if (!overlay) throw new Error(`Missing ${theme} --animated-media-overlay`)
+  const stops = [...overlay[1].matchAll(/rgb\(\s*(\d+)\s+(\d+)\s+(\d+)\s*\/\s*([\d.]+)\s*\)/g)].map(
+    (stop) => [Number(stop[1]), Number(stop[2]), Number(stop[3]), Number(stop[4])],
+  )
+  if (!stops.length) throw new Error(`${theme} --animated-media-overlay has no rgb stops`)
+  const thinnest = stops.reduce((low, stop) => (stop[3] < low[3] ? stop : low))
+  const alpha = thinnest[3]
+  const pixel = hex(REFERENCE_PHOTO_PIXEL.map((value, index) => thinnest[index] * alpha + value * (1 - alpha)))
+  console.log(`\n${theme} hero photo (bright photo pixel under a ${Math.round(alpha * 100)} % overlay = ${pixel})`)
+  for (const [rule, minimum] of heroText[theme]) {
+    check(rule, ruleColor(rule, theme), pixel, minimum)
+  }
+}
+
 // Admin pages put their title and description directly on a photo (.page-photo).
 // The worst photo pixel is black, so text must pass over black under the veil.
 {
   const light = block(":root[data-theme='light'] {")
-  const match = light.match(/--page-photo-veil:\s*rgb\(\s*255\s+255\s+255\s*\/\s*([\d.]+)\s*\)/)
-  if (!match) throw new Error('Missing light --page-photo-veil (white with alpha)')
-  const level = Math.round(Number(match[1]) * 255)
-  const worst = `#${level.toString(16).padStart(2, '0').repeat(3)}`
+  const match = light.match(
+    /--page-photo-veil:\s*rgb\(\s*(\d+)\s+(\d+)\s+(\d+)\s*\/\s*([\d.]+)\s*\)/,
+  )
+  if (!match) throw new Error('Missing light --page-photo-veil (rgb with alpha)')
+  const worst = hex([1, 2, 3].map((index) => Number(match[index]) * Number(match[4])))
   console.log(`\nlight admin photo (black pixel under the veil = ${worst})`)
   for (const foreground of ['text', 'text-muted', 'text-subtle', 'text-faint', 'primary', 'danger-text']) {
     const value = themes.light[foreground]
