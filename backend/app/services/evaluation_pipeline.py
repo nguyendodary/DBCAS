@@ -78,26 +78,81 @@ def essay_proposal(item):
     return float((Decimal(str(item["points"])) * Decimal(str(ratio))).quantize(Decimal(".01"), rounding=ROUND_HALF_UP))
 
 
-def _concept_notes(concept_context):
+# Rule-based feedback follows the session language (User Story LN-11). Vietnamese
+# stays the default so callers without a session keep their previous output.
+RULE_TEXT = {
+    "vi": {
+        "uncovered": "Chưa có câu hỏi phù hợp để đánh giá khái niệm này.",
+        "uncovered_next": "Bổ sung câu hỏi hoặc chọn lại khái niệm ở lần luyện sau.",
+        "below": "Tỷ lệ đạt {pct:.2f}% thấp hơn mục tiêu {target:.2f}%.",
+        "below_next": "Ôn lại khái niệm và làm thêm câu hỏi có bằng chứng.",
+        "met": "Tỷ lệ đạt {pct:.2f}% đạt mục tiêu.",
+        "full": "Đã đạt điểm tối đa theo kết quả chấm.",
+        "not_full": "Đối chiếu câu trả lời với đáp án và rubric; luyện lại phần chưa đạt.",
+        "essay_note": " Điểm tự luận theo quy tắc chỉ là đề xuất, cần đối chiếu rubric.",
+        "trend": "Điểm bài đầu {first:.2f}%, bài gần nhất {last:.2f}% (chênh lệch {delta:+.2f} điểm phần trăm).",
+        "summary": "Đã tổng hợp {count} bài. {correct}/{total} câu trong dữ liệu chi tiết đạt điểm tối đa. "
+                   "Đánh giá dự phòng theo quy tắc; chưa xác nhận chất lượng bởi mô hình thực.",
+        "strength": "Có bằng chứng đạt điểm tối đa ở {correct} câu.",
+        "strength_none": "Đã hoàn thành bài và có dữ liệu để bắt đầu ôn tập.",
+        "weakness": "Cần rà soát {missed} câu chưa đạt tối đa.",
+        "weakness_none": "Tiếp tục kiểm tra khả năng vận dụng ở bài khác.",
+        "suggestion": "Mở từng câu chưa đạt, đối chiếu đáp án và làm lại với dữ liệu khác.",
+        "path": ["Ôn khái niệm có tỷ lệ thấp trong bảng CLO/chủ đề.", "Luyện từ Dễ đến Vừa rồi Khó, sau đó làm bài mới."],
+        "recurring": "{concept}: chưa đạt điểm tối đa ở {attempts} bài, cần luyện lại.",
+        "weak": "{label}: tỷ lệ điểm {pct:.2f}%.",
+        "step": "Bước {n}: ôn {label}, làm một bài mới và đối chiếu lỗi còn lặp lại.",
+    },
+    "en": {
+        "uncovered": "No suitable question was available to assess this concept.",
+        "uncovered_next": "Add questions or choose this concept again in the next practice.",
+        "below": "Score rate {pct:.2f}% is below the {target:.2f}% target.",
+        "below_next": "Review the concept and answer more questions that give evidence.",
+        "met": "Score rate {pct:.2f}% meets the target.",
+        "full": "Full marks according to the grading result.",
+        "not_full": "Compare your answer with the answer key and rubric; practise the part you missed.",
+        "essay_note": " The rule-based essay score is only a proposal and must be checked against the rubric.",
+        "trend": "First test {first:.2f}%, latest test {last:.2f}% (change {delta:+.2f} percentage points).",
+        "summary": "Summarised {count} test(s). {correct}/{total} questions in the detailed data have full marks. "
+                   "Rule-based fallback evaluation; its quality has not been confirmed by a real model.",
+        "strength": "Full marks are evidenced on {correct} question(s).",
+        "strength_none": "The test is complete and provides data to start revising.",
+        "weakness": "Review the {missed} question(s) without full marks.",
+        "weakness_none": "Keep checking how you apply the concepts in another test.",
+        "suggestion": "Open each question without full marks, compare it with the answer key and redo it with other data.",
+        "path": ["Review the concepts with low rates in the CLO/topic table.", "Practise from Easy to Medium to Hard, then take a new test."],
+        "recurring": "{concept}: no full marks in {attempts} test(s); practise it again.",
+        "weak": "{label}: score rate {pct:.2f}%.",
+        "step": "Step {n}: review {label}, take a new test and check which mistakes repeat.",
+    },
+}
+
+
+def feedback_locale(locale):
+    return "en" if str(locale or "").lower().startswith("en") else "vi"
+
+
+def _concept_notes(concept_context, text=RULE_TEXT["vi"]):
     notes = []
     for item in concept_context:
         pct, target = item.get("competency_pct"), item.get("target_pct")
         covered = item.get("covered", True)
         strength = weakness = recommendation = None
         if not covered or pct is None:
-            weakness = "Chưa có câu hỏi phù hợp để đánh giá khái niệm này."
-            recommendation = "Bổ sung câu hỏi hoặc chọn lại khái niệm ở lần luyện sau."
+            weakness = text["uncovered"]
+            recommendation = text["uncovered_next"]
         elif target is not None and float(pct) < float(target):
-            weakness = f"Tỷ lệ đạt {float(pct):.2f}% thấp hơn mục tiêu {float(target):.2f}%."
-            recommendation = "Ôn lại khái niệm và làm thêm câu hỏi có bằng chứng."
+            weakness = text["below"].format(pct=float(pct), target=float(target))
+            recommendation = text["below_next"]
         else:
-            strength = f"Tỷ lệ đạt {float(pct):.2f}% đạt mục tiêu."
+            strength = text["met"].format(pct=float(pct))
         notes.append({"concept_id": item["concept_id"], "strength": strength,
                       "weakness": weakness, "recommendation": recommendation})
     return notes
 
 
-def rule_evaluation(data, concept_context=()):
+def rule_evaluation(data, concept_context=(), locale="vi"):
+    text = RULE_TEXT[feedback_locale(locale)]
     data = deepcopy(data)
     # Pending essays are proposed here; comments must use those same points.
     for item in data.get("items", []):
@@ -120,39 +175,36 @@ def rule_evaluation(data, concept_context=()):
         correct += full
         essay = item["type"] == "essay"
         comments.append(dict(attempt_id=item["attempt_id"], question_id=item["question_id"],
-            comment=("Đã đạt điểm tối đa theo kết quả chấm." if full else
-                     "Đối chiếu câu trả lời với đáp án và rubric; luyện lại phần chưa đạt.") +
-                    (" Điểm tự luận theo quy tắc chỉ là đề xuất, cần đối chiếu rubric." if essay else ""),
+            comment=(text["full"] if full else text["not_full"]) + (text["essay_note"] if essay else ""),
             essay_score_proposal=essay_proposal(item) if essay else None))
     count = data.get("attempt_count", 1)
     trend = None
     history = data.get("history", [])
     if count >= 2:
         first, last = float(history[0].get("percentage", 0)), float(history[-1].get("percentage", 0))
-        trend = f"Điểm bài đầu {first:.2f}%, bài gần nhất {last:.2f}% (chênh lệch {last-first:+.2f} điểm phần trăm)."
-    result = dict(summary=f"Đã tổng hợp {count} bài. {correct}/{total} câu trong dữ liệu chi tiết đạt điểm tối đa. "
-                          "Đánh giá dự phòng theo quy tắc; chưa xác nhận chất lượng bởi mô hình thực.",
+        trend = text["trend"].format(first=first, last=last, delta=last - first)
+    result = dict(summary=text["summary"].format(count=count, correct=correct, total=total),
         question_comments=comments,
-        concepts=_concept_notes(concept_context),
-        strengths=[f"Có bằng chứng đạt điểm tối đa ở {correct} câu." if correct else "Đã hoàn thành bài và có dữ liệu để bắt đầu ôn tập."],
-        weaknesses=[f"Cần rà soát {total-correct} câu chưa đạt tối đa." if total > correct else "Tiếp tục kiểm tra khả năng vận dụng ở bài khác."],
-        suggestions=["Mở từng câu chưa đạt, đối chiếu đáp án và làm lại với dữ liệu khác."],
-        learning_path=["Ôn khái niệm có tỷ lệ thấp trong bảng CLO/chủ đề.", "Luyện từ Dễ đến Vừa rồi Khó, sau đó làm bài mới."],
+        concepts=_concept_notes(concept_context, text),
+        strengths=[text["strength"].format(correct=correct) if correct else text["strength_none"]],
+        weaknesses=[text["weakness"].format(missed=total - correct) if total > correct else text["weakness_none"]],
+        suggestions=[text["suggestion"]],
+        learning_path=list(text["path"]),
         trend=trend)
     recurring = data.get("recurring_weaknesses", [])
     weak = sorted((item for rows in data.get("dimensions", {}).values() for item in rows if item["percentage"] < 70), key=lambda item: (item["percentage"], item["label"]))
     if recurring:
-        result["weaknesses"] = [f"{item['concept']}: chưa đạt điểm tối đa ở {item['attempts']} bài, cần luyện lại." for item in recurring[:8]]
+        result["weaknesses"] = [text["recurring"].format(concept=item["concept"], attempts=item["attempts"]) for item in recurring[:8]]
     elif weak:
-        result["weaknesses"] = [f"{item['label']}: tỷ lệ điểm {item['percentage']:.2f}%." for item in weak[:8]]
+        result["weaknesses"] = [text["weak"].format(label=item["label"], pct=item["percentage"]) for item in weak[:8]]
     if weak:
-        result["learning_path"] = [f"Bước {i+1}: ôn {item['label']}, làm một bài mới và đối chiếu lỗi còn lặp lại." for i, item in enumerate(weak[:5])]
+        result["learning_path"] = [text["step"].format(n=i + 1, label=item["label"]) for i, item in enumerate(weak[:5])]
     return validate_evaluation(result, data, concept_context)
 
 
-def evaluate(data, llm=None, *, settings=None, force_fallback=False, concept_context=()):
+def evaluate(data, llm=None, *, settings=None, force_fallback=False, concept_context=(), locale="vi"):
     data = sanitize_data(data)  # prompt data, prompt hash and wire content stay identical
-    prompt = build_prompt(data, concept_context=concept_context)
+    prompt = build_prompt(data, concept_context=concept_context, locale=locale)
     started = time.monotonic()
     fallback, status, reason = True, "rules", "not_configured"
     try:
@@ -171,11 +223,11 @@ def evaluate(data, llm=None, *, settings=None, force_fallback=False, concept_con
             result = validate_evaluation(result, data, concept_context)
             fallback, status, reason = False, "ok", None
         elif force_fallback:
-            result, reason = rule_evaluation(data, concept_context), "forced"
+            result, reason = rule_evaluation(data, concept_context, locale), "forced"
         else:
-            result = rule_evaluation(data, concept_context)
+            result = rule_evaluation(data, concept_context, locale)
     except Exception as exc:
-        result, status, reason = rule_evaluation(data, concept_context), "provider_or_validation_failed", failure_reason(exc)
+        result, status, reason = rule_evaluation(data, concept_context, locale), "provider_or_validation_failed", failure_reason(exc)
     LOG.info("ai_call role=evaluator hash=%s duration_ms=%d status=%s fallback=%s reason=%s",
              prompt.prompt_hash, (time.monotonic() - started) * 1000, status, fallback, reason or "-")
     return {"evaluation": result, "prompt_hash": prompt.prompt_hash,

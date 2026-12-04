@@ -20,7 +20,7 @@ export default function ServerWakeNotice() {
   return (
     <div
       role="status"
-      className="fixed inset-x-0 top-0 z-[60] flex justify-center px-3 pt-3 motion-safe:animate-pulse"
+      className="pointer-events-none fixed inset-x-0 top-0 z-[60] flex justify-center px-3 pt-3 motion-safe:animate-pulse"
     >
       <p className="max-w-xl rounded-xl border border-amber-400/60 bg-panel px-4 py-2 text-center text-sm text-ink shadow-lg">
         <strong className="font-semibold">{t('ui.wake.title')}</strong>{' '}

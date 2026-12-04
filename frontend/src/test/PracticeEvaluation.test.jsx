@@ -95,10 +95,17 @@ beforeEach(() => vi.clearAllMocks())
 afterEach(() => vi.useRealTimers())
 
 it('shows loading, automatically refreshes and renders per-question feedback', async () => {
-  api.get.mockResolvedValueOnce({ data: { status: 'pending' } }).mockResolvedValue({ data: ready })
+  // A pending practice view also reports progress; only review_status tells
+  // it apart from an AI-official result.
+  const progress = { stage: 'analysis', answers_total: 3, graded: 3, ai_step: 'running' }
+  api.get
+    .mockResolvedValueOnce({ data: { status: 'pending', progress, review_status: 'LEGACY' } })
+    .mockResolvedValue({ data: ready })
   renderEvaluation()
   expect(screen.getByText('Loading…')).toBeInTheDocument()
   expect(await screen.findByText('The AI is analysing your work')).toBeInTheDocument()
+  // Practice keeps Retry as the way out of a hung provider.
+  expect(screen.getByRole('button', { name: /Retry/i })).toBeInTheDocument()
   expect(await screen.findByText('Câu trả lời đúng.', {}, { timeout: 3000 })).toBeInTheDocument()
   // one evaluation fetch, one session-result-kind fetch, then the bounded poll
   expect(api.get).toHaveBeenCalledTimes(3)
@@ -117,12 +124,16 @@ it('recovers from an offline request with a bounded explicit retry', async () =>
 it('shows real grading progress and one final score, never a partial one', async () => {
   const progress = { stage: 'grading', answers_total: 3, graded: 1, ai_step: 'queued' }
   api.get
-    .mockResolvedValueOnce({ data: { status: 'pending', score: null, progress } })
+    .mockResolvedValueOnce({
+      data: { status: 'pending', score: null, progress, review_status: 'PENDING' },
+    })
     .mockResolvedValue({ data: ready })
   renderEvaluation()
   expect(await screen.findByText(/\(1\/3 questions\)/)).toBeInTheDocument()
   expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '23')
   expect(screen.queryByText(/%$/)).not.toBeInTheDocument()
+  // An AI-official result: a retry would publish the rule-based fallback.
+  expect(screen.queryByRole('button', { name: /Retry/i })).not.toBeInTheDocument()
   expect(api.post).not.toHaveBeenCalled()
   expect(await screen.findByText('Câu trả lời đúng.', {}, { timeout: 3000 })).toBeVisible()
 })

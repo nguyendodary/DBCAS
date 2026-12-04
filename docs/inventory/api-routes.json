@@ -8,8 +8,8 @@
     "backend/app/routers/assessments.py": "2efd3daba0ff36977e6066177e42d6494ca287345ddbb483f6da54b92f404941",
     "backend/app/routers/auth.py": "edb3a14eeeecb3e6e13eeb5fa8825ad1e2caed8d05fef21ed607b0302477fdc0",
     "backend/app/routers/concepts.py": "fa8bb144987a8a68316aaff4957a55928fb9f80f3102ec3dbe54679da77fad6f",
-    "backend/app/routers/oauth.py": "bfae5a90f5e5fbffcebf9b53dc707e80117dee692131bc43d13703042aeb60fd",
-    "backend/app/routers/practice.py": "f1aa2bda52fbf28129c6d3f7b213ce86036e069a02971d38955dd36767763f6c",
+    "backend/app/routers/oauth.py": "5e9c973b2c4935efd95049615a1962da0d0747cbf18c37bce74e48bf1f75472a",
+    "backend/app/routers/practice.py": "38f713cf88aef86cba0b95e47fe2dbec22eb695dcdbf08e38172b7aefb86509a",
     "backend/app/routers/sessions.py": "281800d254e8c7170f0888add3f0c078267993e6bd296be36431f86468bad7de"
   },
   "count": 118,
@@ -818,7 +818,7 @@
       "path": "/api/v1/auth/oauth/complete",
       "router": "oauth.py",
       "handler": "complete",
-      "line": 154,
+      "line": 156,
       "guards": [],
       "response_model": "TokenResponse"
     },
@@ -827,7 +827,7 @@
       "path": "/api/v1/auth/oauth/providers",
       "router": "oauth.py",
       "handler": "providers",
-      "line": 64,
+      "line": 66,
       "guards": [],
       "response_model": "OAuthProvidersResult"
     },
@@ -836,7 +836,7 @@
       "path": "/api/v1/auth/oauth/{provider}/callback",
       "router": "oauth.py",
       "handler": "callback",
-      "line": 95,
+      "line": 97,
       "guards": [],
       "response_model": ""
     },
@@ -845,7 +845,7 @@
       "path": "/api/v1/auth/oauth/{provider}/start",
       "router": "oauth.py",
       "handler": "start",
-      "line": 71,
+      "line": 73,
       "guards": [],
       "response_model": ""
     },

@@ -526,6 +526,16 @@ def test_evaluation_is_held_for_mandatory_admin_review_then_released(client, db_
     review_path = f"/api/v1/admin/grading-reviews/{state['session_id']}"
     detail = client.get(review_path, headers=headers(admin)).json()
     assert detail["evaluation"]
+    # The queue and the detail carry the session kind, so the UI can label a
+    # learner-defined session (generic title) as test, practice or adaptive.
+    session = db_session.get(AssessmentSession, state["session_id"])
+    snapshot = session.config_snapshot or {}
+    kind = {"purpose": session.purpose, "runner_mode": snapshot.get("runner_mode"),
+            "result_kind": snapshot.get("result_kind"), "assembly_mode": snapshot.get("assembly_mode")}
+    assert session.purpose and {key: detail[key] for key in kind} == kind
+    queue = client.get("/api/v1/admin/grading-reviews", headers=headers(admin)).json()
+    listed = next(item for item in queue if item["session_id"] == state["session_id"])
+    assert {key: listed[key] for key in kind} == kind
     published = client.post(review_path+'/publish', headers=headers(admin), json={"revision": detail["revision"]})
     assert published.status_code == 200, published.text
     view = client.get(path, headers=headers(learner)).json()
@@ -945,3 +955,22 @@ def test_late_worker_cannot_overwrite_an_evaluation_recovered_by_retry(client, d
     db_session.expire_all()
     record = db_session.scalar(select(EvaluationRecord).where(EvaluationRecord.session_id == state["session_id"]))
     assert record.status == "ready" and record.payload["evaluation"]["summary"] == "Newer completed evaluation"
+
+
+def test_practice_retry_still_ends_a_hung_provider(client, db_session):
+    """Practice keeps Retry as the bounded way out of a provider that holds
+    its lease; an administrator still releases the fallback result."""
+    from datetime import datetime, timedelta, timezone
+    _, learner, concepts = fixture(db_session)
+    payload = selection(concepts)
+    payload.update(source="ai", question_count=1)
+    state = client.post('/api/v1/practice/start', headers=headers(learner), json=payload).json()
+    complete(client, db_session, learner, state)
+    path = f"/api/v1/evaluations/attempts/{state['session_id']}"
+    assert client.get(path, headers=headers(learner)).status_code == 200
+    record = db_session.scalar(select(EvaluationRecord).where(EvaluationRecord.session_id == state["session_id"]))
+    record.status, record.lease_until = "processing", datetime.now(timezone.utc) + timedelta(seconds=120)
+    db_session.commit()
+    retried = client.post(path + "/retry", headers=headers(learner))
+    assert retried.status_code == 200, retried.text
+    assert retried.json()["status"] in ("ready", "provisional")

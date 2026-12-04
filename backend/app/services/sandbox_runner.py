@@ -14,11 +14,14 @@ a sanitized :class:`SandboxResult` whose errors are classified into stable
 ``error_type`` codes with learner-safe messages only.
 """
 
+import functools
 import logging
 import json
 import math
+import threading
 import time
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -34,6 +37,46 @@ from .dataset_setup import validated_setup_statements
 logger = logging.getLogger(__name__)
 
 DATASET_SCHEMA_PREFIX = "ds_"
+
+# Every sandbox operation opens its own PostgreSQL connection, so concurrent
+# learners used to mean as many sandbox backends as requests. On the 512 MB
+# demo host that exhausted memory at 25 users and, before that, the sandbox's
+# 25 connections. One process-wide gate keeps at most _SLOT_COUNT operations
+# in flight; a request that cannot get a slot within _SLOT_WAIT_SECONDS gets a
+# retryable sandbox_busy instead of taking the service down.
+_SLOT_COUNT = 4
+_SLOT_WAIT_SECONDS = 10
+_DROP_WAIT_SECONDS = 60
+_SLOTS = threading.BoundedSemaphore(_SLOT_COUNT)
+_HELD = threading.local()
+
+
+@contextmanager
+def _sandbox_slot(wait_seconds=None):
+    """Hold one gate slot; nested operations on the same thread reuse it."""
+    if getattr(_HELD, "depth", 0):
+        _HELD.depth += 1
+        try:
+            yield
+        finally:
+            _HELD.depth -= 1
+        return
+    if not _SLOTS.acquire(timeout=_SLOT_WAIT_SECONDS if wait_seconds is None else wait_seconds):
+        raise SandboxError("sandbox_busy", "The SQL sandbox is busy. Please retry in a few seconds.")
+    _HELD.depth = 1
+    try:
+        yield
+    finally:
+        _HELD.depth = 0
+        _SLOTS.release()
+
+
+def _gated(method):
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with _sandbox_slot():
+            return method(self, *args, **kwargs)
+    return wrapper
 
 
 class SandboxError(Exception):
@@ -146,6 +189,30 @@ class SandboxRunner:
         self._max_rows_script = settings.sandbox_max_rows_per_script
         self._max_bytes_script = settings.sandbox_max_result_bytes_per_script
 
+    def operation_slot(self):
+        """Hold one gate slot across a provision, execute and drop sequence."""
+        return _sandbox_slot()
+
+    @contextmanager
+    def grading_capacity(self):
+        """Admit a queued grading job only while a slot is free right now.
+
+        A refused job stays pending without spending a retry, so a busy
+        sandbox can delay a score but never turn it into a grading failure.
+        """
+        if getattr(_HELD, "depth", 0):
+            yield True
+            return
+        if not _SLOTS.acquire(blocking=False):
+            yield False
+            return
+        _HELD.depth = 1
+        try:
+            yield True
+        finally:
+            _HELD.depth = 0
+            _SLOTS.release()
+
     def _connect(self, url, **options):
         """One transient reconnect before any SQL, within the same budget.
 
@@ -187,6 +254,7 @@ class SandboxRunner:
 
     # ---------- learner execution ----------
 
+    @_gated
     def execute(self, sql_text: str, *, schema: Optional[str] = None) -> SandboxResult:
         """Execute one learner statement inside a READ ONLY transaction.
 
@@ -355,6 +423,7 @@ class SandboxRunner:
                 rows.append(values)
         return columns, column_types, rows, None, None
 
+    @_gated
     def execute_script(self, sql_text: str, *, schema: Optional[str] = None) -> SandboxResult:
         """Execute a validated multi-statement *read-only* script.
 
@@ -499,6 +568,7 @@ class SandboxRunner:
                     [[_jsonable(value) for value in row] for row in rows],
                     len(rows))
 
+    @_gated
     def execute_writable_script(self, sql_text: str, *, schema: Optional[str] = None,
                                 capture_tables: Optional[list[str]] = None) -> SandboxResult:
         """Demo-only DDL/DML/SELECT script in a disposable, rolled-back transaction.
@@ -613,6 +683,10 @@ class SandboxRunner:
     def _capture_table_states(conn, tables: list[str]) -> list[dict]:
         states = []
         for table in tables:
+            # The capture runs inside the script's transaction: a missing table
+            # aborts it, so each read gets its own savepoint and one dropped
+            # table does not turn every later capture into an execution error.
+            conn.execute("SAVEPOINT dbcas_capture")
             try:
                 cursor = conn.execute(
                     pgsql.SQL("SELECT * FROM {}").format(pgsql.Identifier(table))
@@ -622,11 +696,14 @@ class SandboxRunner:
                 rows.sort(key=lambda row: json.dumps(row, sort_keys=True, default=str))
                 states.append({"table": table, "columns": columns, "rows": rows})
             except psycopg.errors.UndefinedTable:
+                conn.execute("ROLLBACK TO SAVEPOINT dbcas_capture")
                 states.append({"table": table, "missing": True})
+            conn.execute("RELEASE SAVEPOINT dbcas_capture")
         return states
 
     # ---------- dataset provisioning ----------
 
+    @_gated
     def provision_dataset(self, setup_sql: str) -> str:
         """Create a fresh dataset schema and load ``setup_sql`` into it.
 
@@ -693,7 +770,7 @@ class SandboxRunner:
         if not schema or not schema.startswith(DATASET_SCHEMA_PREFIX):
             return
         try:
-            with self._connect(
+            with _sandbox_slot(wait_seconds=_DROP_WAIT_SECONDS), self._connect(
                 self._admin_url,
                 autocommit=True,
             ) as conn:
@@ -709,7 +786,7 @@ class SandboxRunner:
         """Drop every leftover ``ds_*`` schema. Returns the number dropped."""
         dropped = 0
         try:
-            with self._connect(
+            with _sandbox_slot(wait_seconds=_DROP_WAIT_SECONDS), self._connect(
                 self._admin_url,
                 autocommit=True,
             ) as conn:

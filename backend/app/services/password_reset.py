@@ -26,7 +26,7 @@ from ..config import Settings
 from ..errors import AppError
 from ..repositories import AccountRepository, PasswordResetRepository, SecurityRepository
 from ..schemas import PasswordResetConfirmRequest
-from ..security import hash_password
+from ..security import hash_chosen_password
 
 _TOKEN_BYTES = 32
 
@@ -75,7 +75,7 @@ def confirm_reset(db: Session, payload: PasswordResetConfirmRequest) -> None:
         raise AppError(
             400, "invalid_reset_token", "This reset link is invalid or has expired"
         )
-    account.password_hash = hash_password(payload.password)
+    account.password_hash = hash_chosen_password(payload.password)
     account.password_set = True
     account.password_changed_at = now
     row.used_at = now

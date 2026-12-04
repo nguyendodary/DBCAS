@@ -20,10 +20,12 @@ from ..services import oauth, refresh_tokens
 router = APIRouter(prefix="/auth/oauth", tags=["auth"])
 
 
-def get_http_client() -> httpx.Client:
+def get_http_client():
     """Injectable so tests can substitute a MockTransport client — the
-    suite never makes real provider calls."""
-    return httpx.Client(timeout=10.0)
+    suite never makes real provider calls. Closed after each request so
+    callbacks do not leak connection pools."""
+    with httpx.Client(timeout=10.0) as client:
+        yield client
 
 
 def _spec_or_error(settings: Settings, provider: str) -> oauth.ProviderSpec:

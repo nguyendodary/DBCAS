@@ -18,6 +18,7 @@ setup data never reach the learner.
 """
 
 import logging
+from contextlib import nullcontext
 from decimal import Decimal, ROUND_HALF_UP
 
 from ..errors import AppError
@@ -90,9 +91,12 @@ def grade_sql(
     score plus the grading_detail evidence dict."""
     if not datasets:
         raise AppError(422, "dataset_not_configured", "This SQL question has no grading datasets")
-    entries = [
-        _evaluate_dataset(runner, ds, sql_text) for ds in datasets
-    ]
+    # One sandbox slot for every dataset: a busy sandbox delays the whole
+    # answer instead of failing it halfway through its datasets.
+    with getattr(runner, "operation_slot", nullcontext)():
+        entries = [
+            _evaluate_dataset(runner, ds, sql_text) for ds in datasets
+        ]
     passed = sum(1 for e in entries if e["status"] == "passed")
     errored = next((e for e in entries if e["status"] == "error"), None)
 

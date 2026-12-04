@@ -109,11 +109,14 @@ def list_pending(db, *, limit=100, offset=0):
 def _summary(db, session):
     from ..models import Account
     learner = db.get(Account, session.learner_id)
+    snapshot = session.config_snapshot or {}
     return {"session_id": session.session_id, "learner_id": session.learner_id,
             "learner_name": learner.profile.full_name if learner.profile else learner.email,
-            "assessment_title": (session.config_snapshot or {}).get("title", session.assessment.title if session.assessment else "Luyện tập tự chọn"),
+            "assessment_title": snapshot.get("title", session.assessment.title if session.assessment else "Luyện tập tự chọn"),
             "release_status": session.release_status, "result_release_policy": session.result_release_policy,
-            "submitted_at": session.submitted_at, "revision": session.review_revision}
+            "submitted_at": session.submitted_at, "revision": session.review_revision,
+            "purpose": session.purpose, "runner_mode": snapshot.get("runner_mode"),
+            "result_kind": snapshot.get("result_kind"), "assembly_mode": snapshot.get("assembly_mode")}
 
 
 def detail(db, session_id):

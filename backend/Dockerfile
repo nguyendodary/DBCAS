@@ -1,7 +1,10 @@
 FROM docker:29-cli AS docker_cli
 FROM python:3.13-slim
 COPY --from=docker_cli /usr/local/bin/docker /usr/local/bin/docker
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+# glibc gives each request thread its own malloc arena; with FastAPI's thread
+# pool that left ~100 MB of fragmented, never-returned memory after a load
+# test. Two arenas keep the resident size close to what is actually in use.
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 MALLOC_ARENA_MAX=2
 WORKDIR /srv/DBCAS/backend
 COPY backend/requirements.txt ./requirements.txt
 RUN python -m pip install --no-cache-dir --upgrade pip==26.3 \

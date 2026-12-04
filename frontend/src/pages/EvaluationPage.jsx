@@ -389,6 +389,7 @@ export default function EvaluationPage({ overall = false }) {
     }
   }
   const waiting = !data || ['pending', 'processing'].includes(data.status)
+  const aiOfficialWait = Boolean(data?.review_status) && data.review_status !== 'LEGACY'
   const adaptive = isAdaptiveResult(sessionResult)
   return (
     <>
@@ -484,10 +485,16 @@ export default function EvaluationPage({ overall = false }) {
           </Card>
         ) : waiting && data && !expired && !error ? (
           <AnalysisWait progress={data.progress} startedAt={startedAt}>
-            <button type="button" disabled={busy} onClick={retry} className={btnGhost}>
-              {busy ? t('ui.evaluation.loading') : t('common.retry')}
-            </button>
-            <Link to="/history" className="ml-3 underline">
+            {/* An AI-official result (review_status other than LEGACY) is
+                published without a human: no retry while its analysis
+                progresses, or the server would publish the rule-based
+                fallback. Retry appears there once waiting expired or failed. */}
+            {!aiOfficialWait && (
+              <button type="button" disabled={busy} onClick={retry} className={btnGhost}>
+                {busy ? t('ui.evaluation.loading') : t('common.retry')}
+              </button>
+            )}
+            <Link to="/history" className={aiOfficialWait ? 'underline' : 'ml-3 underline'}>
               {t('ui.evaluation.history')}
             </Link>
           </AnalysisWait>
