@@ -93,6 +93,14 @@ class QuestionResult(BaseModel):
     grading_status: str
 
 
+class EvaluationProgress(BaseModel):
+    """Real pipeline progress while an official result is being prepared."""
+    stage: Literal["grading", "analysis", "publishing"]
+    answers_total: int
+    graded: int
+    ai_step: Literal["queued", "running", "done"]
+
+
 class EvaluationView(BaseModel):
     status: Literal["empty", "pending", "processing", "updating", "provisional", "ready", "failed", "cancelled"]
     provisional: bool = False
@@ -119,6 +127,7 @@ class EvaluationView(BaseModel):
     is_current: bool = False
     review_status: str | None = None
     can_request_review: bool = False
+    progress: EvaluationProgress | None = None
 
 
 class AwaitingApproval(BaseModel):
@@ -135,6 +144,12 @@ class GradingSummary(BaseModel):
     result_release_policy: Literal["IMMEDIATE", "HUMAN_VERIFIED"]
     submitted_at: datetime | None
     revision: int
+    # The session kind, so a learner-defined session with the generic title
+    # is labelled test / practice / adaptive instead of always "practice".
+    purpose: str | None = None
+    runner_mode: str | None = None
+    result_kind: str | None = None
+    assembly_mode: str | None = None
 
 
 class ReviewedOption(BaseModel):

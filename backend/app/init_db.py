@@ -20,6 +20,11 @@ def initialize(conn, *, seed_development: bool = False, deployment_mode: str = "
             conn.execute((ROOT_DIR / "db/schema.sql").read_text(encoding="utf-8"), prepare=False)
         applied = apply_migrations(conn)
         conn.execute("INSERT INTO role(role_name) VALUES ('Learner'),('Administrator') ON CONFLICT DO NOTHING")
+        if deployment_mode == "development":
+            # Development seeds public demo passwords: the next staging or
+            # production start must scan every account again.
+            from .credential_policy import DEMO_PASSWORDS_VERIFIED_KEY
+            conn.execute("DELETE FROM system_setting WHERE setting_key = %s", (DEMO_PASSWORDS_VERIFIED_KEY,))
         if seed_development:
             conn.execute((ROOT_DIR / "db/seed.sql").read_text(encoding="utf-8"), prepare=False)
     return applied

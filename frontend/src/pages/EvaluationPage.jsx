@@ -8,6 +8,7 @@ import { ActionSpinner, ErrorState } from '../components/States'
 import { EvaluationCharts } from '../components/EvaluationCharts'
 import AdaptiveResult from '../components/AdaptiveResult'
 import ReviewRequestCard from '../components/ReviewRequestCard'
+import AnalysisWait from '../components/AnalysisWait'
 import { isAdaptiveResult } from '../assessmentStyle'
 import { t, useLocale } from '../i18n'
 
@@ -293,6 +294,7 @@ export default function EvaluationPage({ overall = false }) {
   const [busy, setBusy] = useState(false)
   const [expired, setExpired] = useState(false)
   const [reload, setReload] = useState(0)
+  const [startedAt, setStartedAt] = useState(() => Date.now())
   const sequence = useRef(0)
   const path = overall ? '/evaluations/overall' : `/evaluations/attempts/${sessionId}`
   const refreshOfficialResult = useCallback(
@@ -308,6 +310,7 @@ export default function EvaluationPage({ overall = false }) {
   useEffect(() => {
     const run = ++sequence.current
     const started = Date.now()
+    setStartedAt(started)
     let timer,
       canceled = false
     setData(null)
@@ -331,14 +334,10 @@ export default function EvaluationPage({ overall = false }) {
           if (withinBudget) timer = setTimeout(poll, 2000)
           else setExpired(true)
         } else if (['pending', 'processing'].includes(r.data.status)) {
-          if (Date.now() - started < 45000) timer = setTimeout(poll, 1500)
-          else {
-            const fallback = await api.post(`${path}/retry`, null, { timeout: 15000 })
-            if (!canceled && run === sequence.current) {
-              setData(validateView(fallback.data))
-              setExpired(fallback.data.status !== 'ready')
-            }
-          }
+          // Grading and the AI analysis report real progress; the server
+          // finishes a stalled analysis with its rules after 150 s.
+          if (withinBudget) timer = setTimeout(poll, 2000)
+          else setExpired(true)
         }
       } catch (e) {
         if (!canceled && run === sequence.current) {
@@ -390,6 +389,7 @@ export default function EvaluationPage({ overall = false }) {
     }
   }
   const waiting = !data || ['pending', 'processing'].includes(data.status)
+  const aiOfficialWait = Boolean(data?.review_status) && data.review_status !== 'LEGACY'
   const adaptive = isAdaptiveResult(sessionResult)
   return (
     <>
@@ -483,12 +483,27 @@ export default function EvaluationPage({ overall = false }) {
               </Link>
             </div>
           </Card>
+        ) : waiting && data && !expired && !error ? (
+          <AnalysisWait progress={data.progress} startedAt={startedAt}>
+            {/* An AI-official result (review_status other than LEGACY) is
+                published without a human: no retry while its analysis
+                progresses, or the server would publish the rule-based
+                fallback. Retry appears there once waiting expired or failed. */}
+            {!aiOfficialWait && (
+              <button type="button" disabled={busy} onClick={retry} className={btnGhost}>
+                {busy ? t('ui.evaluation.loading') : t('common.retry')}
+              </button>
+            )}
+            <Link to="/history" className={aiOfficialWait ? 'underline' : 'ml-3 underline'}>
+              {t('ui.evaluation.history')}
+            </Link>
+          </AnalysisWait>
         ) : waiting ? (
           <Card className="space-y-4 p-6">
             <div role="status" className="flex items-center gap-3">
               {!expired && !error && <ActionSpinner />}
               <p>
-                {expired || error ? t('ui.evaluation.waitingLong') : t('ui.evaluation.waitingAI')}
+                {expired || error ? t('ui.evaluation.waitingLong') : t('ui.evaluation.loading')}
               </p>
             </div>
             <button type="button" disabled={busy} onClick={retry} className={btnGhost}>

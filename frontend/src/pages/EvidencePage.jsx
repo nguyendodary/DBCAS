@@ -1,4 +1,5 @@
 import { t, useLocale, message, number, percent, time } from '../i18n'
+import OptionText from '../components/OptionText'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import api, { apiMessage } from '../api'
@@ -264,7 +265,7 @@ function McqReview({ item }) {
             >
               <span className="font-bold">{o.option_label}.</span>
               <span className="flex-1">
-                {o.option_text}
+                <OptionText text={o.option_text} />
                 {isChosen && t('evidence.yourChoice')}
               </span>
               {o.is_correct && (

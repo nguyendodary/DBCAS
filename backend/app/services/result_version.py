@@ -1,15 +1,16 @@
 """V1 official result versions for FIXED TEST sessions (PR 3B-2).
 
-The AI score produced at finalization is the first (and, for now, only)
-official result. Evidence is written to the immutable 026 tables and the
-mutable publication is OFFICIAL immediately, so the learner sees the score
-without a human publication step. LEGACY sessions never enter this path.
+The AI score is the first official result. It is published once automatic
+grading and the AI analysis have finished (``publish_official_if_ready``):
+evidence is written to the immutable 026 tables and the publication becomes
+OFFICIAL without a human publication step. LEGACY sessions never enter this
+path.
 """
 import hashlib
 import json
 from decimal import Decimal, ROUND_HALF_UP
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from ..models import (
     Attempt,
@@ -25,6 +26,8 @@ from .evidence_context import question_view
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0")
+# Advisory-lock namespace (two-key form) for creating shared rubric profiles.
+_RUBRIC_LOCK_SPACE = 20261204
 
 
 def _hash(*parts):
@@ -229,6 +232,17 @@ def ensure_official_v1(db, session):
                        or sum((a.max_points for a in frozen), ZERO) != max_score):
             return None
 
+    # Rubric profiles and criteria are shared by every session that uses the
+    # question, and a new profile takes the next version_no: two sessions
+    # publishing at once would pick the same number and one would fail on the
+    # unique constraint. Serialise them per question, in id order so that
+    # sessions with several essays cannot deadlock each other.
+    essay_ids = sorted({attempt.question_id for attempt, question, _, _ in prepared
+                        if question.question_type == "essay" and attempt.question_id is not None})
+    for question_id in essay_ids:
+        db.execute(text("SELECT pg_advisory_xact_lock(CAST(:space AS integer), CAST(:key AS integer))"),
+                   {"space": _RUBRIC_LOCK_SPACE, "key": question_id})
+
     version = SessionResultVersion(
         session_id=session.session_id,
         version_no=1,
@@ -322,3 +336,64 @@ def current_scores(db, session):
                == session.current_result_version_id)
     ).all()
     return {attempt_id: _decimal(score) for attempt_id, score in rows}
+
+
+def _awaits_grading(attempt):
+    """A submitted attempt still waiting for its machine or evaluator score."""
+    return attempt.submitted_at is not None and attempt.score is None
+
+
+def official_progress(db, session, row=None):
+    """Real progress of an AI-official result that is not published yet.
+
+    Without ``row`` the evaluation is (re)synchronised with ``ensure``, which
+    locks it: only call that form while holding the session lock (lock order
+    session -> evaluation). A read-only caller passes the row it already has.
+    """
+    attempts = list(db.scalars(
+        select(Attempt).where(Attempt.session_id == session.session_id)))
+    waiting = [a for a in attempts if _awaits_grading(a)]
+    # In a learner-defined paper the evaluator scores the essays during the AI
+    # analysis, so an unscored essay belongs to that stage, not to grading.
+    learner_defined = bool((session.config_snapshot or {}).get("learner_defined"))
+    grading = [a for a in waiting
+               if not (learner_defined and question_view(a).question_type == "essay")]
+    if row is None:
+        from .evaluation_service import ensure
+        row, _, _ = ensure(db, session.learner_id, session.session_id)
+    if grading:
+        ai_step = "queued"
+    elif row.status == "ready":
+        ai_step = "done"
+    elif row.status == "processing":
+        ai_step = "running"
+    else:
+        ai_step = "queued"
+    return {
+        "stage": "grading" if grading else (
+            "publishing" if ai_step == "done" and not waiting else "analysis"),
+        "answers_total": len(attempts),
+        "graded": len(attempts) - len(grading),
+        "ai_step": ai_step,
+    }
+
+
+def publish_official_if_ready(db, session):
+    """Publish V1 only once every score and the AI analysis are final.
+
+    Before this, a FIXED TEST published V1 at finalize, freezing pending SQL
+    and essay answers at zero: the learner saw one "official" score and the
+    history page a different one. The caller holds the session row lock.
+    """
+    if not is_ai_official(session) or session.current_result_version_id is not None:
+        return False
+    if session.status not in ("completed", "timed_out"):
+        return False
+    if official_progress(db, session)["stage"] != "publishing":
+        return False
+    ensure_official_v1(db, session)
+    if session.current_result_version_id is None:
+        return False
+    from .grading_review import transition
+    transition(db, session, "published")
+    return True

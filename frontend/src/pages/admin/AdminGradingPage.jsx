@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import api, { apiMessage } from '../../api'
 import { t, useLocale, number, dateTime } from '../../i18n'
+import { optionPlainText } from '../../components/OptionText'
+import { sessionTitle } from '../../sessionTitle'
 import { Card, Badge, TypeBadge, btnPrimary, btnGhost, inputCls } from '../../components/ui'
 import { Loading, EmptyState, ErrorState } from '../../components/States'
 import { AdminPageHeader } from '../../components/admin'
@@ -10,7 +12,43 @@ import AdminReviewQueue from './AdminReviewQueue'
 export default function AdminGradingPage() {
   useLocale()
   const [search] = useSearchParams()
-  return search.get('queue') === 'review-requests' ? <AdminReviewQueue /> : <GradingQueue />
+  const requests = search.get('queue') === 'review-requests'
+  return (
+    <div className="space-y-5">
+      <ReviewTabs requests={requests} />
+      {requests ? <AdminReviewQueue /> : <GradingQueue />}
+    </div>
+  )
+}
+
+// One "review" destination with two queues: submissions waiting for an
+// instructor, and learner requests to re-check an official result.
+function ReviewTabs({ requests }) {
+  const tab = (active) =>
+    `rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+      active ? 'bg-surface-hover text-ink' : 'text-sub hover:text-ink'
+    }`
+  return (
+    <nav
+      aria-label={t('supervisor.queues')}
+      className="inline-flex flex-wrap gap-1 rounded-xl border border-edge p-1"
+    >
+      <Link
+        className={tab(!requests)}
+        aria-current={requests ? undefined : 'page'}
+        to="/admin/grading"
+      >
+        {t('supervisor.queueSubmissions')}
+      </Link>
+      <Link
+        className={tab(requests)}
+        aria-current={requests ? 'page' : undefined}
+        to="/admin/grading?queue=review-requests"
+      >
+        {t('adminReview.title')}
+      </Link>
+    </nav>
+  )
 }
 
 function GradingQueue() {
@@ -116,9 +154,6 @@ function GradingQueue() {
   return (
     <div className="space-y-5">
       <AdminPageHeader title={t('supervisor.reviewTitle')} subtitle={t('supervisor.reviewHelp')}>
-        <Link className={btnGhost} to="/admin/grading?queue=review-requests">
-          {t('adminReview.title')}
-        </Link>
         <button type="button" className={btnGhost} disabled={busy || opening} onClick={refresh}>
           {t('dashboard.refresh')}
         </button>
@@ -139,7 +174,7 @@ function GradingQueue() {
               onClick={() => open(s.session_id)}
             >
               <span className="font-semibold text-ink">
-                {s.learner_name} · {s.assessment_title} · #{s.session_id}
+                {s.learner_name} · {sessionTitle(s, 'practice')} · #{s.session_id}
               </span>
               <Badge>
                 {t(
@@ -174,30 +209,31 @@ function GradingQueue() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-bold text-ink">
-                {detail.learner_name} · {detail.assessment_title} · #{detail.session_id}
+                {detail.learner_name} · {sessionTitle(detail, 'practice')} · #{detail.session_id}
               </h2>
               <p role="status" className="mt-1 text-sm text-sub">
                 {t(`supervisor.${detail.release_status}`)}
               </p>
             </div>
-            <button
-              type="button"
-              className={btnPrimary}
-              disabled={
-                busy ||
-                (detail.learner_defined
-                  ? !detail.evaluation ||
-                    !['provisional_ai', 'pending_review'].includes(detail.release_status)
-                  : detail.release_status !== 'reviewed')
-              }
-              onClick={() =>
-                mutate(`/admin/grading-reviews/${detail.session_id}/publish`, {
-                  revision: detail.revision,
-                })
-              }
-            >
-              {detail.learner_defined ? t('supervisor.approve') : t('supervisor.publish')}
-            </button>
+            {!detail.learner_defined && detail.release_status !== 'published' && (
+              <div className="flex flex-col items-end gap-1">
+                <button
+                  type="button"
+                  className={btnPrimary}
+                  disabled={busy || detail.release_status !== 'reviewed'}
+                  onClick={() =>
+                    mutate(`/admin/grading-reviews/${detail.session_id}/publish`, {
+                      revision: detail.revision,
+                    })
+                  }
+                >
+                  {t('supervisor.publish')}
+                </button>
+                {detail.release_status !== 'reviewed' && (
+                  <p className="text-xs text-mute">{t('supervisor.publishHint')}</p>
+                )}
+              </div>
+            )}
             {detail.release_status === 'grading_failed' && (
               <button
                 type="button"
@@ -270,6 +306,7 @@ function GradingQueue() {
               key={`${detail.session_id}-${detail.revision}`}
               detail={detail}
               busy={busy}
+              ready={['provisional_ai', 'pending_review'].includes(detail.release_status)}
               onPublish={(feedback) =>
                 mutate(`/admin/grading-reviews/${detail.session_id}/publish`, {
                   revision: detail.revision,
@@ -318,7 +355,8 @@ function lines(value) {
     .filter(Boolean)
 }
 
-function FinalFeedbackEditor({ detail, busy, onPublish }) {
+function FinalFeedbackEditor({ detail, busy, ready, onPublish }) {
+  const [editing, setEditing] = useState(false)
   const draft = detail.final_result?.final_evaluation || detail.evaluation?.evaluation || {}
   const notes = Object.fromEntries((draft.concepts || []).map((item) => [item.concept_id, item]))
   const [summary, setSummary] = useState(draft.summary || '')
@@ -344,10 +382,12 @@ function FinalFeedbackEditor({ detail, busy, onPublish }) {
     <Card className="space-y-3 p-5">
       <div>
         <h3 className="font-semibold">{t('ui.grading.finalByInstructor')}</h3>
-        <p className="mt-1 text-sm text-sub">{t('ui.grading.draftHelp')}</p>
+        <p className="mt-1 text-sm text-sub">{t('ui.grading.approveHelp')}</p>
       </div>
       <form
         className="space-y-3"
+        // A blank required field inside the closed editor must stay reachable.
+        onInvalidCapture={() => setEditing(true)}
         onSubmit={(event) => {
           event.preventDefault()
           onPublish({
@@ -367,72 +407,84 @@ function FinalFeedbackEditor({ detail, busy, onPublish }) {
           })
         }}
       >
-        <label className="block text-sm text-sub">
-          {t('ui.grading.summary')}
-          <textarea
-            className={`${inputCls} mt-1 block min-h-24 w-full`}
-            value={summary}
-            onChange={(event) => setSummary(event.target.value)}
-            required
-          />
-        </label>
-        {[
-          [t('ui.grading.strengths'), strengths, setStrengths],
-          [t('ui.grading.improvements'), weaknesses, setWeaknesses],
-          [t('ui.grading.suggestions'), suggestions, setSuggestions],
-          [t('ui.grading.learningPath'), learningPath, setLearningPath],
-        ].map(([label, value, setter]) => (
-          <label className="block text-sm text-sub" key={label}>
-            {t('ui.grading.onePerLine', { label })}
-            <textarea
-              className={`${inputCls} mt-1 block min-h-20 w-full`}
-              value={value}
-              onChange={(event) => setter(event.target.value)}
-              required
-            />
-          </label>
-        ))}
-        {concepts.length > 0 && (
-          <div className="space-y-2">
-            <p className="text-sm font-semibold">{t('ui.grading.conceptNotes')}</p>
-            {concepts.map((item) => (
-              <div
-                className="grid gap-2 rounded-lg border border-edge p-3 md:grid-cols-3"
-                key={item.concept_id}
-              >
-                <p className="text-sm font-medium md:col-span-3">
-                  {item.concept_name || t('ui.grading.conceptN', { n: item.concept_id })}
-                </p>
-                <input
-                  className={inputCls}
-                  placeholder={t('ui.grading.strengths')}
-                  value={item.strength}
-                  onChange={(event) =>
-                    updateConcept(item.concept_id, 'strength', event.target.value)
-                  }
+        <details
+          open={editing}
+          onToggle={(event) => setEditing(event.currentTarget.open)}
+          className="rounded-lg border border-edge p-3"
+        >
+          <summary className="cursor-pointer text-sm font-medium text-ink">
+            {t('ui.grading.editFeedback')}
+          </summary>
+          <p className="mt-2 text-sm text-sub">{t('ui.grading.draftHelp')}</p>
+          <div className="mt-3 space-y-3">
+            <label className="block text-sm text-sub">
+              {t('ui.grading.summary')}
+              <textarea
+                className={`${inputCls} mt-1 block min-h-24 w-full`}
+                value={summary}
+                onChange={(event) => setSummary(event.target.value)}
+                required
+              />
+            </label>
+            {[
+              [t('ui.grading.strengths'), strengths, setStrengths],
+              [t('ui.grading.improvements'), weaknesses, setWeaknesses],
+              [t('ui.grading.suggestions'), suggestions, setSuggestions],
+              [t('ui.grading.learningPath'), learningPath, setLearningPath],
+            ].map(([label, value, setter]) => (
+              <label className="block text-sm text-sub" key={label}>
+                {t('ui.grading.onePerLine', { label })}
+                <textarea
+                  className={`${inputCls} mt-1 block min-h-20 w-full`}
+                  value={value}
+                  onChange={(event) => setter(event.target.value)}
+                  required
                 />
-                <input
-                  className={inputCls}
-                  placeholder={t('ui.grading.improvements')}
-                  value={item.weakness}
-                  onChange={(event) =>
-                    updateConcept(item.concept_id, 'weakness', event.target.value)
-                  }
-                />
-                <input
-                  className={inputCls}
-                  placeholder={t('ui.grading.suggestions')}
-                  value={item.recommendation}
-                  onChange={(event) =>
-                    updateConcept(item.concept_id, 'recommendation', event.target.value)
-                  }
-                />
-              </div>
+              </label>
             ))}
+            {concepts.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-sm font-semibold">{t('ui.grading.conceptNotes')}</p>
+                {concepts.map((item) => (
+                  <div
+                    className="grid gap-2 rounded-lg border border-edge p-3 md:grid-cols-3"
+                    key={item.concept_id}
+                  >
+                    <p className="text-sm font-medium md:col-span-3">
+                      {item.concept_name || t('ui.grading.conceptN', { n: item.concept_id })}
+                    </p>
+                    <input
+                      className={inputCls}
+                      placeholder={t('ui.grading.strengths')}
+                      value={item.strength}
+                      onChange={(event) =>
+                        updateConcept(item.concept_id, 'strength', event.target.value)
+                      }
+                    />
+                    <input
+                      className={inputCls}
+                      placeholder={t('ui.grading.improvements')}
+                      value={item.weakness}
+                      onChange={(event) =>
+                        updateConcept(item.concept_id, 'weakness', event.target.value)
+                      }
+                    />
+                    <input
+                      className={inputCls}
+                      placeholder={t('ui.grading.suggestions')}
+                      value={item.recommendation}
+                      onChange={(event) =>
+                        updateConcept(item.concept_id, 'recommendation', event.target.value)
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-        )}
-        <button type="submit" className={btnPrimary} disabled={busy}>
-          {t('ui.grading.saveApprove')}
+        </details>
+        <button type="submit" className={btnPrimary} disabled={busy || !ready}>
+          {t('supervisor.approve')}
         </button>
       </form>
     </Card>
@@ -469,7 +521,10 @@ function ReviewItem({
       >
         {item.sql_answer ??
           item.essay_answer ??
-          item.options.find((o) => o.option_id === item.selected_option_id)?.option_text ??
+          optionPlainText(
+            item.options.find((o) => o.option_id === item.selected_option_id)?.option_text,
+            '\n',
+          ) ??
           '—'}
       </pre>
       {item.reference_answer && (
@@ -564,7 +619,7 @@ function ReviewItem({
                 />
               </label>
               <button type="submit" className={practice ? btnGhost : btnPrimary}>
-                {practice ? t('ui.grading.saveAdjustment') : t('supervisor.approve')}
+                {practice ? t('ui.grading.saveAdjustment') : t('supervisor.confirmScore')}
               </button>
             </fieldset>
           </form>

@@ -17,6 +17,8 @@ from .services.grading_jobs import process_one
 from .services.llm import build_llm_service
 from .services.sandbox_runner import build_sandbox_runner
 
+logger = logging.getLogger("dbcas.worker")
+
 
 def maintenance_tick(*, allow_provider_calls=None):
     settings = get_settings()
@@ -26,13 +28,17 @@ def maintenance_tick(*, allow_provider_calls=None):
     with get_session_factory()() as db:
         # 60-day retention: prompt text and cached responses are purged with
         # their own audits. No prompt text or key is ever logged here.
-        purge_expired_prompt_content(db)
-        purge_expired_llm_cache(db)
-        sweep_expired(db)
-        # Review cases: expired claims return to the queue; old cases expire.
-        # Never approves or rejects on the learner's behalf.
-        reclaim_and_expire(db)
-        db.commit()
+        # Review cases: expired claims return to the queue; old cases expire,
+        # never approving or rejecting on the learner's behalf.
+        # Each step commits on its own: one failing housekeeping step must not
+        # stop the others or the grading and evaluation queues below.
+        for step in (purge_expired_prompt_content, purge_expired_llm_cache, sweep_expired, reclaim_and_expire):
+            try:
+                step(db)
+                db.commit()
+            except Exception as exc:
+                db.rollback()
+                logger.error("Maintenance step %s failed: %s", step.__name__, type(exc).__name__)
         if settings.sandbox_broker:
             # B2 reaper: only the broker owns and removes its own executors.
             from .services.broker.client import get_broker_service
@@ -46,7 +52,8 @@ def maintenance_tick(*, allow_provider_calls=None):
                 break
         from .services import evaluation_service
         for _ in range(4):
-            evaluation_settings = settings.model_copy(update={"llm_timeout_seconds": min(settings.llm_timeout_seconds, 10), "llm_max_retries": min(settings.llm_max_retries, 1)})
+            # Bounded so every provider attempt finishes inside the 180 s lease.
+            evaluation_settings = settings.model_copy(update={"llm_timeout_seconds": min(settings.llm_timeout_seconds, settings.evaluation_llm_timeout_seconds), "llm_max_retries": min(settings.llm_max_retries, 1)})
             llm = build_llm_service(evaluation_settings, db)
             if not evaluation_service.process_one(db, llm, evaluation_settings):
                 break

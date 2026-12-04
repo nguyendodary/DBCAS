@@ -1,6 +1,6 @@
 import { t, useLocale, message, number, statusLabel, typeLabel } from '../../i18n'
 import { resolveMessage } from '../../i18n'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import api, { apiMessage } from '../../api'
 import { ActionSpinner, EmptyState, ErrorState, Loading } from '../../components/States'
 import {
@@ -39,11 +39,13 @@ const PG_TOPICS = [
   'admin',
 ]
 
+const PAGE_SIZE = 12
+
 // UC07 + UC08 — the question bank plus AI tag review.
 export default function AdminQuestionsPage() {
   const { locale } = useLocale()
   const [items, setItems] = useState(null)
-  const [allItems, setAllItems] = useState(null)
+  const [total, setTotal] = useState(0)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [filters, setFilters] = useState({
@@ -68,6 +70,8 @@ export default function AdminQuestionsPage() {
   const [deleting, setDeleting] = useState(false)
   const [expandedId, setExpandedId] = useState(null)
 
+  // The bank holds thousands of questions: filter and page on the server and
+  // load only the visible page (X-Total-Count gives the number of matches).
   const load = useCallback(() => {
     requestRef.current?.abort()
     const controller = new AbortController()
@@ -75,18 +79,30 @@ export default function AdminQuestionsPage() {
     setError('')
     const params = Object.fromEntries(
       Object.entries({
+        question_type: filters.question_type,
+        status: filters.status,
         difficulty: filters.difficulty,
         concept_id: filters.concept_id,
-        tag: filters.tag === 'postgres' ? '' : filters.tag,
+        tag: filters.tag,
         q: query,
+        limit: PAGE_SIZE,
+        offset: (page - 1) * PAGE_SIZE,
       }).filter(([, value]) => value !== '' && value !== null),
     )
-    const isUnfilteredRequest = !query && !filters.difficulty && !filters.concept_id && !filters.tag
     api
       .get('/admin/questions', { params, signal: controller.signal })
       .then((r) => {
         if (controller.signal.aborted) return
-        if (isUnfilteredRequest) setAllItems(r.data)
+        const count = Number(r.headers?.['x-total-count'])
+        const matches = Number.isFinite(count) ? count : r.data.length
+        // Deleting or retiring the last question of the last page leaves the
+        // page past the end: go to the new last page, not an empty bank.
+        const lastPage = Math.ceil(matches / PAGE_SIZE)
+        if (!r.data.length && lastPage >= 1 && page > lastPage) {
+          setPage(lastPage)
+          return
+        }
+        setTotal(matches)
         setItems(r.data)
         setConceptOptions((existing) => {
           const byId = new Map(existing.map((c) => [c.concept_id, c]))
@@ -99,7 +115,15 @@ export default function AdminQuestionsPage() {
         setError(apiMessage(e))
         setItems([])
       })
-  }, [filters.difficulty, filters.concept_id, filters.tag, query])
+  }, [
+    filters.question_type,
+    filters.status,
+    filters.difficulty,
+    filters.concept_id,
+    filters.tag,
+    query,
+    page,
+  ])
 
   useEffect(() => {
     load()
@@ -200,39 +224,7 @@ export default function AdminQuestionsPage() {
 
   const selCls =
     'rounded-md border border-edge2 bg-panel px-2 py-1.5 text-sm text-ink focus:border-cyan-400/60 focus:outline-none'
-  const filteredItems = useMemo(() => {
-    if (items === null) return null
-    return items.filter((q) => {
-      if (filters.question_type && q.question_type !== filters.question_type) return false
-      if (filters.status && q.status !== filters.status) return false
-      if (filters.difficulty && Number(q.difficulty_level) !== Number(filters.difficulty))
-        return false
-      if (
-        filters.concept_id &&
-        !q.concepts?.some((concept) => String(concept.concept_id) === filters.concept_id)
-      )
-        return false
-      if (filters.tag) {
-        const matchesTag =
-          filters.tag === 'postgres'
-            ? q.tags?.some((tag) => {
-                const normalizedTag = tag.toLowerCase()
-                return normalizedTag === 'postgres' || normalizedTag.startsWith('postgres:')
-              })
-            : q.tags?.includes(filters.tag)
-        if (!matchesTag) return false
-      }
-      return true
-    })
-  }, [
-    items,
-    filters.question_type,
-    filters.status,
-    filters.difficulty,
-    filters.concept_id,
-    filters.tag,
-  ])
-  const pageCount = Math.ceil((filteredItems?.length || 0) / 12)
+  const pageCount = Math.ceil(total / PAGE_SIZE)
   const currentPage = Math.min(page, pageCount || 1)
   const activeFilterCount = Object.values(filters).filter(Boolean).length
 
@@ -265,7 +257,6 @@ export default function AdminQuestionsPage() {
             q: '',
           })
           setQuery('')
-          if (allItems) setItems(allItems)
         }}
         more={
           <>
@@ -436,13 +427,13 @@ export default function AdminQuestionsPage() {
       {/* ---------- list ---------- */}
       {items === null ? (
         <Loading />
-      ) : filteredItems.length === 0 ? (
+      ) : items.length === 0 ? (
         <EmptyState title={t('admin.questions.empty')} />
       ) : (
         <Card className="overflow-hidden">
-          <CardTitle title={t('admin.questions.count', { count: filteredItems.length })} />
+          <CardTitle title={t('admin.questions.count', { count: total })} />
           <ul className="divide-y divide-edge text-sm">
-            {filteredItems.slice((currentPage - 1) * 12, currentPage * 12).map((q) => (
+            {items.map((q) => (
               <li
                 key={q.question_id}
                 className="px-4 py-3.5 transition-colors hover:bg-surface-hover sm:px-5"

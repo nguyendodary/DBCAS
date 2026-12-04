@@ -133,9 +133,9 @@ test('paused provider is bounded after reload and Retry keeps a cached result', 
     const state = await start(page, 'bank', 3)
     const initialCalls = (await (await page.request.get(`${provider}/health`)).json()).calls
     await take(page, state, { approveAfter: false })
-    await expect(page.getByText('Đang chờ AI đánh giá...', { exact: true })).toBeVisible()
+    await expect(page.getByText(vi.ui.evaluation.wait.title, { exact: true })).toBeVisible()
     await page.reload()
-    await expect(page.getByText('Đang chờ AI đánh giá...', { exact: true })).toBeVisible()
+    await expect(page.getByText(vi.ui.evaluation.wait.title, { exact: true })).toBeVisible()
     await expect
       .poll(async () => (await (await page.request.get(`${provider}/health`)).json()).calls)
       .toBeGreaterThan(initialCalls)

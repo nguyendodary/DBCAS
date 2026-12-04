@@ -47,9 +47,6 @@ export default function AdminReviewQueue() {
   return (
     <div className="space-y-5">
       <AdminPageHeader title={label('title')}>
-        <Link className={btnGhost} to="/admin/grading">
-          {t('supervisor.reviewTitle')}
-        </Link>
         <button type="button" className={btnGhost} onClick={refreshQueue}>
           {t('dashboard.refresh')}
         </button>

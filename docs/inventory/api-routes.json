@@ -4,12 +4,12 @@
   "sources": {
     "backend/app/main.py": "fb40fe992d17433dea12e9517d64a05f635c675688788fdc269ecb9a55a14058",
     "backend/app/routers/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "backend/app/routers/admin.py": "09042fddc73338bf6076f30c16365377283140976af77ef6cb038386b276318c",
+    "backend/app/routers/admin.py": "3c46297951012697fd66a4cc7bf5295f832ebe09b4d40e5ed6dfc1adf03fa89c",
     "backend/app/routers/assessments.py": "2efd3daba0ff36977e6066177e42d6494ca287345ddbb483f6da54b92f404941",
     "backend/app/routers/auth.py": "edb3a14eeeecb3e6e13eeb5fa8825ad1e2caed8d05fef21ed607b0302477fdc0",
     "backend/app/routers/concepts.py": "fa8bb144987a8a68316aaff4957a55928fb9f80f3102ec3dbe54679da77fad6f",
-    "backend/app/routers/oauth.py": "bfae5a90f5e5fbffcebf9b53dc707e80117dee692131bc43d13703042aeb60fd",
-    "backend/app/routers/practice.py": "f1aa2bda52fbf28129c6d3f7b213ce86036e069a02971d38955dd36767763f6c",
+    "backend/app/routers/oauth.py": "5e9c973b2c4935efd95049615a1962da0d0747cbf18c37bce74e48bf1f75472a",
+    "backend/app/routers/practice.py": "38f713cf88aef86cba0b95e47fe2dbec22eb695dcdbf08e38172b7aefb86509a",
     "backend/app/routers/sessions.py": "281800d254e8c7170f0888add3f0c078267993e6bd296be36431f86468bad7de"
   },
   "count": 118,
@@ -85,7 +85,7 @@
       "path": "/api/v1/admin/analytics/cohort",
       "router": "admin.py",
       "handler": "cohort_overview",
-      "line": 817,
+      "line": 821,
       "guards": [
         "AdminOnly"
       ],
@@ -96,7 +96,7 @@
       "path": "/api/v1/admin/analytics/statistics",
       "router": "admin.py",
       "handler": "administrator_statistics",
-      "line": 807,
+      "line": 811,
       "guards": [
         "AdminOnly"
       ],
@@ -250,7 +250,7 @@
       "path": "/api/v1/admin/document-candidates/generate",
       "router": "admin.py",
       "handler": "generate_document_candidates",
-      "line": 759,
+      "line": 763,
       "guards": [
         "AdminOnly"
       ],
@@ -261,7 +261,7 @@
       "path": "/api/v1/admin/documents",
       "router": "admin.py",
       "handler": "list_documents",
-      "line": 698,
+      "line": 702,
       "guards": [
         "AdminOnly"
       ],
@@ -272,7 +272,7 @@
       "path": "/api/v1/admin/documents",
       "router": "admin.py",
       "handler": "upload_document",
-      "line": 687,
+      "line": 691,
       "guards": [
         "AdminOnly"
       ],
@@ -283,7 +283,7 @@
       "path": "/api/v1/admin/documents/{document_id}",
       "router": "admin.py",
       "handler": "get_document",
-      "line": 707,
+      "line": 711,
       "guards": [
         "AdminOnly"
       ],
@@ -294,7 +294,7 @@
       "path": "/api/v1/admin/documents/{document_id}/approve",
       "router": "admin.py",
       "handler": "approve_document",
-      "line": 716,
+      "line": 720,
       "guards": [
         "AdminOnly"
       ],
@@ -305,7 +305,7 @@
       "path": "/api/v1/admin/documents/{document_id}/archive",
       "router": "admin.py",
       "handler": "archive_document",
-      "line": 732,
+      "line": 736,
       "guards": [
         "AdminOnly"
       ],
@@ -316,7 +316,7 @@
       "path": "/api/v1/admin/documents/{document_id}/clos",
       "router": "admin.py",
       "handler": "set_document_clos",
-      "line": 741,
+      "line": 745,
       "guards": [
         "AdminOnly"
       ],
@@ -393,7 +393,7 @@
       "path": "/api/v1/admin/learners",
       "router": "admin.py",
       "handler": "list_learners",
-      "line": 828,
+      "line": 832,
       "guards": [
         "AdminOnly"
       ],
@@ -415,7 +415,7 @@
       "path": "/api/v1/admin/learners/{account_id}/sessions",
       "router": "admin.py",
       "handler": "learner_sessions",
-      "line": 840,
+      "line": 844,
       "guards": [
         "AdminOnly"
       ],
@@ -426,7 +426,7 @@
       "path": "/api/v1/admin/prompts/{prompt_record_id}",
       "router": "admin.py",
       "handler": "read_prompt",
-      "line": 864,
+      "line": 868,
       "guards": [
         "AdminOnly"
       ],
@@ -437,7 +437,7 @@
       "path": "/api/v1/admin/question-candidates",
       "router": "admin.py",
       "handler": "list_question_candidates",
-      "line": 595,
+      "line": 599,
       "guards": [
         "AdminOnly"
       ],
@@ -448,7 +448,7 @@
       "path": "/api/v1/admin/question-candidates/generate",
       "router": "admin.py",
       "handler": "generate_question_candidates",
-      "line": 609,
+      "line": 613,
       "guards": [
         "AdminOnly"
       ],
@@ -459,7 +459,7 @@
       "path": "/api/v1/admin/question-candidates/{candidate_id}",
       "router": "admin.py",
       "handler": "get_question_candidate",
-      "line": 628,
+      "line": 632,
       "guards": [
         "AdminOnly"
       ],
@@ -470,7 +470,7 @@
       "path": "/api/v1/admin/question-candidates/{candidate_id}/approve",
       "router": "admin.py",
       "handler": "approve_question_candidate",
-      "line": 654,
+      "line": 658,
       "guards": [
         "AdminOnly"
       ],
@@ -481,7 +481,7 @@
       "path": "/api/v1/admin/question-candidates/{candidate_id}/reject",
       "router": "admin.py",
       "handler": "reject_question_candidate",
-      "line": 670,
+      "line": 674,
       "guards": [
         "AdminOnly"
       ],
@@ -492,7 +492,7 @@
       "path": "/api/v1/admin/question-candidates/{candidate_id}/validate",
       "router": "admin.py",
       "handler": "revalidate_question_candidate",
-      "line": 640,
+      "line": 644,
       "guards": [
         "AdminOnly"
       ],
@@ -547,7 +547,7 @@
       "path": "/api/v1/admin/questions",
       "router": "admin.py",
       "handler": "create_question",
-      "line": 482,
+      "line": 486,
       "guards": [
         "AdminOnly"
       ],
@@ -558,7 +558,7 @@
       "path": "/api/v1/admin/questions/{question_id}",
       "router": "admin.py",
       "handler": "delete_question",
-      "line": 525,
+      "line": 529,
       "guards": [
         "AdminOnly"
       ],
@@ -569,7 +569,7 @@
       "path": "/api/v1/admin/questions/{question_id}",
       "router": "admin.py",
       "handler": "get_question",
-      "line": 491,
+      "line": 495,
       "guards": [
         "AdminOnly"
       ],
@@ -580,7 +580,7 @@
       "path": "/api/v1/admin/questions/{question_id}",
       "router": "admin.py",
       "handler": "set_question_status",
-      "line": 512,
+      "line": 516,
       "guards": [
         "AdminOnly"
       ],
@@ -591,7 +591,7 @@
       "path": "/api/v1/admin/questions/{question_id}",
       "router": "admin.py",
       "handler": "replace_question",
-      "line": 500,
+      "line": 504,
       "guards": [
         "AdminOnly"
       ],
@@ -602,7 +602,7 @@
       "path": "/api/v1/admin/questions/{question_id}/ai-review",
       "router": "admin.py",
       "handler": "review_question_suggestion",
-      "line": 586,
+      "line": 590,
       "guards": [
         "AdminOnly"
       ],
@@ -613,7 +613,7 @@
       "path": "/api/v1/admin/questions/{question_id}/ai-tags",
       "router": "admin.py",
       "handler": "suggest_question_tags",
-      "line": 541,
+      "line": 545,
       "guards": [
         "AdminOnly"
       ],
@@ -624,7 +624,7 @@
       "path": "/api/v1/admin/questions/{question_id}/tags/{concept_id}",
       "router": "admin.py",
       "handler": "reject_question_tag",
-      "line": 571,
+      "line": 575,
       "guards": [
         "AdminOnly"
       ],
@@ -635,7 +635,7 @@
       "path": "/api/v1/admin/questions/{question_id}/tags/{concept_id}/confirm",
       "router": "admin.py",
       "handler": "confirm_question_tag",
-      "line": 557,
+      "line": 561,
       "guards": [
         "AdminOnly"
       ],
@@ -745,7 +745,7 @@
       "path": "/api/v1/admin/sessions/{session_id}/competency",
       "router": "admin.py",
       "handler": "admin_session_competency",
-      "line": 853,
+      "line": 857,
       "guards": [
         "AdminOnly"
       ],
@@ -818,7 +818,7 @@
       "path": "/api/v1/auth/oauth/complete",
       "router": "oauth.py",
       "handler": "complete",
-      "line": 154,
+      "line": 156,
       "guards": [],
       "response_model": "TokenResponse"
     },
@@ -827,7 +827,7 @@
       "path": "/api/v1/auth/oauth/providers",
       "router": "oauth.py",
       "handler": "providers",
-      "line": 64,
+      "line": 66,
       "guards": [],
       "response_model": "OAuthProvidersResult"
     },
@@ -836,7 +836,7 @@
       "path": "/api/v1/auth/oauth/{provider}/callback",
       "router": "oauth.py",
       "handler": "callback",
-      "line": 95,
+      "line": 97,
       "guards": [],
       "response_model": ""
     },
@@ -845,7 +845,7 @@
       "path": "/api/v1/auth/oauth/{provider}/start",
       "router": "oauth.py",
       "handler": "start",
-      "line": 71,
+      "line": 73,
       "guards": [],
       "response_model": ""
     },

@@ -3019,6 +3019,45 @@
         "title": "EvaluationMetric",
         "type": "object"
       },
+      "EvaluationProgress": {
+        "description": "Real pipeline progress while an official result is being prepared.",
+        "properties": {
+          "ai_step": {
+            "enum": [
+              "queued",
+              "running",
+              "done"
+            ],
+            "title": "Ai Step",
+            "type": "string"
+          },
+          "answers_total": {
+            "title": "Answers Total",
+            "type": "integer"
+          },
+          "graded": {
+            "title": "Graded",
+            "type": "integer"
+          },
+          "stage": {
+            "enum": [
+              "grading",
+              "analysis",
+              "publishing"
+            ],
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "answers_total",
+          "graded",
+          "ai_step"
+        ],
+        "title": "EvaluationProgress",
+        "type": "object"
+      },
       "EvaluationView": {
         "properties": {
           "adjusted": {
@@ -3126,6 +3165,16 @@
           "pending_count": {
             "title": "Pending Count",
             "type": "integer"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "provisional": {
             "default": false,
@@ -3592,6 +3641,17 @@
       },
       "GradingDetail": {
         "properties": {
+          "assembly_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assembly Mode"
+          },
           "assessment_title": {
             "title": "Assessment Title",
             "type": "string"
@@ -3664,9 +3724,31 @@
             "title": "Manual Review Required",
             "type": "boolean"
           },
+          "purpose": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purpose"
+          },
           "release_status": {
             "title": "Release Status",
             "type": "string"
+          },
+          "result_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Kind"
           },
           "result_release_policy": {
             "enum": [
@@ -3679,6 +3761,17 @@
           "revision": {
             "title": "Revision",
             "type": "integer"
+          },
+          "runner_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runner Mode"
           },
           "score_edits": {
             "items": {
@@ -3898,6 +3991,17 @@
       },
       "GradingSummary": {
         "properties": {
+          "assembly_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assembly Mode"
+          },
           "assessment_title": {
             "title": "Assessment Title",
             "type": "string"
@@ -3917,9 +4021,31 @@
             ],
             "title": "Learner Name"
           },
+          "purpose": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purpose"
+          },
           "release_status": {
             "title": "Release Status",
             "type": "string"
+          },
+          "result_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Kind"
           },
           "result_release_policy": {
             "enum": [
@@ -3932,6 +4058,17 @@
           "revision": {
             "title": "Revision",
             "type": "integer"
+          },
+          "runner_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runner Mode"
           },
           "session_id": {
             "title": "Session Id",
@@ -16600,7 +16737,7 @@
     },
     "/api/v1/admin/questions": {
       "get": {
-        "description": "Search/filter the bank by concept, format, difficulty, status,\ncuration tag, or prompt text.",
+        "description": "Search/filter the bank by concept, format, difficulty, status,\ncuration tag, or prompt text. ``X-Total-Count`` carries the number of\nmatches so the client can page with ``limit``/``offset``.",
         "operationId": "list_questions_api_v1_admin_questions_get",
         "parameters": [
           {

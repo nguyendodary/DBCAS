@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from sqlalchemy.exc import OperationalError, ProgrammingError
+from sqlalchemy.exc import OperationalError, ProgrammingError, TimeoutError as PoolTimeoutError
 
 
 class AppError(Exception):
@@ -52,6 +52,14 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(status_code=503, content=_body(
             "database_unavailable", "Database is temporarily unavailable. Please retry."
         ))
+
+    @app.exception_handler(PoolTimeoutError)
+    async def database_busy_handler(_: Request, exc: PoolTimeoutError) -> JSONResponse:
+        # Every pooled connection stayed busy for pool_timeout: a capacity
+        # limit under load, not a server fault, so the client may retry.
+        return JSONResponse(status_code=503, content=_body(
+            "database_unavailable", "Database is temporarily unavailable. Please retry."
+        ), headers={"Retry-After": "5"})
 
     @app.exception_handler(Exception)
     async def unexpected_error_handler(_: Request, exc: Exception) -> JSONResponse:

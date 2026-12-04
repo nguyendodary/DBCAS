@@ -243,7 +243,37 @@ def search_questions(
     limit: Optional[int] = None,
     offset: int = 0,
 ) -> list[QuestionListItem]:
+    return search_questions_page(
+        db, concept_id=concept_id, question_type=question_type, difficulty=difficulty,
+        status=status, q=q, tag=tag, clo_id=clo_id, topic=topic, limit=limit, offset=offset,
+    )[0]
+
+
+def search_questions_page(
+    db: Session,
+    *,
+    concept_id: Optional[int] = None,
+    question_type: Optional[str] = None,
+    difficulty: Optional[int] = None,
+    status: Optional[str] = None,
+    q: Optional[str] = None,
+    tag: Optional[str] = None,
+    clo_id: Optional[int] = None,
+    topic: Optional[str] = None,
+    limit: Optional[int] = None,
+    offset: int = 0,
+) -> tuple[list[QuestionListItem], int]:
+    """One page of the bank plus the total number of matches."""
     repo = QuestionRepository(db)
+    filters = dict(
+        concept_id=concept_id, question_type=question_type, difficulty=difficulty,
+        status="retired" if status == "rejected" else status, q=None, tag=tag,
+        clo_id=clo_id, topic=topic,
+    )
+    if not q:
+        ids = repo.search_ids(**filters)
+        page = ids[offset:offset + limit if limit is not None else None]
+        return [_to_list_item(item) for item in repo.list_items(page)], len(ids)
     items = [
         _to_list_item(item)
         for item in repo.search(
@@ -263,7 +293,7 @@ def search_questions(
             [(item.question_id, locale) for item in items for locale in item.translation_locales],
         )
         items = [item for item in items if item.question_id in matches]
-    return items[offset:offset + limit if limit is not None else None]
+    return items[offset:offset + limit if limit is not None else None], len(items)
 
 
 def get_question(db: Session, question_id: int) -> QuestionDetail:

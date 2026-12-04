@@ -215,6 +215,24 @@ it('reloads the latest flag state after a revision conflict instead of overwriti
   expect(api.put).toHaveBeenCalledTimes(1)
 })
 
+it('marks the palette cell answered as soon as a draft save succeeds', async () => {
+  mount()
+  await screen.findByText('Question text 1')
+  expect(
+    screen.getByRole('button', { name: 'Question 1, current, unanswered' }),
+  ).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('radio', { name: /First option/ }))
+  await waitFor(() =>
+    expect(api.put).toHaveBeenCalledWith('/sessions/42/paper/1/draft', {
+      revision: 1,
+      selected_option_id: 10,
+    }),
+  )
+  expect(
+    await screen.findByRole('button', { name: 'Question 1, current, answered' }),
+  ).toBeInTheDocument()
+})
+
 it('autosaves a draft and supports an explicit retry after a failed save', async () => {
   api.put.mockRejectedValueOnce(new Error('Save interrupted')).mockResolvedValue({
     data: { seq_no: 2, revision: 1, saved_at: NOW, answered: true },

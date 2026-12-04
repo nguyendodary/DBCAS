@@ -95,9 +95,17 @@ beforeEach(() => vi.clearAllMocks())
 afterEach(() => vi.useRealTimers())
 
 it('shows loading, automatically refreshes and renders per-question feedback', async () => {
-  api.get.mockResolvedValueOnce({ data: { status: 'pending' } }).mockResolvedValue({ data: ready })
+  // A pending practice view also reports progress; only review_status tells
+  // it apart from an AI-official result.
+  const progress = { stage: 'analysis', answers_total: 3, graded: 3, ai_step: 'running' }
+  api.get
+    .mockResolvedValueOnce({ data: { status: 'pending', progress, review_status: 'LEGACY' } })
+    .mockResolvedValue({ data: ready })
   renderEvaluation()
-  expect(screen.getByText('Waiting for AI evaluation…')).toBeInTheDocument()
+  expect(screen.getByText('Loading…')).toBeInTheDocument()
+  expect(await screen.findByText('The AI is analysing your work')).toBeInTheDocument()
+  // Practice keeps Retry as the way out of a hung provider.
+  expect(screen.getByRole('button', { name: /Retry/i })).toBeInTheDocument()
   expect(await screen.findByText('Câu trả lời đúng.', {}, { timeout: 3000 })).toBeInTheDocument()
   // one evaluation fetch, one session-result-kind fetch, then the bounded poll
   expect(api.get).toHaveBeenCalledTimes(3)
@@ -113,12 +121,20 @@ it('recovers from an offline request with a bounded explicit retry', async () =>
   expect(await screen.findByText('Câu trả lời đúng.')).toBeInTheDocument()
   expect(api.post).toHaveBeenCalledWith('/evaluations/attempts/7/retry', null, { timeout: 15000 })
 })
-it('continues checking when a retry returns a pending evaluation', async () => {
-  api.get.mockResolvedValueOnce({ data: { status: 'pending' } }).mockResolvedValue({ data: ready })
-  api.post.mockResolvedValue({ data: { status: 'pending' } })
+it('shows real grading progress and one final score, never a partial one', async () => {
+  const progress = { stage: 'grading', answers_total: 3, graded: 1, ai_step: 'queued' }
+  api.get
+    .mockResolvedValueOnce({
+      data: { status: 'pending', score: null, progress, review_status: 'PENDING' },
+    })
+    .mockResolvedValue({ data: ready })
   renderEvaluation()
-  await screen.findByText('Waiting for AI evaluation…')
-  await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(await screen.findByText(/\(1\/3 questions\)/)).toBeInTheDocument()
+  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '23')
+  expect(screen.queryByText(/%$/)).not.toBeInTheDocument()
+  // An AI-official result: a retry would publish the rule-based fallback.
+  expect(screen.queryByRole('button', { name: /Retry/i })).not.toBeInTheDocument()
+  expect(api.post).not.toHaveBeenCalled()
   expect(await screen.findByText('Câu trả lời đúng.', {}, { timeout: 3000 })).toBeVisible()
 })
 it('rejects a ready response without feedback instead of rendering an empty chart screen', async () => {
@@ -210,17 +226,23 @@ it('bounds provisional polling and offers a manual check', async () => {
   await act(async () => vi.advanceTimersByTimeAsync(60_000))
   expect(api.get).toHaveBeenCalledTimes(calls)
 })
-it('falls back after 45 seconds and stops the spinner', async () => {
+it('lets a slow AI analysis finish instead of forcing the rules after 45 seconds', async () => {
   vi.useFakeTimers()
   api.get.mockResolvedValue({ data: { status: 'processing' } })
   api.post.mockResolvedValue({ data: ready })
   renderEvaluation()
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(46000)
+    await vi.advanceTimersByTimeAsync(90_000)
   })
-  expect(api.post).toHaveBeenCalledTimes(1)
+  expect(api.post).not.toHaveBeenCalled()
+  expect(screen.getByText('The AI is analysing your work')).toBeInTheDocument()
+  expect(screen.getByText('Waiting for 1:30')).toBeInTheDocument()
+  api.get.mockResolvedValue({ data: ready })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2_500)
+  })
   expect(screen.getByText('Câu trả lời đúng.')).toBeInTheDocument()
-  expect(screen.queryByText('Waiting for AI evaluation…')).not.toBeInTheDocument()
+  expect(screen.queryByText('The AI is analysing your work')).not.toBeInTheDocument()
 })
 it('prevents double submit, shows generation state and keeps the request id for retry', async () => {
   api.get.mockImplementation((url) =>

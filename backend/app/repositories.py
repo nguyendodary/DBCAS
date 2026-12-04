@@ -570,6 +570,9 @@ class AssessmentRepository:
             payloads.extend([selectinload(Question.datasets), selectinload(Question.rubrics)])
         opening_filter = [Question.question_type == "mcq", Question.difficulty_level <= 2] if opening_only else []
         curated = select(AssessmentQuestion.question_id).where(AssessmentQuestion.assessment_id == getattr(assessment, "assessment_id", None))
+        # Like practice, an assessment must never draw a question graded on
+        # table state (DML/DDL) that this deployment's sandbox cannot run.
+        from .services.practice_bank import runnable_in_sandbox
         return list(
             self.db.scalars(
                 select(Question)
@@ -581,6 +584,7 @@ class AssessmentRepository:
                     QuestionConcept.concept_id.in_(target_ids),
                     Question.question_id.not_in(served_ids or {0}),
                     (~curated.exists()) | Question.question_id.in_(curated),
+                    runnable_in_sandbox(),
                     *opening_filter,
                 )
                 .distinct()
@@ -1127,7 +1131,44 @@ class QuestionRepository:
         clo_id: Optional[int] = None,
         topic: Optional[str] = None,
     ) -> list[Question]:
-        stmt = select(Question).options(*self._list_loads())
+        stmt = self._filtered(select(Question).options(*self._list_loads()), concept_id=concept_id,
+                              question_type=question_type, difficulty=difficulty, status=status,
+                              q=q, tag=tag, clo_id=clo_id, topic=topic)
+        return list(
+            self.db.scalars(stmt.order_by(Question.question_id)).unique()
+        )
+
+    def search_ids(self, **filters) -> list[int]:
+        """Ordered ids for the same filters, without loading any collection.
+
+        The admin bank pages through thousands of questions; only the visible
+        page is then loaded with its options, rubrics and translations.
+        """
+        stmt = self._filtered(select(Question.question_id), **filters)
+        return list(self.db.scalars(stmt.order_by(Question.question_id)))
+
+    def list_items(self, question_ids: list[int]) -> list[Question]:
+        if not question_ids:
+            return []
+        rows = self.db.scalars(
+            select(Question).options(*self._list_loads())
+            .where(Question.question_id.in_(question_ids))).unique()
+        by_id = {row.question_id: row for row in rows}
+        return [by_id[qid] for qid in question_ids if qid in by_id]
+
+    def _filtered(
+        self,
+        stmt,
+        *,
+        concept_id: Optional[int] = None,
+        question_type: Optional[str] = None,
+        difficulty: Optional[int] = None,
+        status: Optional[str] = None,
+        q: Optional[str] = None,
+        tag: Optional[str] = None,
+        clo_id: Optional[int] = None,
+        topic: Optional[str] = None,
+    ):
         stmt = stmt.where(func.coalesce(Question.ai_review["purpose"].astext, "") != "learner_practice")
         if clo_id is not None:
             linked = select(CloConcept.concept_id).where(CloConcept.clo_id == clo_id, CloConcept.status == "confirmed")
@@ -1149,11 +1190,15 @@ class QuestionRepository:
             stmt = stmt.where(Question.status == status)
         if q:
             stmt = stmt.where(Question.prompt.ilike(f"%{q}%"))
-        if tag:
+        if tag == "postgres":
+            # The bank groups "postgres" and every "postgres:<topic>" tag.
+            stmt = stmt.where(text(
+                "EXISTS (SELECT 1 FROM unnest(question.tags) AS bank_tag(value) "
+                "WHERE lower(bank_tag.value) = 'postgres' "
+                "OR lower(bank_tag.value) LIKE 'postgres:%')"))
+        elif tag:
             stmt = stmt.where(Question.tags.any(tag))
-        return list(
-            self.db.scalars(stmt.order_by(Question.question_id)).unique()
-        )
+        return stmt
 
     def get_detail(self, question_id: int) -> Optional[Question]:
         return self.db.scalar(

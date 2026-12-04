@@ -95,8 +95,11 @@ def _session(db, session_id):
 
 def list_pending(db, *, limit=100, offset=0):
     from ..models import AssessmentSession
+    # AI-official FIXED tests publish themselves once grading and the AI
+    # analysis finish; disputes go through review requests, not this queue.
     sessions = list(db.scalars(select(AssessmentSession).where(
         AssessmentSession.status.notin_(["in_progress", "cancelled"]),
+        AssessmentSession.review_policy != "AI_OFFICIAL_REVIEW",
         ((AssessmentSession.result_release_policy == "HUMAN_VERIFIED") & (AssessmentSession.release_status != "published")) |
         (AssessmentSession.release_status.in_(["grading_failed", "pending_review"])))
         .order_by(AssessmentSession.submitted_at, AssessmentSession.session_id).limit(limit).offset(offset)))
@@ -106,11 +109,14 @@ def list_pending(db, *, limit=100, offset=0):
 def _summary(db, session):
     from ..models import Account
     learner = db.get(Account, session.learner_id)
+    snapshot = session.config_snapshot or {}
     return {"session_id": session.session_id, "learner_id": session.learner_id,
             "learner_name": learner.profile.full_name if learner.profile else learner.email,
-            "assessment_title": (session.config_snapshot or {}).get("title", session.assessment.title if session.assessment else "Luyện tập tự chọn"),
+            "assessment_title": snapshot.get("title", session.assessment.title if session.assessment else "Luyện tập tự chọn"),
             "release_status": session.release_status, "result_release_policy": session.result_release_policy,
-            "submitted_at": session.submitted_at, "revision": session.review_revision}
+            "submitted_at": session.submitted_at, "revision": session.review_revision,
+            "purpose": session.purpose, "runner_mode": snapshot.get("runner_mode"),
+            "result_kind": snapshot.get("result_kind"), "assembly_mode": snapshot.get("assembly_mode")}
 
 
 def detail(db, session_id):
@@ -293,7 +299,11 @@ def _practice_snapshot(db, session, payload, admin):
 
 
 def publish(db, session_id, payload, admin):
+    from .result_version import is_ai_official
     session = _session(db, session_id)
+    if is_ai_official(session):
+        raise AppError(409, "official_result_automatic",
+                       "This result is published automatically after grading and the AI analysis.")
     if session.learner_id == admin.account_id:
         raise AppError(403, "self_review_forbidden", "A grader cannot publish their own assessment")
     if is_published(session):

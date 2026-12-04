@@ -9,3 +9,7 @@ KNOWN_DEMO_CREDENTIALS = frozenset(value.casefold() for value in (
 
 def is_demo_credential(value: str) -> bool:
     return value.strip().casefold() in KNOWN_DEMO_CREDENTIALS
+
+# system_setting key recording that no account uses a demo password; development
+# deletes it (see services/deployment_safety.py).
+DEMO_PASSWORDS_VERIFIED_KEY = "deployment_safety:demo_passwords_verified"

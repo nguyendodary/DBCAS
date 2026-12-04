@@ -187,7 +187,9 @@ describe('AssessmentStylePicker', () => {
     expect(screen.getByRole('radio', { name: 'Mode 2 · AI questions' })).toBeInTheDocument()
     expect(screen.getByText('Exactly one difficulty band')).toBeInTheDocument()
     expect(
-      screen.getByText('Official score only after administrator publication'),
+      screen.getByText(
+        'Official score graded by the system and AI, published automatically; you can request a review',
+      ),
     ).toBeInTheDocument()
     await userEvent.click(screen.getByRole('radio', { name: 'Mode 2 · AI questions' }))
     expect(onChange).toHaveBeenCalledWith(ADAPTIVE)

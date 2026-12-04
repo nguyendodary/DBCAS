@@ -1,4 +1,5 @@
 import { t, useLocale, message, number, percent, dateTime } from '../i18n'
+import { sessionTitle, isGenericTitle } from '../sessionTitle'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { apiMessage } from '../api'
@@ -92,11 +93,13 @@ export default function HistoryPage() {
                       className="mt-0.5"
                     />
                     <div className="min-w-0">
-                      <p className="font-medium text-ink">{s.assessment_title}</p>
+                      <p className="font-medium text-ink">{sessionTitle(s)}</p>
                       {(s.purpose === 'TEST' || s.purpose === 'PRACTICE') && (
                         <p className="text-xs text-mute">{t(`sessionPurpose.${s.purpose}`)}</p>
                       )}
-                      {s.assembly_mode && (
+                      {/* Every learner-defined session stores assembly PRACTICE,
+                          which contradicted a test's title; its title names the kind. */}
+                      {s.assembly_mode && !isGenericTitle(s.assessment_title) && (
                         <p className="text-xs text-mute">{t(`supervisor.${s.assembly_mode}`)}</p>
                       )}
                       <AdaptiveOutcome progress={s.adaptive_progress} />

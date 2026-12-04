@@ -72,14 +72,63 @@ def __request(**updates):
 
 
 @pytest.mark.parametrize("status", [400, 422])
-def test_unsupported_optional_fields_are_retried_once_without_them(status, caplog):
+@pytest.mark.parametrize("error", [
+    {"detail": [{"loc": ["body", "seed"], "msg": "extra field"}]},
+    # Mistral's envelope: the validation detail is nested under "message".
+    {"object": "error", "message": {"detail": [{"type": "extra_forbidden", "loc": ["body", "seed"],
+                                                "msg": "Extra inputs are not permitted", "input": 42}]},
+     "type": "invalid_request_error", "param": None, "code": None},
+    {"error": {"message": "Unrecognized request argument supplied: seed", "param": "seed"}},
+])
+def test_a_named_rejected_field_is_dropped_alone_keeping_structured_output(status, error, caplog):
+    bodies = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        if "seed" in body:
+            return httpx.Response(status, json=error)
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"ok":true}'}}]})
+
+    provider = ChatCompletionsProvider("https://provider.test/v1", "test-only",
+                                       transport=httpx.MockTransport(handler))
+    with caplog.at_level(logging.WARNING):
+        assert provider.generate(__request()) == '{"ok":true}'
+    assert len(bodies) == 2
+    assert "seed" in bodies[0] and "seed" not in bodies[1]
+    assert bodies[1]["response_format"] == bodies[0]["response_format"]
+    assert bodies[1]["max_tokens"] == 512 and bodies[1]["model"] == "owner-model"
+    assert "rejected optional fields seed " in caplog.text
+    assert "Extra inputs" not in caplog.text and "Unrecognized" not in caplog.text
+
+
+def test_each_named_field_is_dropped_in_turn():
+    bodies = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        for field in ("seed", "max_tokens"):
+            if field in body:
+                return httpx.Response(422, json={"detail": [{"loc": ["body", field]}]})
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"ok":true}'}}]})
+
+    provider = ChatCompletionsProvider("https://provider.test/v1", "test-only",
+                                       transport=httpx.MockTransport(handler))
+    assert provider.generate(__request()) == '{"ok":true}'
+    assert len(bodies) == 3
+    assert "response_format" in bodies[2] and not {"seed", "max_tokens"}.intersection(bodies[2])
+
+
+@pytest.mark.parametrize("status", [400, 422])
+def test_an_unnamed_rejection_drops_all_optional_fields_once(status, caplog):
     bodies = []
 
     def handler(request):
         body = json.loads(request.content)
         bodies.append(body)
         if "response_format" in body or "seed" in body:
-            return httpx.Response(status, json={"detail": [{"loc": ["body", "seed"], "msg": "extra field"}]})
+            return httpx.Response(status, json={"message": "unsupported parameter"})
         return httpx.Response(200, json={"choices": [{"message": {"content": '{"ok":true}'}}]})
 
     provider = ChatCompletionsProvider("https://provider.test/v1", "test-only",
@@ -88,9 +137,9 @@ def test_unsupported_optional_fields_are_retried_once_without_them(status, caplo
         assert provider.generate(__request()) == '{"ok":true}'
     assert len(bodies) == 2
     assert "response_format" in bodies[0] and "seed" in bodies[0]
-    assert "response_format" not in bodies[1] and "seed" not in bodies[1]
+    assert not set(bodies[1]).intersection({"response_format", "seed", "max_tokens"})
     assert bodies[1]["model"] == "owner-model"
-    assert "response_format,seed" in caplog.text or "seed,response_format" in caplog.text
+    assert "max_tokens,response_format,seed" in caplog.text
 
 
 def test_400_is_retried_at_most_once_and_then_fails_closed():
