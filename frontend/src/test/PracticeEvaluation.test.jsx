@@ -95,7 +95,12 @@ beforeEach(() => vi.clearAllMocks())
 afterEach(() => vi.useRealTimers())
 
 it('shows loading, automatically refreshes and renders per-question feedback', async () => {
-  api.get.mockResolvedValueOnce({ data: { status: 'pending' } }).mockResolvedValue({ data: ready })
+  // A pending practice view also reports progress; only review_status tells
+  // it apart from an AI-official result.
+  const progress = { stage: 'analysis', answers_total: 3, graded: 3, ai_step: 'running' }
+  api.get
+    .mockResolvedValueOnce({ data: { status: 'pending', progress, review_status: 'LEGACY' } })
+    .mockResolvedValue({ data: ready })
   renderEvaluation()
   expect(screen.getByText('Loading…')).toBeInTheDocument()
   expect(await screen.findByText('The AI is analysing your work')).toBeInTheDocument()
@@ -119,7 +124,9 @@ it('recovers from an offline request with a bounded explicit retry', async () =>
 it('shows real grading progress and one final score, never a partial one', async () => {
   const progress = { stage: 'grading', answers_total: 3, graded: 1, ai_step: 'queued' }
   api.get
-    .mockResolvedValueOnce({ data: { status: 'pending', score: null, progress } })
+    .mockResolvedValueOnce({
+      data: { status: 'pending', score: null, progress, review_status: 'PENDING' },
+    })
     .mockResolvedValue({ data: ready })
   renderEvaluation()
   expect(await screen.findByText(/\(1\/3 questions\)/)).toBeInTheDocument()
