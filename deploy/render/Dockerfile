@@ -8,7 +8,9 @@
 # per boot. The application database stays external (DATABASE_URL), so the
 # "distinct PostgreSQL servers" rule of staging/production still holds.
 FROM python:3.13-slim
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+# MALLOC_ARENA_MAX=2 caps glibc malloc arenas like backend/Dockerfile does; at
+# the free 512 MB limit it lowered the measured peak by about 20-60 MiB.
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 MALLOC_ARENA_MAX=2
 RUN apt-get update \
     && apt-get install -y --no-install-recommends postgresql-17 \
     && rm -rf /var/lib/apt/lists/*
