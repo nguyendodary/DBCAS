@@ -683,6 +683,10 @@ class SandboxRunner:
     def _capture_table_states(conn, tables: list[str]) -> list[dict]:
         states = []
         for table in tables:
+            # The capture runs inside the script's transaction: a missing table
+            # aborts it, so each read gets its own savepoint and one dropped
+            # table does not turn every later capture into an execution error.
+            conn.execute("SAVEPOINT dbcas_capture")
             try:
                 cursor = conn.execute(
                     pgsql.SQL("SELECT * FROM {}").format(pgsql.Identifier(table))
@@ -692,7 +696,9 @@ class SandboxRunner:
                 rows.sort(key=lambda row: json.dumps(row, sort_keys=True, default=str))
                 states.append({"table": table, "columns": columns, "rows": rows})
             except psycopg.errors.UndefinedTable:
+                conn.execute("ROLLBACK TO SAVEPOINT dbcas_capture")
                 states.append({"table": table, "missing": True})
+            conn.execute("RELEASE SAVEPOINT dbcas_capture")
         return states
 
     # ---------- dataset provisioning ----------

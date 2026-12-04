@@ -134,3 +134,38 @@ def test_one_learner_cannot_hold_several_sql_runs():
             raise RuntimeError("run failed")
     with _one_run_per_learner(1):
         pass
+
+
+def test_a_missing_table_does_not_break_later_table_captures():
+    """Each capture has its own savepoint inside the script's transaction."""
+    import psycopg
+
+    class Cursor:
+        description = []
+
+        def fetchall(self):
+            return []
+
+    class Connection:
+        def __init__(self):
+            self.statements, self.aborted = [], False
+
+        def execute(self, statement):
+            text = statement if isinstance(statement, str) else repr(statement)
+            self.statements.append(text)
+            if text.startswith("ROLLBACK TO SAVEPOINT"):
+                self.aborted = False
+                return Cursor()
+            if self.aborted:
+                raise psycopg.errors.InFailedSqlTransaction("transaction aborted")
+            if "gone" in text:
+                self.aborted = True
+                raise psycopg.errors.UndefinedTable("relation does not exist")
+            return Cursor()
+
+    conn = Connection()
+    states = SandboxRunner._capture_table_states(conn, ["gone", "kept"])
+    assert states == [{"table": "gone", "missing": True},
+                      {"table": "kept", "columns": [], "rows": []}]
+    assert conn.statements.count("SAVEPOINT dbcas_capture") == 2
+    assert "ROLLBACK TO SAVEPOINT dbcas_capture" in conn.statements
