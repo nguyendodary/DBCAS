@@ -1,6 +1,6 @@
 ﻿# Status snapshot
 
-Date: 2026-12-03. Overwrite this snapshot when state changes; do not treat it as CI evidence.
+Date: 2026-12-04. Overwrite this snapshot when state changes; do not treat it as CI evidence.
 
 Recovery packaging is complete and the ver1.3 document set is committed; see
 [PROGRESS](freeze-logs/PROGRESS.md). The
@@ -35,6 +35,7 @@ Production: **HOLD**; release prerequisites are in [BACKLOG](BACKLOG.md).
 
 ## Last done
 
+- Admin light-theme contrast (2026-12-04): page titles and descriptions on admin pages were hard to read over the photo backdrop (18 % white veil, worst case about 1.4:1). The light admin veil is now 95 % white and `scripts/check_contrast.mjs` checks text over it; verified on the dashboard, accounts and system pages of a local stack. See BACKLOG item 28.
 - AI question drafts (2026-12-03): admin candidate generation answered 502 `llm_invalid_response` on the Mistral demo. Mistral rejects only `seed` (422 `extra_forbidden`), but the provider retried without every optional field, including `response_format`, so the model returned a bare candidate instead of `{"questions": [...]}`. The retry now drops only the fields an error names (all of them once only when none is named), and the prompt states the wrapper. Reproduced 3/3 and fixed 4/4 against the real provider (MCQ/essay, vi/en); unit tests in `backend/tests/test_llm_provider_config.py`.
 - Error translations (2026-12-03): 88 backend `AppError` codes had no `errors.*` key, so the UI showed "unknown error" (for example document upload limits, review workflow and AI practice availability). All now have en/vi text, and `frontend/src/test/ErrorCodeCoverage.test.js` fails when a raised code has no translation.
 - Stability fixes (2026-12-03): root causes of the Render load-test failures fixed in code (BACKLOG item 25): one-time demo-password scan, SQL sandbox admission gate, cached bank catalog, 503 for pool timeouts with SPA read retries, `MALLOC_ARENA_MAX=2`. Local 512 MB / 0.15 CPU runs: full flow 25 users without errors (was OOM), restart 33 s (was 175 s). Not deployed.

@@ -147,6 +147,26 @@ for (const [name, values] of Object.entries(themes)) {
   }
 }
 
+// Admin pages put their title and description directly on a photo (.page-photo).
+// The worst photo pixel is black, so text must pass over black under the veil.
+{
+  const light = block(":root[data-theme='light'] {")
+  const match = light.match(/--page-photo-veil:\s*rgb\(\s*255\s+255\s+255\s*\/\s*([\d.]+)\s*\)/)
+  if (!match) throw new Error('Missing light --page-photo-veil (white with alpha)')
+  const level = Math.round(Number(match[1]) * 255)
+  const worst = `#${level.toString(16).padStart(2, '0').repeat(3)}`
+  console.log(`\nlight admin photo (black pixel under the veil = ${worst})`)
+  for (const foreground of ['text', 'text-muted', 'text-subtle', 'text-faint', 'primary', 'danger-text']) {
+    const value = themes.light[foreground]
+    if (!value) continue
+    checked += 1
+    const ratio = contrast(value, worst)
+    const pass = ratio >= 4.5
+    if (!pass) failed += 1
+    console.log(`  ${pass ? 'PASS' : 'FAIL'} ${foreground} on photo: ${ratio.toFixed(2)}:1`)
+  }
+}
+
 console.log(`\n${checked} contrast pairs checked`)
 if (failed) {
   console.error(`${failed} contrast check(s) failed`)
