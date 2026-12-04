@@ -97,8 +97,9 @@ export default function AdminQuestionsPage() {
         const matches = Number.isFinite(count) ? count : r.data.length
         // Deleting or retiring the last question of the last page leaves the
         // page past the end: go to the new last page, not an empty bank.
-        if (!r.data.length && matches > 0 && page > 1) {
-          setPage(Math.ceil(matches / PAGE_SIZE))
+        const lastPage = Math.ceil(matches / PAGE_SIZE)
+        if (!r.data.length && lastPage >= 1 && page > lastPage) {
+          setPage(lastPage)
           return
         }
         setTotal(matches)
