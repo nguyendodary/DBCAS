@@ -526,6 +526,16 @@ def test_evaluation_is_held_for_mandatory_admin_review_then_released(client, db_
     review_path = f"/api/v1/admin/grading-reviews/{state['session_id']}"
     detail = client.get(review_path, headers=headers(admin)).json()
     assert detail["evaluation"]
+    # The queue and the detail carry the session kind, so the UI can label a
+    # learner-defined session (generic title) as test, practice or adaptive.
+    session = db_session.get(AssessmentSession, state["session_id"])
+    snapshot = session.config_snapshot or {}
+    kind = {"purpose": session.purpose, "runner_mode": snapshot.get("runner_mode"),
+            "result_kind": snapshot.get("result_kind"), "assembly_mode": snapshot.get("assembly_mode")}
+    assert session.purpose and {key: detail[key] for key in kind} == kind
+    queue = client.get("/api/v1/admin/grading-reviews", headers=headers(admin)).json()
+    listed = next(item for item in queue if item["session_id"] == state["session_id"])
+    assert {key: listed[key] for key in kind} == kind
     published = client.post(review_path+'/publish', headers=headers(admin), json={"revision": detail["revision"]})
     assert published.status_code == 200, published.text
     view = client.get(path, headers=headers(learner)).json()

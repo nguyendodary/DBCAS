@@ -144,6 +144,12 @@ class GradingSummary(BaseModel):
     result_release_policy: Literal["IMMEDIATE", "HUMAN_VERIFIED"]
     submitted_at: datetime | None
     revision: int
+    # The session kind, so a learner-defined session with the generic title
+    # is labelled test / practice / adaptive instead of always "practice".
+    purpose: str | None = None
+    runner_mode: str | None = None
+    result_kind: str | None = None
+    assembly_mode: str | None = None
 
 
 class ReviewedOption(BaseModel):
