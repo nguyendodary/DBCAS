@@ -3,6 +3,7 @@ import { i18n, t, typeLabel, validationError, resolveMessage } from '../i18n'
 import api, { apiMessage } from '../api'
 import { inputCls, btnGhost } from './ui'
 import { FormSection } from './admin'
+import QuestionPrompt from './QuestionPrompt'
 
 // Conservative inference: code and identifiers alone never establish a language.
 export function detectQuestionLanguage(text, fallback = 'en') {
@@ -745,7 +746,10 @@ export function QuestionAuthoring({ form: f, setForm, editing, concepts }) {
             lang={translated ? other : f.original_locale}
             className="space-y-2 whitespace-pre-wrap break-words text-sm text-ink"
           >
-            <p>{translated ? f.prompt_translation : f.prompt}</p>
+            <QuestionPrompt
+              prompt={translated ? f.prompt_translation : f.prompt}
+              stripMetadata={false}
+            />
             {f.question_type === 'mcq' && (
               <ul>
                 {f.options.map((o) => (
