@@ -2,165 +2,159 @@
   "generated_by": "scripts/generate_route_inventory.py",
   "note": "Static scan of the <Route> elements in frontend/src/App.jsx. Browser routes only; the built-in Help guide is a modal provided by HelpProvider, not a route.",
   "sources": {
-    "frontend/src/App.jsx": "c1a11aaa0e4fcf9a8e21ada4828165ddf0f86eb7c012e1b86d1db0d0aa1d86e2"
+    "frontend/src/App.jsx": "dcce6c9b5635af3f5e90ebc0fdf4f3ee70b678e24c274acac69f346ffb60e8b7"
   },
-  "count": 26,
+  "count": 25,
   "routes": [
     {
       "path": "/login",
       "component": "LoginPage",
       "access": "public",
-      "line": 96
+      "line": 93
     },
     {
       "path": "/register",
       "component": "RegisterPage",
       "access": "public",
-      "line": 97
+      "line": 94
     },
     {
       "path": "/forgot-password",
       "component": "ForgotPasswordPage",
       "access": "public",
-      "line": 98
+      "line": 95
     },
     {
       "path": "/reset-password",
       "component": "ResetPasswordPage",
       "access": "public",
-      "line": 99
+      "line": 96
     },
     {
       "path": "/auth/callback",
       "component": "OAuthCallbackPage",
       "access": "public",
-      "line": 100
+      "line": 97
     },
     {
       "path": "/",
       "component": "Home",
       "access": "public",
-      "line": 101
+      "line": 98
     },
     {
       "path": "/dashboard",
       "component": "DashboardPage",
       "access": "Learner",
-      "line": 104
+      "line": 101
     },
     {
       "path": "/competency",
       "component": "EvaluationPage",
       "access": "Learner",
-      "line": 105
+      "line": 102
     },
     {
       "path": "/evaluations/:sessionId",
       "component": "EvaluationPage",
       "access": "Learner",
-      "line": 106
+      "line": 103
     },
     {
       "path": "/assessments",
       "component": "AssessmentsPage",
       "access": "Learner",
-      "line": 107
+      "line": 104
     },
     {
       "path": "/exam/:sessionId",
       "component": "ExamPage",
       "access": "Learner",
-      "line": 108
+      "line": 105
     },
     {
       "path": "/history",
       "component": "HistoryPage",
       "access": "Learner",
-      "line": 109
+      "line": 106
     },
     {
       "path": "/history/:sessionId",
       "component": "EvidencePage",
       "access": "Learner",
-      "line": 110
+      "line": 107
     },
     {
       "path": "/upgrade",
       "component": "UpgradePage",
       "access": "Learner",
-      "line": 111
+      "line": 108
     },
     {
       "path": "/settings",
       "component": "SettingsPage",
       "access": "authenticated",
-      "line": 114
+      "line": 111
     },
     {
       "path": "/admin",
       "component": "AdminPage",
       "access": "Administrator",
-      "line": 117
+      "line": 114
     },
     {
       "path": "/admin/curriculum",
       "component": "Navigate",
       "access": "Administrator",
-      "line": 119
+      "line": 116
     },
     {
       "path": "/admin/questions",
       "component": "AdminBankPage",
       "access": "Administrator",
-      "line": 122
+      "line": 119
     },
     {
       "path": "/admin/system",
       "component": "AdminSystemPage",
       "access": "Administrator",
-      "line": 123
+      "line": 120
     },
     {
       "path": "/admin/accounts",
       "component": "AdminAccountsPage",
       "access": "Administrator",
-      "line": 124
+      "line": 121
     },
     {
       "path": "/admin/grading",
       "component": "AdminGradingPage",
       "access": "Administrator",
-      "line": 125
+      "line": 122
     },
     {
       "path": "/admin/grading/:reviewSessionId",
       "component": "AdminGradingPage",
       "access": "Administrator",
-      "line": 126
+      "line": 123
     },
     {
       "path": "/admin/documents",
       "component": "AdminDocumentsPage",
       "access": "Administrator",
-      "line": 127
-    },
-    {
-      "path": "/admin/costs",
-      "component": "AdminCostsPage",
-      "access": "Administrator",
-      "line": 128
+      "line": 124
     },
     {
       "path": "/admin/learners/:learnerId/competency",
       "component": "CumulativePage",
       "access": "Administrator",
-      "line": 129
+      "line": 125
     },
     {
       "path": "*",
       "component": "Navigate",
       "access": "public",
-      "line": 131
+      "line": 127
     }
   ]
 }

@@ -1,9 +1,12 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { dateOnly, intlLocale, t, useLocale } from '../i18n'
+import { apiMessage } from '../api'
 import {
   Badge,
   Card,
   CardTitle,
+  ConfirmDialog,
   HeroBand,
   Icon,
   TableShell,
@@ -11,29 +14,46 @@ import {
   btnPrimary,
   thCls,
 } from '../components/ui'
+import { Loading } from '../components/States'
 import heroPoster from '../assets/brand/nen1.jpg'
 import heroVideo from '../assets/brand/video1.mp4'
-import {
-  DEMO_FREE_SESSIONS,
-  DEMO_PRO_DAYS,
-  DEMO_PRO_PRICE_VND,
-  DEMO_USAGE_HISTORY,
-  DEMO_USED_TODAY,
-  PlanBadge,
-  UpgradeDialog,
-  UsageMeter,
-  formatVnd,
-  useDemoPlan,
-} from '../demo/freePro'
+import { PlanBadge, PlanStatusLine, UpgradeDialog, formatVnd, usePlan } from '../plan'
 
 const PLAN_FEATURES = {
-  free: ['freeFeatureMode1', 'freeFeatureLimit', 'freeFeatureResults', 'freeFeatureSql'],
-  pro: ['proFeatureMode2', 'proFeatureUnlimited', 'proFeatureSame', 'proFeatureResults'],
+  free: ['freeFeatureMode1', 'freeFeatureUnlimited', 'freeFeatureResults', 'freeFeatureSql'],
+  pro: ['proFeatureMode2', 'freeFeatureUnlimited', 'proFeatureSame', 'proFeatureResults'],
 }
 
-function PlanCard({ id, current, onUpgrade, onDowngrade }) {
+function PlanCard({ id, data, onUpgrade, onRenew, onDowngrade }) {
   const pro = id === 'pro'
-  const isCurrent = current === id
+  const isCurrent = data.plan === id
+  let action
+  if (isCurrent && pro && data.can_renew)
+    action = (
+      <button type="button" className={`${btnPrimary} w-full`} onClick={onRenew}>
+        {t('ui.plan.renew')}
+      </button>
+    )
+  else if (isCurrent)
+    action = (
+      <p className="flex items-center justify-center gap-2 rounded-lg border border-edge bg-elev/60 px-4 py-2.5 text-sm font-semibold text-sub">
+        <Icon name="check" className="h-4 w-4" />
+        {t('ui.plan.currentPlan')}
+      </p>
+    )
+  else if (pro)
+    action = (
+      <button type="button" className={`${btnPrimary} w-full`} onClick={onUpgrade}>
+        <Icon name="spark" className="h-4 w-4" />
+        {t('ui.plan.upgrade')}
+      </button>
+    )
+  else
+    action = (
+      <button type="button" className={`${btnGhost} w-full`} onClick={onDowngrade}>
+        {t('ui.plan.switchToFree')}
+      </button>
+    )
   return (
     <section
       aria-labelledby={`plan-${id}`}
@@ -41,159 +61,210 @@ function PlanCard({ id, current, onUpgrade, onDowngrade }) {
     >
       {pro && (
         <span className="absolute right-5 top-5">
-          <Badge tone="violet">{t('ui.demo.recommended')}</Badge>
+          <Badge tone="violet">{t('ui.plan.recommended')}</Badge>
         </span>
       )}
       <h2 id={`plan-${id}`} className="text-xl font-bold text-ink">
         {pro ? 'Pro' : 'Free'}
       </h2>
-      <p className="mt-1 text-sm text-sub">{t(`ui.demo.${id}Description`)}</p>
+      <p className="mt-1 text-sm text-sub">{t(`ui.plan.${id}Description`)}</p>
       <p className="mt-5 flex items-baseline gap-1.5">
         <span className="text-3xl font-bold tabular-nums text-ink">
-          {pro ? formatVnd(DEMO_PRO_PRICE_VND) : formatVnd(0)}
+          {formatVnd(pro ? data.price_vnd : 0)}
         </span>
         {pro && (
-          <span className="text-sm text-mute">{t('ui.demo.perDays', { days: DEMO_PRO_DAYS })}</span>
+          <span className="text-sm text-mute">{t('ui.plan.perDays', { days: data.pro_days })}</span>
         )}
       </p>
       <ul className="mt-5 flex-1 space-y-2.5 text-sm text-sub">
         {PLAN_FEATURES[id].map((key) => (
           <li key={key} className="flex items-start gap-2.5">
             <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
-            <span>{t(`ui.demo.${key}`, { count: DEMO_FREE_SESSIONS })}</span>
+            <span>{t(`ui.plan.${key}`)}</span>
           </li>
         ))}
       </ul>
-      <div className="mt-6">
-        {isCurrent ? (
-          <p className="flex items-center justify-center gap-2 rounded-lg border border-edge bg-elev/60 px-4 py-2.5 text-sm font-semibold text-sub">
-            <Icon name="check" className="h-4 w-4" />
-            {t('ui.demo.currentPlan')}
-          </p>
-        ) : pro ? (
-          <button type="button" className={`${btnPrimary} w-full`} onClick={onUpgrade}>
-            <Icon name="spark" className="h-4 w-4" />
-            {t('ui.demo.upgrade')}
-          </button>
-        ) : (
-          <button type="button" className={`${btnGhost} w-full`} onClick={onDowngrade}>
-            {t('ui.demo.switchToFree')}
-          </button>
-        )}
-      </div>
+      <div className="mt-6">{action}</div>
+      {isCurrent && pro && !data.can_renew && data.renew_opens_at && (
+        <p className="mt-2 text-center text-xs text-mute">
+          {t('ui.plan.renewOpens', { date: dateOnly(data.renew_opens_at) })}
+        </p>
+      )}
     </section>
+  )
+}
+
+function PaymentHistory({ history }) {
+  return (
+    <Card className="overflow-hidden">
+      <CardTitle title={t('ui.plan.historyTitle')} />
+      {history.length === 0 ? (
+        <p className="px-5 py-4 text-sm text-sub">{t('ui.plan.historyEmpty')}</p>
+      ) : (
+        <TableShell>
+          <thead>
+            <tr>
+              <th className={`${thCls} px-4 py-2.5`}>{t('ui.plan.date')}</th>
+              <th className={`${thCls} px-4 py-2.5`}>{t('ui.plan.change')}</th>
+              <th className={`${thCls} px-4 py-2.5 text-right`}>{t('ui.plan.amount')}</th>
+              <th className={`${thCls} px-4 py-2.5`}>{t('ui.plan.validUntil')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {history.map((row, index) => (
+              <tr key={`${row.at}-${index}`} className="border-b border-edge/60 last:border-0">
+                <td className="px-4 py-2.5 text-sub">{dateOnly(row.at)}</td>
+                <td className="px-4 py-2.5 text-ink">{t(`ui.plan.kind.${row.kind}`)}</td>
+                <td className="px-4 py-2.5 text-right tabular-nums text-ink">
+                  {formatVnd(row.amount_vnd)}
+                </td>
+                <td className="px-4 py-2.5 text-sub">
+                  {row.pro_until ? dateOnly(row.pro_until) : '—'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </TableShell>
+      )}
+    </Card>
   )
 }
 
 export default function UpgradePage() {
   useLocale()
-  const [plan, setPlan, meta] = useDemoPlan()
-  const [open, setOpen] = useState(false)
+  const { status, data, reload, cancel } = usePlan()
+  const [dialog, setDialog] = useState(null)
+  const [confirmFree, setConfirmFree] = useState(false)
+  const [switching, setSwitching] = useState(false)
   const [notice, setNotice] = useState('')
-  const pro = plan === 'pro'
-  const downgrade = () => {
-    setPlan('free')
-    setNotice(t('ui.demo.switchedToFree'))
+  const [failure, setFailure] = useState('')
+  const cancelId = useRef(null)
+  const sending = useRef(false)
+  const switchToFree = async () => {
+    if (sending.current) return
+    sending.current = true
+    setSwitching(true)
+    setFailure('')
+    try {
+      await cancel(cancelId.current)
+      setNotice(t('ui.plan.switchedToFree'))
+      setConfirmFree(false)
+    } catch (error) {
+      setFailure(apiMessage(error))
+      setConfirmFree(false)
+    } finally {
+      sending.current = false
+      setSwitching(false)
+    }
   }
-  return (
-    <>
-      <HeroBand
-        wide
-        eyebrow={t('ui.demo.eyebrow')}
-        title={t('ui.demo.pageTitle')}
-        subtitle={t('ui.demo.pageSubtitle')}
-        videoSrc={heroVideo}
-        videoPoster={heroPoster}
-      />
-      <div className="content-wrap space-y-6 py-8">
+  let body
+  if (status === 'unavailable')
+    body = (
+      <Card className="p-5 text-sm text-sub">
+        <p>{t('ui.plan.unavailable')}</p>
+        <Link
+          to="/dashboard"
+          className="mt-3 inline-block font-medium text-cyan-300 hover:underline"
+        >
+          {t('nav.dashboard')}
+        </Link>
+      </Card>
+    )
+  else if (status === 'error')
+    body = (
+      <Card className="flex flex-wrap items-center gap-3 p-5 text-sm text-sub">
+        {t('ui.plan.loadError')}
+        <button type="button" className={btnGhost} onClick={reload}>
+          {t('common.retry')}
+        </button>
+      </Card>
+    )
+  else if (status !== 'ready') body = <Loading label={t('common.loading')} />
+  else
+    body = (
+      <>
         <Card>
-          <CardTitle title={t('ui.demo.currentPlanTitle')}>
-            <PlanBadge plan={plan} />
+          <CardTitle title={t('ui.plan.currentPlanTitle')}>
+            <PlanBadge plan={data.plan} />
           </CardTitle>
-          <div className="grid gap-5 p-5 sm:grid-cols-[1fr_minmax(0,18rem)] sm:items-center">
-            <div className="space-y-1 text-sm">
-              <p className="font-semibold text-ink">
-                {pro
-                  ? t('ui.demo.proPlan', {
-                      price: DEMO_PRO_PRICE_VND.toLocaleString(intlLocale()),
-                      days: DEMO_PRO_DAYS,
-                    })
-                  : t('ui.demo.freePlan', { count: DEMO_FREE_SESSIONS })}
-              </p>
-              {pro && meta ? (
-                <p className="text-sub">
-                  {t('ui.demo.validUntilLine', { date: dateOnly(meta.expiresAt) })}
-                </p>
-              ) : (
-                <p className="text-sub">{t('ui.demo.freeNotice', { count: DEMO_FREE_SESSIONS })}</p>
-              )}
-            </div>
-            {pro ? (
-              <p className="text-sm text-violet-200">{t('ui.demo.proUnlocked')}</p>
-            ) : (
-              <UsageMeter used={DEMO_USED_TODAY} limit={DEMO_FREE_SESSIONS} />
-            )}
+          <div className="space-y-1 p-5 text-sm">
+            <p className="font-semibold text-ink">
+              {data.plan === 'pro'
+                ? t('ui.plan.proPlan', {
+                    price: data.price_vnd.toLocaleString(intlLocale()),
+                    days: data.pro_days,
+                  })
+                : t('ui.plan.freePlan')}
+            </p>
+            <p className="text-sub">
+              <PlanStatusLine data={data} />
+            </p>
           </div>
         </Card>
 
-        {notice && (
+        {(notice || failure) && (
           <p
-            role="status"
-            className="rounded-md border border-edge bg-elev/60 p-3 text-sm text-sub"
+            role={failure ? 'alert' : 'status'}
+            className={`rounded-md border p-3 text-sm ${failure ? 'border-rose-500/30 bg-rose-500/10 text-rose-300' : 'border-edge bg-elev/60 text-sub'}`}
           >
-            {notice}
+            {failure || notice}
           </p>
         )}
 
         <div className="grid gap-5 md:grid-cols-2">
-          <PlanCard id="free" current={plan} onDowngrade={downgrade} />
+          <PlanCard
+            id="free"
+            data={data}
+            onDowngrade={() => {
+              cancelId.current = crypto.randomUUID()
+              setNotice('')
+              setConfirmFree(true)
+            }}
+          />
           <PlanCard
             id="pro"
-            current={plan}
+            data={data}
             onUpgrade={() => {
               setNotice('')
-              setOpen(true)
+              setDialog('purchase')
+            }}
+            onRenew={() => {
+              setNotice('')
+              setDialog('renewal')
             }}
           />
         </div>
 
-        <Card className="overflow-hidden">
-          <CardTitle title={t('ui.demo.usageTitle')} />
-          <TableShell>
-            <thead>
-              <tr>
-                <th className={`${thCls} px-4 py-2.5`}>{t('ui.demo.date')}</th>
-                <th className={`${thCls} px-4 py-2.5`}>{t('ui.demo.mode')}</th>
-                <th className={`${thCls} px-4 py-2.5 text-right`}>{t('ui.demo.sessions')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {DEMO_USAGE_HISTORY.map((row) => (
-                <tr
-                  key={`${row.date}-${row.mode}`}
-                  className="border-b border-edge/60 last:border-0"
-                >
-                  <td className="px-4 py-2.5 text-sub">{dateOnly(row.date)}</td>
-                  <td className="px-4 py-2.5 text-ink">
-                    {row.mode === 'ai' ? t('ui.mode.aiTitle') : t('ui.mode.bankTitle')}
-                  </td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-ink">{row.sessions}</td>
-                </tr>
-              ))}
-            </tbody>
-          </TableShell>
-          <p className="border-t border-edge/70 px-4 py-3 text-xs text-mute">
-            {t('ui.demo.usageNote')}
-          </p>
-        </Card>
+        <PaymentHistory history={data.history} />
 
         <UpgradeDialog
-          open={open}
-          onClose={() => {
-            setOpen(false)
-          }}
+          open={dialog !== null}
+          renewal={dialog === 'renewal'}
+          onClose={() => setDialog(null)}
         />
-      </div>
+        <ConfirmDialog
+          open={confirmFree}
+          title={t('ui.plan.switchConfirmTitle')}
+          confirmLabel={t('ui.plan.switchToFree')}
+          busy={switching}
+          onConfirm={switchToFree}
+          onCancel={() => setConfirmFree(false)}
+        >
+          {t('ui.plan.switchConfirmBody')}
+        </ConfirmDialog>
+      </>
+    )
+  return (
+    <>
+      <HeroBand
+        wide
+        eyebrow={t('ui.plan.eyebrow')}
+        title={t('ui.plan.pageTitle')}
+        subtitle={t('ui.plan.pageSubtitle')}
+        videoSrc={heroVideo}
+        videoPoster={heroPoster}
+      />
+      <div className="content-wrap space-y-6 py-8">{body}</div>
     </>
   )
 }

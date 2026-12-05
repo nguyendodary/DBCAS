@@ -16,6 +16,19 @@ const OPTIONS = {
     { concept_id: 2, concept_name: 'JOIN', clos: [] },
   ],
 }
+const PRO_PLAN = {
+  plan: 'pro',
+  pro_until: '2099-01-01T00:00:00Z',
+  expired: false,
+  days_left: 30,
+  can_renew: false,
+  renew_opens_at: '2098-12-25T00:00:00Z',
+  price_vnd: 99000,
+  pro_days: 30,
+  history: [],
+  receipt: null,
+  plan_token: null,
+}
 const PREVIEW = {
   can_start: true,
   question_count: 5,
@@ -61,10 +74,10 @@ async function stubApp(page, session) {
     // A non-JWT token keeps the auth renewal timer dormant.
     localStorage.setItem('dbcas_token', 'fake.token.value')
     localStorage.setItem('dbcas_locale', 'en')
-    // The demo Free/Pro gating hides Mode 2 until the simulated Pro plan is on.
-    localStorage.setItem('dbcas_demo_plan', 'pro')
   })
   await page.route(/\/api\/v1\/auth\/me$/, (route) => route.fulfill(json(ACCOUNT)))
+  // Mode 2 is part of Pro: the stubbed learner has an active plan.
+  await page.route(/\/api\/v1\/plan$/, (route) => route.fulfill(json(PRO_PLAN)))
   await page.route(/\/api\/v1\/sessions$/, (route) => route.fulfill(json([])))
   await page.route(/\/api\/v1\/practice\/options$/, (route) => route.fulfill(json(OPTIONS)))
   await page.route(/\/api\/v1\/practice\/preview$/, (route) => route.fulfill(json(PREVIEW)))

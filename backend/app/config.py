@@ -169,6 +169,9 @@ class Settings(BaseSettings):
     ai_practice_prefetch: bool = True
     # Separate opt-in: existing grading credentials do not enable translation.
     question_translation_enabled: bool = False
+    # Free/Pro plans (routers/plan.py). Off by default: the plan API answers
+    # 404, the frontend hides plans and every learner keeps Mode 2.
+    free_pro_enabled: bool = False
     grading_job_max_attempts: int = 3
     auto_grade_essays: bool = False
     grading_job_retry_seconds: int = 30

@@ -15,7 +15,6 @@ import LoginPage from './pages/LoginPage'
 import OAuthCallbackPage from './pages/OAuthCallbackPage'
 import RegisterPage from './pages/RegisterPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
-import { demoFreeProEnabled } from './demo/freePro'
 
 // Heavy chart and assessment workspaces load only when their route is opened.
 const DashboardPage = lazy(() => import('./pages/DashboardPage'))
@@ -31,9 +30,8 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 const CumulativePage = lazy(() => import('./pages/CumulativePage'))
 const AdminGradingPage = lazy(() => import('./pages/admin/AdminGradingPage'))
 const AdminDocumentsPage = lazy(() => import('./pages/admin/AdminDocumentsPage'))
-// Free/Pro demo simulation pages (UI-only, static sample data).
+// Free/Pro plans; the page itself reports when the server has plans off.
 const UpgradePage = lazy(() => import('./pages/UpgradePage'))
-const AdminCostsPage = lazy(() => import('./pages/admin/AdminCostsPage'))
 
 function RequireAuth({ children }) {
   useLocale()
@@ -87,7 +85,6 @@ function Home() {
 export default function App() {
   useLocale()
   useLocalizedValidation()
-  const demo = demoFreeProEnabled()
   return (
     <AuthProvider>
       <HelpProvider>
@@ -108,7 +105,7 @@ export default function App() {
           <Route path="/exam/:sessionId" element={learner(<ExamPage />)} />
           <Route path="/history" element={learner(<HistoryPage />)} />
           <Route path="/history/:sessionId" element={learner(<EvidencePage />)} />
-          {demo && <Route path="/upgrade" element={learner(<UpgradePage />)} />}
+          <Route path="/upgrade" element={learner(<UpgradePage />)} />
 
           {/* shared authenticated */}
           <Route path="/settings" element={authed(<SettingsPage />)} />
@@ -125,7 +122,6 @@ export default function App() {
           <Route path="/admin/grading" element={admin(<AdminGradingPage />)} />
           <Route path="/admin/grading/:reviewSessionId" element={admin(<AdminGradingPage />)} />
           <Route path="/admin/documents" element={admin(<AdminDocumentsPage />)} />
-          {demo && <Route path="/admin/costs" element={admin(<AdminCostsPage />)} />}
           <Route path="/admin/learners/:learnerId/competency" element={admin(<CumulativePage />)} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
