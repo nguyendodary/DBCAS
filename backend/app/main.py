@@ -12,7 +12,7 @@ from .db import get_readiness_db
 from .deps import get_sandbox_runner
 from .services.readiness_service import dependency_status
 from .schemas_operational import StatusResult, PingResult, ReadinessResult
-from .routers import admin, assessments, auth, concepts, oauth, sessions, practice
+from .routers import admin, assessments, auth, concepts, oauth, plan, sessions, practice
 
 settings = get_settings()
 
@@ -73,6 +73,7 @@ app.include_router(assessments.router, prefix="/api/v1")
 app.include_router(concepts.router, prefix="/api/v1")
 app.include_router(sessions.router, prefix="/api/v1")
 app.include_router(practice.router, prefix="/api/v1")
+app.include_router(plan.router, prefix="/api/v1")
 
 
 @app.get("/health", response_model=StatusResult)

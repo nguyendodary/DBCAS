@@ -3,7 +3,7 @@ import { t, useLocale } from '../i18n'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { Icon } from './ui'
-import { DEMO_ADMIN_LINKS, PlanBadge, demoFreeProEnabled, useDemoPlan } from '../demo/freePro'
+import { PlanBadge, usePlan } from '../plan'
 import LanguageSelector from './LanguageSelector'
 import ThemeSelector from './ThemeSelector'
 import { HelpButton } from './HelpGuide'
@@ -27,9 +27,6 @@ const ADMIN_LINKS = [
   { to: '/admin/system', label: 'nav.system', icon: 'settings' },
 ]
 
-const adminLinks = () =>
-  demoFreeProEnabled() ? [...ADMIN_LINKS, ...DEMO_ADMIN_LINKS] : ADMIN_LINKS
-
 const sideLinkCls = ({ isActive }) =>
   `group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${
     isActive
@@ -43,7 +40,7 @@ const topLinkCls = ({ isActive }) => `nav-pill ${isActive ? 'active' : ''}`
 // for everyone, and closes on Escape, outside interaction or navigation.
 function AccountMenu({ account, onLogout }) {
   useLocale()
-  const [plan] = useDemoPlan()
+  const { available, plan } = usePlan()
   const [open, setOpen] = useState(false)
   const region = useRef(null)
   const trigger = useRef(null)
@@ -139,10 +136,10 @@ function AccountMenu({ account, onLogout }) {
             <Icon name="settings" className="h-4 w-4" />
             {t('nav.settings')}
           </Link>
-          {demoFreeProEnabled() && (
+          {available && (
             <Link to="/upgrade" className={itemCls}>
               <Icon name="spark" className="h-4 w-4" />
-              <span className="flex-1">{t('ui.demo.menuPlan')}</span>
+              <span className="flex-1">{t('ui.plan.menuPlan')}</span>
               <PlanBadge plan={plan} />
             </Link>
           )}
@@ -235,7 +232,7 @@ function AdminSidebar({ onLogout, isLearner }) {
             </p>
           </>
         )}
-        {adminLinks().map((l) => (
+        {ADMIN_LINKS.map((l) => (
           <NavLink key={l.to} to={l.to} end={l.end} className={sideLinkCls}>
             <Icon name={l.icon} className="h-4 w-4 shrink-0" />
             {t(l.label)}
@@ -332,7 +329,7 @@ export default function Layout({ children }) {
     navigate('/login', { replace: true })
   }
 
-  const allLinks = [...(isLearner ? LEARNER_LINKS : []), ...(isAdmin ? adminLinks() : [])]
+  const allLinks = [...(isLearner ? LEARNER_LINKS : []), ...(isAdmin ? ADMIN_LINKS : [])]
 
   const pageLabel = allLinks.find((link) => link.to === location.pathname)?.label
 

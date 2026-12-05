@@ -124,7 +124,7 @@ export function main(action = 'start', root = path.resolve(path.dirname(fileURLT
   const overlayFiles = composeOverlayFiles(root, env.DBCAS_DEMO_PROFILE)
   for (const file of overlayFiles) compose.push('-f', file)
   if (overlayFiles.includes('docker-compose.demo-free-pro.yml')) {
-    console.log('Demo Free/Pro UI simulation enabled (static data only).')
+    console.log('Free/Pro plans enabled (simulated payment, no database rows).')
   }
   if (overlayFiles.includes('docker-compose.demo-writable.yml')) {
     console.log('Demo writable SQL profile enabled (development only).')

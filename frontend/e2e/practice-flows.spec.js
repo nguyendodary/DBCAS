@@ -206,7 +206,7 @@ test('Admin navigation has six focused screens and no exam creation surface', as
 }, info) => {
   await login(page, 'admin@dbcas.local')
   // The demo-only cost report link is not part of the product navigation.
-  const links = page.locator('.app-sidebar nav a:not([href="/admin/costs"])')
+  const links = page.locator('.app-sidebar nav a')
   expect(await links.count()).toBe(6)
   expect(
     await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href'))),

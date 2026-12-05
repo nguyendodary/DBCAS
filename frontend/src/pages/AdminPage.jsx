@@ -13,7 +13,6 @@ import { EmptyState, ErrorState, Loading } from '../components/States'
 import { Badge, Card, CardTitle, StatTile } from '../components/ui'
 import { AdminPageHeader } from '../components/admin'
 import StatisticsPanel from '../components/StatisticsPanel'
-import { DemoCostsPanel } from '../demo/freePro'
 
 // UC11 / Admin story 9 — cohort-wide gap analytics plus a per-learner
 // drill-down that reuses the same deterministic competency profile the
@@ -354,7 +353,6 @@ export default function AdminPage() {
           )}
         </Card>
       </section>
-      <DemoCostsPanel isAdmin />
     </div>
   )
 }

@@ -107,7 +107,7 @@ for (const locale of ['en', 'vi'])
       expect((await api(path, { method, data: {} })).status()).toBe(404)
     }
     // The demo-only cost report link is not part of the product navigation.
-    expect(await page.locator('.app-sidebar nav a:not([href="/admin/costs"])').count()).toBe(6)
+    expect(await page.locator('.app-sidebar nav a').count()).toBe(6)
     await expect(
       page.locator('.app-sidebar nav').getByRole('link', { name: /Assessment|Đề thi/ }),
     ).toHaveCount(0)

@@ -45,17 +45,17 @@ Accounts (local demo only): `admin@dbcas.local` / `Demo12345!`,
   `SANDBOX_MODE=ephemeral`. No new `docker.sock` mount is added; the existing
   ephemeral container uses `--network none`, read-only rootfs, dropped caps,
   a TTL and rollback-only transactions.
-- `DBCAS_DEMO_PROFILE=free-pro` adds `docker-compose.demo-free-pro.yml` and
-  builds the frontend with `VITE_DEMO_FREE_PRO=true`. This is a **UI-only
-  simulation**: static sample costs, an in-browser plan badge and a checkout
-  dialog with card fields. **No payment gateway is connected and nothing is
-  charged.** The dialog accepts only the test card `4242 4242 4242 4242`
+- `DBCAS_DEMO_PROFILE=free-pro` adds `docker-compose.demo-free-pro.yml`, which
+  sets `FREE_PRO_ENABLED=true` for the app. Learners then get the plan API
+  (`GET /api/v1/plan`, `POST /api/v1/plan/purchase|renew|cancel`): Free has
+  unlimited sessions and Mode 1; Pro costs 99,000 VND for 30 days and adds
+  Mode 2; renewal opens in the last 7 days and adds 30 days. The backend signs
+  the plan and the browser keeps it per account in `localStorage`; no table,
+  migration or storage service is added. **No payment gateway is connected and
+  nothing is charged.** The dialog accepts only the test card `4242 4242 4242 4242`
   (any future expiry, any 3-digit CVC) and declines every other number. Card
   details are checked in the browser and are never sent, stored or logged;
-  they are cleared when the upgrade is confirmed or the dialog closes. No
-  backend route, migration or API call. Default is OFF. Combine profiles as `writable,free-pro` if needed.
-- Backend Free/Pro design flags (`FREE_PRO_ENABLED`, etc.) are not used; the
-  design is in [free-pro-design](../analysis/free-pro-design.md).
+  they are cleared when the upgrade is confirmed or the dialog closes. Default is OFF. Combine profiles as `writable,free-pro` if needed.
 
 ## Offline AI fallback (deterministic QA provider)
 
@@ -81,7 +81,7 @@ first. Stop the extra provider with
 or stop the whole stack with `npm run stop`.
 
 The runbook's demo E2E specs also need their host flags when run directly:
-`DBCAS_DEMO_WRITABLE=1` and `DBCAS_DEMO_FREE_PRO=1`; the Compose profile itself
+`DBCAS_DEMO_WRITABLE=1` (the Free/Pro spec runs in the normal E2E suite); the Compose profile itself
 does not set them.
 
 ## Known limits

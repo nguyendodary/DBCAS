@@ -5,7 +5,7 @@ import { Card, HeroBand, Icon, btnPrimary, btnGhost, inputCls } from '../compone
 import heroPoster from '../assets/brand/nen1.jpg'
 import { ActionSpinner, EmptyState, ErrorState, Loading } from '../components/States'
 import AssessmentStylePicker from '../components/AssessmentStylePicker'
-import { DemoPlanNotice, demoFreeProEnabled, useDemoPlan } from '../demo/freePro'
+import { PlanNotice, useModeTwoAllowed } from '../plan'
 import {
   ADAPTIVE,
   FIXED,
@@ -55,9 +55,7 @@ export function parseConceptIds(value) {
 
 export default function AssessmentsPage() {
   const { locale } = useLocale()
-  const [plan] = useDemoPlan()
-  const gated = demoFreeProEnabled()
-  const allowAi = !gated || plan === 'pro'
+  const allowAi = useModeTwoAllowed()
   const [searchParams] = useSearchParams()
   const requestedConcepts = searchParams.get('concepts') || ''
   const [options, setOptions] = useState(null)
@@ -258,7 +256,7 @@ export default function AssessmentsPage() {
           <form onSubmit={start}>
             <Card className="space-y-7 p-5 sm:p-7">
               <fieldset disabled={busy} className="space-y-7">
-                <DemoPlanNotice />
+                <PlanNotice />
                 <AssessmentStylePicker
                   value={style}
                   onChange={setStyle}
