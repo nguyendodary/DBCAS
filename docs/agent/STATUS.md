@@ -1,6 +1,6 @@
 ﻿# Status snapshot
 
-Date: 2026-12-04. Overwrite this snapshot when state changes; do not treat it as CI evidence.
+Date: 2026-12-05. Overwrite this snapshot when state changes; do not treat it as CI evidence.
 
 Recovery packaging is complete and the ver1.3 document set is committed; see
 [PROGRESS](freeze-logs/PROGRESS.md). The
@@ -33,9 +33,26 @@ Baseline: `develop2` architecture-freeze work through `974b92b` (T1–T8), after
 
 Production: **HOLD**; release prerequisites are in [BACKLOG](BACKLOG.md).
 
-Public demo: **frozen** at tag `demo-release-20261204-3` (`deploy/render-free` `102207e5` = `main` `83e8b3f4` plus the Render deploy files, with `MALLOC_ARENA_MAX=2` in the demo image); the previous release `demo-release-20261204-2` (`105e92ec`) is the rollback target. A short checklist for demo sessions is in [RUNBOOK](RUNBOOK.md#before-a-demo-session). Change it only for a real incident; deploy and rollback steps are in [RUNBOOK](RUNBOOK.md#render-demo-deploy-and-rollback).
+Public demo: **frozen** at tag `demo-release-20261205` (`deploy/render-free` `6419911e` = `main` `d27b75a8` plus the Render deploy files, with `MALLOC_ARENA_MAX=2` in the demo image); the previous release `demo-release-20261204-3` (`102207e5`) is the rollback target. A short checklist for demo sessions is in [RUNBOOK](RUNBOOK.md#before-a-demo-session). Change it only for a real incident; deploy and rollback steps are in [RUNBOOK](RUNBOOK.md#render-demo-deploy-and-rollback).
 
 ## Last done
+
+- Demo release 2026-12-05: Pro checkout and question stems (owner request).
+  - **Live:** `deploy/render-free` `6419911e` (the merge of `main` `d27b75a8`) is live as tag `demo-release-20261205`. The rollback target is `demo-release-20261204-3` (`102207e5`).
+  - **Done PRs:**
+    - #140, Pro upgrade: learner screens carry no demo label. The checkout's card fields accept only the test card `4242 4242 4242 4242`; card data is checked in the browser and never sent, stored or logged. The receipt has no order ID.
+    - #139: question stems show the requirement, rules, dataset, query and final question separately, with content unchanged.
+    - #141: release of develop2 into `main`, carrying #138.
+    - #142: RUNBOOK release record.
+  - **Scope:** frontend only. Backend, migrations, Render settings and Neon are unchanged.
+  - **CI:** green on every PR and on `main` (run 47446689419).
+  - **Rehearsal** of the exact tree at 512 MB / 0.1 CPU against a copy of Neon: `/health` after 84 s, API smoke 29/29, checks of #139/#140 green, peak 161 MiB.
+  - **Live deploys:** both Render deployments succeeded on 2026-12-04 (web 23:56:25Z, API 23:57:15Z).
+  - **Live smoke** (owner-chosen, read-only, no practice session, every write except sign-in blocked):
+    - API 15/15;
+    - UI 24/24 on dashboard, exam, review and the Pro checkout, in light/desktop and dark/mobile.
+  - No fresh Neon backup was taken before this deploy; the latest is the pre-deploy backup of 2026-12-04.
+  - No payment gateway is connected.
 
 - Demo release 3, theme contrast (2026-12-04, owner request): `deploy/render-free` `102207e5` (`main` `83e8b3f4`, CI run 47345625889 green) is live as tag `demo-release-20261204-3`; the rollback target is `demo-release-20261204-2` (`105e92ec`). Change: #136, CSS only (BACKLOG item 30): dark control borders 1.77:1 to 3.30:1 and dark hero subtitle 4.92:1 to 7.37:1; light landing header icons 1.23:1 to 10:1, landing title gradient end 1.8:1 to 10:1, and a 2px focus ring on inputs, selects and toggle chips. Backend, migrations and Render settings unchanged. Rehearsal of the exact tree at 512 MB / 0.1 CPU against a copy of Neon: `/health` after 72 s, API smoke 29/29, 157 MiB. Live: both Render deployments succeeded within 2 min, the served CSS (`index-lVKAUK7J.css`) is the rehearsal build, and the owner-chosen smoke without a practice flow passed 15/15 (sign-ins and read-only pages; no practice session created). Not merged into `main` yet: this documentation update (owner chose `develop2` only).
 - Demo release 2, light theme (2026-12-04, owner request): `deploy/render-free` `105e92ec` (`main` `8a27fa5a`, CI run 47313502585 green) is live as tag `demo-release-20261204-2`; the rollback target is `demo-release-20261204` (`087b1ef6`). Changes since then: light-theme readability (#132, BACKLOG item 30; the dark theme is pixel-identical) and `MALLOC_ARENA_MAX=2` in the demo image (BACKLOG item 31). No migration and no Render setting changed. Rehearsal of the exact tree at 512 MB / 0.1 CPU against a copy of Neon: `/health` after 75 s, API smoke 29/29. Live: both Render deployments succeeded within 2 min, the API smoke passed 29/29 and the served CSS carries the new tokens. Afterwards, with the owner's approval and while the API was asleep with no database connection, Neon was restored from the pre-deploy backup of 2026-12-04 (4 accounts, 4 sessions, 28 migrations), which removed the two smoke sessions (ids 5 and 6); the state before the restore is kept in a second backup outside git. The API then woke in 64 s and reported ready.
@@ -120,6 +137,6 @@ Public demo: **frozen** at tag `demo-release-20261204-3` (`deploy/render-free` `
 - Broker [#80](https://github.com/nguyendodary/DBCAS/pull/80) is merged but its flag stays OFF; the real-runtime gaps in [validation](../analysis/broker-validation.md) remain, and `docker.sock` [#66](https://github.com/nguyendodary/DBCAS/issues/66) is still a known limitation until the separately reviewed B2 cutover; writable execution through the broker is B3 and is not part of this merge.
 - SQL-run rate limiting is **not implemented**; per-execution limits and two-slot admission remain the guard.
 - Cold seed remains about three minutes; no safe in-seed parallelism was found without changing validation semantics.
-- Free/Pro is **UI-only** (`VITE_DEMO_FREE_PRO=true` demo default, plan stored in `dbcas_demo_plan` and `dbcas_demo_plan_meta`); no backend payment route or migration. Free locks Mode 2; Pro unlocks it. The checkout dialog, `/upgrade` and `/admin/costs` use static sample data and request no card details.
+- Free/Pro is **UI-only** (`VITE_DEMO_FREE_PRO=true` demo default, plan stored in `dbcas_demo_plan` and `dbcas_demo_plan_meta`); no backend payment route, payment gateway or migration, and nothing is charged. Free locks Mode 2; Pro unlocks it. The checkout dialog asks for card details but accepts only the test card `4242 4242 4242 4242`. Card details are checked in the browser and never sent, stored or logged. Learner screens carry no demo label (owner decision 2026-12-04); README and the demo runbook disclose this. `/upgrade` usage rows and `/admin/costs` use static sample data.
 - No provider-level ZDR/logging approval for real data remains in the app (vendor-only flags removed); provider privacy is an operator decision. **Production stays HOLD**.
 - Owner decisions remain: DB release default `IMMEDIATE` vs API `HUMAN_VERIFIED`; duplicate `concept_dependency` DDL; local `dbcas-*` inventory; production substrate and release gates. Password recovery stays on the email reset link (owner, 2026-12-02); an unreachable SMTP relay now returns `503 password_reset_unavailable` instead of a neutral 202.
