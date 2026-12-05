@@ -68,14 +68,15 @@ The public demo runs from `deploy/render-free` (`main` plus `render.yaml` and `d
 
 Rollback, first the code: on `deploy/render-free` revert the deploy merge (`git revert -m 1 <deploy merge commit>`) and any deploy-only commit made after it, then push, so Render rebuilds the previous code; or use Rollback on each service in the Render dashboard (re-enable auto-deploy afterwards if Render turned it off). Without a migration the database needs nothing; the demo-password marker in `system_setting` is ignored by older code. Restore the Neon backup only if data is damaged, with the owner's approval, and only while the API is asleep with no application connection (a running worker deadlocks `pg_restore`).
 
-Current release: tag `demo-release-20261204-3` (`102207e5`: the merge of `main` `83e8b3f4` into `deploy/render-free`, CI run 47345625889); the previous release is tag `demo-release-20261204-2` (`105e92ec`), the one before `demo-release-20261204` (`087b1ef6`). Rollback to the previous release: `git revert -m 1 102207e5` on `deploy/render-free`, then push.
+Current release: tag `demo-release-20261205` (`6419911e`: the merge of `main` `d27b75a8` into `deploy/render-free`, CI run 47446689419; frontend only: structured question stems #139 and the Pro checkout #140, no migration). The previous release is tag `demo-release-20261204-3` (`102207e5`), before it `demo-release-20261204-2` (`105e92ec`) and `demo-release-20261204` (`087b1ef6`). Rollback to the previous release: `git revert -m 1 6419911e` on `deploy/render-free`, then push.
 
 ### Before a demo session
 
 1. 10-15 minutes before, open https://dbcas-demo-api.onrender.com/health until it answers `{"status":"ok"}` (a sleeping free service needs 1-2 minutes to wake plus about 75 s of startup), then open https://dbcas-demo.onrender.com and sign in once with each demo account you will use. The API sleeps again after 15 minutes without traffic.
 2. Known limits: Render free gives 512 MB RAM and 0.1 CPU; with 25 simultaneous users pages take 24-31 s at p95 (no out-of-memory in the 2026-12-04 measurements). Concurrent SQL runs are capped; extra ones answer "sandbox busy" and can be retried. AI essay evaluations run one at a time in the background (rule-based feedback after a 45 s timeout), so simultaneous essay submissions wait in a queue. No mail server is configured (`SMTP_HOST` empty), so password reset answers 503.
-3. Avoid during the demo: many people submitting essays in the same minute (stagger them), pushing to `deploy/render-free` or changing Render settings.
-4. If the demo misbehaves, check the Render dashboard, service, Events (`Instance failed`, "Ran out of memory", repeated restarts) and roll back as above, then tell the owner.
+3. The Pro upgrade asks for a card: use the test card `4242 4242 4242 4242`, any future expiry (MM/YY) and any 3-digit CVC. No payment gateway is connected, nothing is charged, every other number is declined and no card data is sent or stored.
+4. Avoid during the demo: many people submitting essays in the same minute (stagger them), pushing to `deploy/render-free` or changing Render settings.
+5. If the demo misbehaves, check the Render dashboard, service, Events (`Instance failed`, "Ran out of memory", repeated restarts) and roll back as above, then tell the owner.
 
 ## Docker readiness and flaky signals
 
