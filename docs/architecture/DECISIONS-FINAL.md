@@ -30,7 +30,7 @@ As of: 2026-11-24. Frozen baseline: `develop2` architecture-freeze commit record
 
 ### F02 — Layering
 
-**Decision.** A modular monolith. HTTP routers under `backend/app/routers/` delegate to services under `backend/app/services/`, which use repositories in `backend/app/repositories.py` and SQLAlchemy models in `backend/app/models.py`; `backend/app/main.py:69-75` mounts seven routers. The worker and maintenance loop are in `backend/app/worker.py`, started from `main.py:25-43`. **Alternatives considered.** Microservices; a separate grading service; direct SQL in routers. **Why chosen.** One deployable unit matches one PostgreSQL database and the single-team demo; transaction boundaries and row locks stay in one process. **Consequences.** Services are imported directly; there is no network boundary. The broker is the only planned split (F13). **Status.** ADOPTED.
+**Decision.** A modular monolith. HTTP routers under `backend/app/routers/` delegate to services under `backend/app/services/`, which use repositories in `backend/app/repositories.py` and SQLAlchemy models in `backend/app/models.py`; `backend/app/main.py:69-76` mounts eight routers. The worker and maintenance loop are in `backend/app/worker.py`, started from `main.py:25-43`. **Alternatives considered.** Microservices; a separate grading service; direct SQL in routers. **Why chosen.** One deployable unit matches one PostgreSQL database and the single-team demo; transaction boundaries and row locks stay in one process. **Consequences.** Services are imported directly; there is no network boundary. The broker is the only planned split (F13). **Status.** ADOPTED.
 
 ### F03 — Database design and versioning
 
@@ -62,7 +62,7 @@ As of: 2026-11-24. Frozen baseline: `develop2` architecture-freeze commit record
 
 ### F10 — Flags and defaults
 
-**Decision.** Capability flags default off: `SANDBOX_MULTI_STATEMENT=false`, `SANDBOX_WRITABLE=false`, `GRADING_STATE_MODE=false`, `SANDBOX_BROKER=false`, `AUTO_GRADE_ESSAYS=false`, `QUESTION_TRANSLATION_ENABLED=false`. `VITE_DEMO_FREE_PRO=true` is the demo UI default (localStorage plan starts on Free) and has no backend effect. (`config.py:68-70,81,167-169`; `.env.example`). The only default-on AI behavior is the deterministic fallback, which requires no provider. Local Compose explicitly sets `AUTO_GRADE_ESSAYS=true` for the demo worker (`docker-compose.local.yml:47`). **Alternatives considered.** Enable capabilities by default; one mega-flag. **Why chosen.** An unchanged deployment keeps the legacy read-only, human-verified behaviour; demo profiles are explicit. **Consequences.** The demo needs `DBCAS_DEMO_PROFILE` for writable/Free-Pro; forgetting it yields the safe path. **Status.** ADOPTED.
+**Decision.** Capability flags default off: `SANDBOX_MULTI_STATEMENT=false`, `SANDBOX_WRITABLE=false`, `GRADING_STATE_MODE=false`, `SANDBOX_BROKER=false`, `AUTO_GRADE_ESSAYS=false`, `QUESTION_TRANSLATION_ENABLED=false`. `FREE_PRO_ENABLED=false` keeps the Free/Pro plan API off; the `free-pro` demo profile turns it on. (`config.py:68-70,81,167-169`; `.env.example`). The only default-on AI behavior is the deterministic fallback, which requires no provider. Local Compose explicitly sets `AUTO_GRADE_ESSAYS=true` for the demo worker (`docker-compose.local.yml:47`). **Alternatives considered.** Enable capabilities by default; one mega-flag. **Why chosen.** An unchanged deployment keeps the legacy read-only, human-verified behaviour; demo profiles are explicit. **Consequences.** The demo needs `DBCAS_DEMO_PROFILE` for writable/Free-Pro; forgetting it yields the safe path. **Status.** ADOPTED.
 
 ### F11 — CI strategy
 
@@ -78,7 +78,7 @@ As of: 2026-11-24. Frozen baseline: `develop2` architecture-freeze commit record
 | --- | --- | --- |
 | Executor broker cutover | **Not in scope; future work.** | Code merged as `23d4d65` with B2 constrained runtime; `SANDBOX_BROKER=false` (`config.py:81`) and `sandbox_runner` still uses Docker CLI/socket. See `docs/analysis/broker-validation.md`. |
 | `docker.sock` in the API | **Known limitation.** | `docker-compose.local.yml:72,84-85` mounts it for init/app; the API shells out to Docker (`ephemeral_sandbox.py:25-67`). Closing #66 needs the broker (F13). |
-| Free/Pro | **UI-only simulation.** | `frontend/src/demo/freePro.jsx` stores the plan in `dbcas_demo_plan`; `VITE_DEMO_FREE_PRO=true` is the demo default; no backend route, table or payment gateway. Free locks Mode 2 and shows `5 sessions/day`; Pro unlocks Mode 2. The checkout accepts only the test card `4242 4242 4242 4242`, checked in the browser and never sent or stored. |
+| Free/Pro | **Plan API, simulated payment.** | `backend/app/routers/plan.py` behind `FREE_PRO_ENABLED` (default off); the backend signs the plan and the browser keeps it per account (`dbcas_plan:<account_id>`); no table, migration or payment gateway. Free has unlimited sessions and Mode 1; Pro (99,000 VND / 30 days) unlocks Mode 2; renewal opens in the last 7 days. The checkout accepts only the test card `4242 4242 4242 4242`, checked in the browser and never sent or stored. |
 | Seed snapshot | **Adopted demo-only.** | `npm run demo:snapshot` in `package.json`; `scripts/demo-seed-snapshot.mjs` writes a versioned data-only dump; `seed_demo.py:_restore_snapshot` restores it with full-seed fallback. |
 | OTP #25 | **Not adopted.** | The implemented flow is a reset link (`auth.py:97-172`); #25 remains an unmerged owner item. |
 | Production | **HOLD.** | No release deployment is claimed; `docs/agent/STATUS.md:7` and `docs/demo/README.md:3-5`. |
@@ -86,7 +86,7 @@ As of: 2026-11-24. Frozen baseline: `develop2` architecture-freeze commit record
 ## Consequences for the submission
 
 - The documents use the generated counts above, the actual route inventory
-(106 paths / 118 operations) and the actual frontend routes (24 entries).
+(110 paths / 122 operations) and the actual frontend routes (24 entries).
 - FIXED TEST and LEGACY sessions are described separately; no document says all
 results require human approval.
 - Writable SQL, Free/Pro, broker, snapshot and OTP are labelled demo-only or

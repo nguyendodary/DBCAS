@@ -175,6 +175,13 @@ test('non-admin users cannot open the grounded document screen', async ({ page }
   await page.route(/\/api\/v1\/auth\/me$/, (route) =>
     route.fulfill({ json: { ...ADMIN, roles: ['Learner'] } }),
   )
+  // The fixture token is not a real session: keep the learner plan read local.
+  await page.route(/\/api\/v1\/plan$/, (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: 'plan_unavailable', message: 'Plans are not available.' } },
+    }),
+  )
   await page.goto('/admin/documents')
   await expect(page).toHaveURL(/\/dashboard$/)
 })

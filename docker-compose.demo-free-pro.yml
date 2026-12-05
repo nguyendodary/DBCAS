@@ -1,6 +1,5 @@
-# Demo-only UI simulation. No backend route, migration or payment.
+# Free/Pro plans: turns on the plan API (simulated payment, no database rows).
 services:
-  frontend:
-    build:
-      args:
-        VITE_DEMO_FREE_PRO: 'true'
+  app:
+    environment:
+      FREE_PRO_ENABLED: 'true'

@@ -1,23 +1,45 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Layout from '../components/Layout'
+import api from '../api'
 import { useAuth } from '../auth'
+import { resetPlan } from '../plan'
 
 vi.mock('../auth', () => ({ useAuth: vi.fn() }))
 
 const logout = vi.fn()
+const FREE_PLAN = {
+  plan: 'free',
+  pro_until: null,
+  expired: false,
+  days_left: 0,
+  can_renew: false,
+  renew_opens_at: null,
+  price_vnd: 99000,
+  pro_days: 30,
+  history: [],
+  receipt: null,
+  plan_token: null,
+}
+const plansOff = { response: { status: 404, data: { error: { code: 'plan_unavailable' } } } }
 
 beforeEach(() => {
   localStorage.clear()
+  resetPlan()
   logout.mockReset()
+  vi.spyOn(api, 'get').mockImplementation((url) =>
+    url === '/plan' ? Promise.resolve({ data: FREE_PLAN }) : Promise.reject(new Error('offline')),
+  )
   useAuth.mockReturnValue({
     account: { account_id: 7, full_name: 'Lan Pham', email: 'lan@test.dev', roles: ['Learner'] },
     hasRole: (role) => role === 'Learner',
     logout,
   })
 })
+
+afterEach(() => vi.restoreAllMocks())
 
 const renderLayout = () =>
   render(
@@ -37,10 +59,24 @@ it('opens the learner account menu by click and closes it with Escape', async ()
   await user.click(trigger)
   expect(trigger).toHaveAttribute('aria-expanded', 'true')
   expect(screen.getByRole('button', { name: 'Log out' })).toBeVisible()
-  expect(screen.getByRole('link', { name: /Plan & upgrade/ })).toHaveAttribute('href', '/upgrade')
+  expect(await screen.findByRole('link', { name: /Plan & upgrade/ })).toHaveAttribute(
+    'href',
+    '/upgrade',
+  )
+  expect(screen.getByText('Free', { exact: true })).toBeVisible()
   await user.keyboard('{Escape}')
   expect(trigger).toHaveAttribute('aria-expanded', 'false')
   expect(trigger).toHaveFocus()
+})
+
+it('leaves the plan link out when the server has no plans', async () => {
+  const user = userEvent.setup()
+  api.get.mockImplementation(() => Promise.reject(plansOff))
+  renderLayout()
+  await user.click(screen.getByRole('button', { name: 'Account menu' }))
+  expect(screen.getByRole('button', { name: 'Log out' })).toBeVisible()
+  await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith('/plan', {}))
+  expect(screen.queryByRole('link', { name: /Plan & upgrade/ })).not.toBeInTheDocument()
 })
 
 it('signs out from the account menu', async () => {

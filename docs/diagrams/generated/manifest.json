@@ -576,8 +576,8 @@
     "mailpit",
     "qa-ai"
   ],
-  "openapi_path_count": 106,
-  "openapi_operation_count": 118,
+  "openapi_path_count": 110,
+  "openapi_operation_count": 122,
   "openapi_paths": [
     "/api/v1/admin/accounts",
     "/api/v1/admin/accounts/role-audit",
@@ -657,6 +657,10 @@
     "/api/v1/evaluations/overall",
     "/api/v1/evaluations/overall/retry",
     "/api/v1/ping",
+    "/api/v1/plan",
+    "/api/v1/plan/cancel",
+    "/api/v1/plan/purchase",
+    "/api/v1/plan/renew",
     "/api/v1/practice/options",
     "/api/v1/practice/preview",
     "/api/v1/practice/start",

@@ -107,20 +107,26 @@ validate/approve/reject bằng luồng sẵn có. Không có đề dựng sẵn;
 hàng, CLO/khái niệm, ba người học và bốn bài lịch sử. `linh@dbcas.local`,
 `minh@dbcas.local` cũng dùng mật khẩu demo ở trên.
 
-Free/Pro là mô phỏng UI, bật mặc định trong demo: gói Free chỉ mở Chế độ 1 và hiện
-"5 bài/ngày"; gói Pro mở Chế độ 2 và không giới hạn. Nút **Nâng cấp lên Pro** mở hộp
-thoại thanh toán (gói, giá, quyền lợi, thông tin thẻ → đang xử lý → xác nhận) rồi lưu
-gói trong `localStorage` (`dbcas_demo_plan`, `dbcas_demo_plan_meta`). Trang `/upgrade`
-so sánh gói, cho chuyển về Free và hiện lịch sử sử dụng mẫu; quản trị viên có trang
-`/admin/costs` với doanh thu, chi phí AI theo tính năng và đơn Pro từ dữ liệu mẫu tĩnh.
+Free/Pro dùng API thật của backend, bật bằng `FREE_PRO_ENABLED=true` (mặc định tắt;
+hồ sơ demo `free-pro` và kiểm thử E2E bật cờ này). Gói Free không giới hạn số bài và mở
+Chế độ 1; gói Pro giá 99.000đ cho 30 ngày, mở thêm Chế độ 2. Học viên dùng
+`/api/v1/plan` để xem gói, mua (`/purchase`), gia hạn trong 7 ngày cuối (`/renew`,
+cộng 30 ngày vào ngày hết hạn) và chuyển về Free (`/cancel`); gói hết hạn tự về Free.
+Backend ký trạng thái gói bằng khóa dẫn xuất từ `JWT_SECRET`; trình duyệt giữ nó trong
+`localStorage` theo từng tài khoản (`dbcas_plan:<account_id>`) và gửi lại qua header
+`X-Plan-Token`, nên gói còn sau khi đăng xuất hoặc mở lại trình duyệt trên cùng máy
+(xóa dữ liệu trình duyệt thì mất gói). Không có bảng, migration hay dịch vụ lưu trữ
+mới; mỗi `request_id` chỉ được xử lý một lần nên bấm xác nhận lặp lại không tạo thêm
+giao dịch. Quản trị viên không có gói. Khi cờ tắt, API trả 404 `plan_unavailable`,
+giao diện ẩn mọi phần về gói và Chế độ 2 mở như trước. Việc khóa Chế độ 2 nằm ở giao
+diện; API luyện tập không kiểm tra gói.
 
-**Chưa kết nối cổng thanh toán và không thu phí.** Hộp thoại chỉ chấp nhận thẻ thử
-nghiệm `4242 4242 4242 4242` (ngày hết hạn trong tương lai, CVC 3 chữ số bất kỳ) và
-từ chối mọi số thẻ khác. Dữ liệu thẻ chỉ được kiểm tra trong trình duyệt: không gửi
-đi, không lưu, không ghi log, không có trong biên nhận và bị xóa khỏi hộp thoại khi
-xác nhận hoặc đóng. Theo quyết định của chủ dự án (2026-12-04), màn hình người học
-không ghi chữ "demo"; README này là nơi công bố việc chưa có thanh toán thật. Không
-có API hay migration cho Free/Pro.
+**Thanh toán là giả lập: không kết nối cổng thanh toán và không trừ tiền.** Hộp thoại
+chỉ chấp nhận thẻ thử nghiệm `4242 4242 4242 4242` (ngày hết hạn trong tương lai, CVC
+3 chữ số bất kỳ) và từ chối mọi số thẻ khác. Dữ liệu thẻ chỉ được kiểm tra trong trình
+duyệt: không gửi đi, không lưu, không ghi log, không có trong biên nhận và bị xóa khỏi
+hộp thoại khi xác nhận hoặc đóng. Màn hình chỉ ghi Free/Pro, không ghi chữ "demo";
+README này là nơi công bố việc chưa có thanh toán thật.
 
 Câu trả lời tự lưu nháp, tiếp tục được sau tải lại. SQL chạy trong sandbox tạm,
 mặc định chỉ SELECT, không mạng, có giới hạn thời gian/tài nguyên. Hồ sơ demo

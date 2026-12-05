@@ -26,7 +26,7 @@ technology or framework was introduced.
 | F5 | DML grading | Learner answer and trusted reference execute on the same dataset; final table state compared with stable row ordering (`sql_result.compare_state`). SELECT grading unchanged. DML fallback bank seeded with INSERT/UPDATE/DELETE and CREATE/ALTER/DROP-temp examples. | `backend/app/services/sql_grading.py`, `db/dml_practice_pack.json` |
 | F6 | Grading/result release | MCQ deterministic; SQL semantic/state comparison; essay rubric + two-AI pipeline; FIXED TEST AI-official V1 at finalize; LEGACY human review; immutable result versions. | `backend/app/services/{grading_service,sql_grading,essay_grading,result_version,grading_review}.py` |
 | F7 | i18n | `en`/`vi` UI copy; key sets identical (1689 keys in each after T8); technical identifiers preserved. | `frontend/src/i18n/{en,vi}.json`, `frontend/src/test/I18nParity.test.js` |
-| F8 | Free/Pro demo | UI-only, enabled by default; plan persisted in `dbcas_demo_plan`; Free = Mode 1 + 5 sessions/day notice; Pro = Mode 2 + unlimited; no API/payment/migration. | `frontend/src/demo/freePro.jsx`, `frontend/src/pages/AssessmentsPage.jsx` |
+| F8 | Free/Pro | Plan API behind `FREE_PRO_ENABLED` (default off; the `free-pro` demo profile turns it on); backend-signed plan kept per account in `localStorage`; Free = Mode 1, unlimited sessions; Pro = 99,000 VND / 30 days, adds Mode 2; simulated payment, no table or migration. | `backend/app/routers/plan.py`, `backend/app/services/pro_plan.py`, `frontend/src/plan.jsx` |
 | F9 | Auth/security | JWT access + rotating refresh, bcrypt, RBAC + role manager, OAuth optional, password-reset link via Mailpit; secret scanning and startup deployment guards. | `backend/app/{security,deps,config}.py`, `backend/app/services/{refresh_tokens,password_reset,oauth}.py` |
 | F10 | Documents upload | Nginx accepts 30 MB HTTP bodies; backend accepts 20 MB binary (~27 MB base64 + JSON). | `deploy/nginx.conf`, `backend/tests/test_upload_limits.py` |
 
@@ -66,7 +66,7 @@ technology or framework was introduced.
 | C16 | UI locales en/vi; 442 VI translations in the source bank; template questions are VI originals. | `i18n/index.js`, `db/question_translations_vi.json` |
 | C17 | No `/sql-run` rate limit; per-execution limits + two-slot admission are the guard. | `docs/agent/STATUS.md` |
 | C18 | Broker default OFF; B2 cutover, B3 writable broker, standalone broker service future. | `config.py`, `docs/analysis/broker-validation.md` |
-| C19 | Free/Pro is UI-only; no backend route, payment or migration. | `frontend/src/demo/freePro.jsx` |
+| C19 | Free/Pro adds no table, migration, payment gateway or storage service; payment is simulated. | `backend/app/services/pro_plan.py` |
 | C20 | One CI workflow, docs-only fast path, nine browser shards, three required checks. | `.github/workflows/dn-backend.yml` |
 
 ## 5. Accepted deviations from the pre-freeze audit (R1–R3 fixed)

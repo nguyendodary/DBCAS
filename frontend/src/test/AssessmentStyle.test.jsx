@@ -1,8 +1,10 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import api from '../api'
+import { useAuth } from '../auth'
+import { resetPlan } from '../plan'
 import AssessmentsPage from '../pages/AssessmentsPage'
 import AdaptiveResult from '../components/AdaptiveResult'
 import AssessmentStylePicker from '../components/AssessmentStylePicker'
@@ -26,6 +28,8 @@ vi.mock('../api', () => ({
   default: { get: vi.fn(), post: vi.fn() },
   apiMessage: (e, fb) => e?.response?.data?.error?.message || e?.message || fb,
 }))
+// Signed out by default: no plan is fetched and Mode 2 stays open.
+vi.mock('../auth', () => ({ useAuth: vi.fn(() => null) }))
 
 const OPTIONS = {
   question_count: { min: 1, default: 5, max: 13, presets: [5, 10, 13] },
@@ -243,7 +247,6 @@ describe('practice start flow', () => {
   })
 
   it('enforces adaptive constraints and starts an adaptive session', async () => {
-    localStorage.setItem('dbcas_demo_plan', 'pro')
     renderPractice()
     await userEvent.click(await screen.findByRole('button', { name: 'SELECT', exact: true }))
     await userEvent.click(screen.getByRole('radio', { name: 'Mode 2 · AI questions' }))
@@ -365,8 +368,51 @@ describe('result labels and copy', () => {
 })
 
 describe('Free/Pro mode gating', () => {
-  it('hides Mode 2 on Free and unlocks it after the demo upgrade', async () => {
-    localStorage.removeItem('dbcas_demo_plan')
+  afterEach(() => {
+    useAuth.mockReturnValue(null)
+    resetPlan()
+  })
+
+  it('hides Mode 2 on Free and unlocks it after buying Pro through the plan API', async () => {
+    const plan = {
+      plan: 'free',
+      pro_until: null,
+      expired: false,
+      days_left: 0,
+      can_renew: false,
+      renew_opens_at: null,
+      price_vnd: 99000,
+      pro_days: 30,
+      history: [],
+      receipt: null,
+      plan_token: null,
+    }
+    const until = new Date(Date.now() + 30 * 86_400_000).toISOString()
+    const paid = { kind: 'purchase', amount_vnd: 99000, at: until, pro_until: until }
+    localStorage.clear()
+    resetPlan()
+    useAuth.mockReturnValue({ account: { account_id: 7 }, hasRole: (role) => role === 'Learner' })
+    api.get.mockImplementation((url) =>
+      Promise.resolve({
+        data: url === '/practice/options' ? OPTIONS : url === '/plan' ? plan : [],
+      }),
+    )
+    api.post.mockImplementation((url) =>
+      Promise.resolve({
+        data:
+          url === '/plan/purchase'
+            ? {
+                ...plan,
+                plan: 'pro',
+                pro_until: until,
+                days_left: 30,
+                history: [paid],
+                receipt: paid,
+                plan_token: 'signed-pro',
+              }
+            : { can_start: true, uncovered_concepts: [], notice: null },
+      }),
+    )
     renderPractice()
     expect(await screen.findByRole('radio', { name: 'Mode 1 · Question bank' })).toBeChecked()
     expect(screen.queryByRole('radio', { name: 'Mode 2 · AI questions' })).not.toBeInTheDocument()
@@ -377,6 +423,6 @@ describe('Free/Pro mode gating', () => {
     await userEvent.click(screen.getByRole('button', { name: /Confirm upgrade/ }))
     await userEvent.click(await screen.findByRole('button', { name: 'Done' }, { timeout: 3000 }))
     expect(await screen.findByRole('radio', { name: 'Mode 2 · AI questions' })).toBeInTheDocument()
-    expect(localStorage.getItem('dbcas_demo_plan')).toBe('pro')
+    expect(localStorage.getItem('dbcas_plan:7')).toBe('signed-pro')
   })
 })

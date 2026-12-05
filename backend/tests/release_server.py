@@ -27,7 +27,9 @@ os.environ.update(DEPLOYMENT_MODE="development", GOOGLE_CLIENT_ID="dbcas-e2e-goo
     # Browser gates exercise the real recovery flow against the compose
     # Mailpit inbox; conftest's setdefault keeps these values.
     SMTP_HOST="127.0.0.1", SMTP_PORT=os.environ.get("DBCAS_TEST_SMTP_PORT", "11025"),
-    SMTP_FROM="DBCAS <no-reply@dbcas.local>")
+    SMTP_FROM="DBCAS <no-reply@dbcas.local>",
+    # Browser gates cover the Free/Pro plan flow end to end.
+    FREE_PRO_ENABLED="true")
 if os.environ.get("DBCAS_RELEASE_WORKER") != "1":
     os.environ["DBCAS_TEST_RUN_ID"] = uuid.uuid4().hex
     import conftest  # Only the launcher creates UUID-named disposable containers.
@@ -183,6 +185,19 @@ app.dependency_overrides[get_llm_service] = llm_service
 @app.get("/__test/fixture")
 def fixture(admin: Account = AdminOnly):
     return pack_ids
+
+
+@app.post("/__test/plan-token")
+def plan_token(days_left: float, learner: Account = LearnerOnly, settings: Settings = Depends(get_settings)):
+    """Sign a Pro plan that ends in days_left days (negative: already ended),
+    so browser gates reach renewal and expiry without waiting."""
+    from app.services import pro_plan
+    if not -60 <= days_left <= 60:
+        raise AppError(422, "fixture_limit", "days_left must be within -60..60")
+    until = int(pro_plan.now().timestamp() + days_left * 86_400)
+    entry = {"id": str(uuid.uuid4()), "kind": "purchase", "amount_vnd": pro_plan.PRO_PRICE_VND,
+             "at": until - pro_plan.PRO_DAYS * 86_400, "pro_until": until}
+    return {"plan_token": pro_plan.sign(pro_plan.PlanState(until, [entry]), learner.account_id, settings)}
 
 
 @app.post("/__test/sessions/{session_id}/deadline")

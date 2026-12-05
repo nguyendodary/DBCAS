@@ -15,7 +15,7 @@ import { Badge, Card, CardTitle, Icon, ScoreBar, btnPrimary } from '../component
 import heroBg from '../assets/brand/nen1.jpg'
 import heroVideo from '../assets/brand/video1.mp4'
 import BackgroundVideo from '../components/BackgroundVideo'
-import { DemoPlanPanel } from '../demo/freePro'
+import { PlanPanel } from '../plan'
 
 const FINAL_STATES = new Set(['completed', 'timed_out'])
 
@@ -318,7 +318,7 @@ export default function DashboardPage() {
   if (!finalized.length) {
     return (
       <DashboardState>
-        <DemoPlanPanel className="mb-6" />
+        <PlanPanel className="mb-6" />
         <EmptyState title={t('dashboard.empty')}>
           {sessions.some((s) => FINAL_STATES.has(s.status))
             ? t('supervisor.pendingHelp')
@@ -368,7 +368,7 @@ export default function DashboardPage() {
       />
 
       <div className="content-wrap flex flex-col gap-7 py-8">
-        <DemoPlanPanel />
+        <PlanPanel />
         {selectedSession?.pending_grading_count > 0 && (
           <p role="status" className="text-sm text-sub">
             {t('dashboard.pending')}
