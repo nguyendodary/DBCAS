@@ -289,9 +289,14 @@ it('shows the mandatory review workflow and AI status without a release toggle',
     },
   })
   render(<AdminSystemPage />)
-  expect(await screen.findByText(/Every submission goes through two steps/)).toBeInTheDocument()
+  expect(
+    await screen.findByText(/how a result is published depends on the assessment mode/),
+  ).toBeInTheDocument()
   expect(screen.queryByRole('radio')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Lưu cấu hình' })).not.toBeInTheDocument()
   expect(screen.getAllByText(/Prompt builder/).length).toBeGreaterThan(0)
-  expect(screen.getAllByText(/administrator approves/).length).toBeGreaterThan(0)
+  expect(screen.getByText(/A Mode 1 test is published automatically/)).toBeInTheDocument()
+  expect(
+    screen.getByText(/Mode 2 sessions and review requests go to the administrator/),
+  ).toBeInTheDocument()
 })

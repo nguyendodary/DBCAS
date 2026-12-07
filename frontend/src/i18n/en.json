@@ -526,8 +526,8 @@
     "introBody": "Database assessments combine multiple choice, SQL, and written answers with clear competency evidence.",
     "sandboxTitle": "Sandboxed PostgreSQL execution",
     "sandboxBody": "Real SQL graded safely inside an isolated Docker sandbox.",
-    "adaptiveTitle": "Practice and reviewed results",
-    "adaptiveBody": "Choose concepts, difficulty and question count. Results appear after administrator approval.",
+    "adaptiveTitle": "Tests and reviewed results",
+    "adaptiveBody": "Choose concepts, difficulty and question mix. Mode 1 tests publish automatically; Mode 2 results appear after administrator approval.",
     "analyticsTitle": "Skill-gap analytics",
     "analyticsBody": "Per-concept competency profiles with a prioritized study path.",
     "continueProvider": "Continue with {{provider}}",
@@ -1385,14 +1385,14 @@
       "title": "System",
       "subtitle": "Shared settings on this local machine.",
       "workflowTitle": "Result release workflow",
-      "workflowHelp": "Every submission goes through two steps. There is no release-flow choice, and the administrator does not choose between AI results and approved results.",
+      "workflowHelp": "There is no release-flow choice: how a result is published depends on the assessment mode.",
       "step1Title": "AI grades and evaluates first,",
       "step1Body": "as soon as the user submits.",
-      "step2Title": "The administrator reviews the submission:",
-      "step2Body": "checks the answer key, runs the SQL check, reads the AI comments and adjusts scores if needed.",
-      "step3Title": "The administrator approves:",
-      "step3Body": "the official result is published and the attempt moves to the approved state.",
-      "note": "AI results are provisional. Only approved attempts count toward overall evaluation and statistics.",
+      "step2Title": "A Mode 1 test is published automatically:",
+      "step2Body": "the official result (V1) appears once automatic grading and the AI analysis finish; the user may request a review within 7 days.",
+      "step3Title": "Mode 2 sessions and review requests go to the administrator:",
+      "step3Body": "the administrator checks the answers, adjusts scores with a reason if needed and approves; the official result (or V2 after a review) is then published.",
+      "note": "Results awaiting approval are provisional. Only published results count toward overall evaluation and statistics.",
       "aiTitle": "AI status",
       "promptBuilder": "Prompt builder:",
       "evaluator": "Evaluator:",
@@ -1403,7 +1403,7 @@
       "keyNote": "The API key lives only in the LLM_API_KEY environment variable. It is never shown in the interface.",
       "basicTitle": "Basic information",
       "localRun": "Local run · {{database}}",
-      "pipeline": "Prompt builder → Evaluator → Administrator approval"
+      "pipeline": "Prompt builder → Evaluator → Automatic publication or administrator approval"
     }
   },
   "landing": {
@@ -1417,18 +1417,18 @@
     "statMinutes": "Default minutes",
     "statMinutesSub": "SAVE DRAFTS AND RESUME",
     "statQuestions": "Max questions",
-    "statQuestionsSub": "CHOOSE 1–13 · DEFAULT 5",
+    "statQuestionsSub": "MIXED UP TO 25 · DEFAULT 13",
     "pillarsBadge": "HOW IT WORKS",
-    "pillarsTitle": "One adaptive session, three ways to show skill",
+    "pillarsTitle": "Two assessment modes, three ways to show skill",
     "pillarsDesc": "Practice theory, live SQL and reasoning, with results checked against your curriculum's benchmarks.",
-    "pillarAdaptive": "Adaptive question selection",
-    "pillarAdaptiveBody": "The engine serves one question at a time, chosen for your assessment's target concepts and difficulty range — never a fixed paper.",
+    "pillarAdaptive": "Question bank or adaptive AI",
+    "pillarAdaptiveBody": "Mode 1 builds a test from the validated question bank. Mode 2 serves AI questions one at a time and adapts the difficulty to your answers.",
     "pillarAdaptiveFoot": "PER SESSION",
     "pillarSandbox": "Read-only SQL sandbox",
     "pillarSandboxBody": "Write and run real PostgreSQL SELECT queries against isolated datasets before you submit, with clear errors and time limits.",
     "pillarSandboxFoot": "SELECT-ONLY",
     "pillarEvidence": "Evidence and guidance",
-    "pillarEvidenceBody": "After an administrator approves your work, review your results, skills by topic and prioritized study suggestions.",
+    "pillarEvidenceBody": "When a result is published (automatically for a Mode 1 test, after administrator approval for a Mode 2 session), review your results, skills by topic and prioritized study suggestions.",
     "pillarEvidenceFoot": "POST-ASSESSMENT",
     "pillarLearn": "Learn more",
     "footer": "© {{year}} DBCAS · Skill Analytics. Database competency assessment platform.",
@@ -1531,7 +1531,7 @@
     "close": "Close help",
     "contents": "Guide sections",
     "contextLabel": "On this page",
-    "disclaimer": "The question scope is fixed when practice starts. The instructor chooses one system-wide release policy.",
+    "disclaimer": "The question scope is fixed when an assessment starts. A Mode 1 test publishes its result automatically; a Mode 2 session waits for administrator approval.",
     "context": {
       "generic": {
         "title": "Getting oriented",
@@ -1543,7 +1543,7 @@
       },
       "assessments": {
         "title": "Starting an assessment",
-        "body": "Choose concepts, one or more difficulties and bank or AI questions, then select Start. Five questions is the default; the count is optional."
+        "body": "Choose Mode 1 (question bank) or Mode 2 (AI questions), the concepts, one difficulty band and the question mix, then select Start. Mode 1 starts with 10 MCQ, 2 SQL and 1 essay."
       },
       "exam": {
         "title": "During an assessment",
@@ -1567,7 +1567,7 @@
       },
       "admin": {
         "title": "Administration",
-        "body": "Five screens: Overview, Review, Accounts, Question bank & concepts/CLO, and System."
+        "body": "Six screens: Cohort, Grading review, Accounts, Question bank & concepts/CLO, Documents and System."
       },
       "adminCurriculum": {
         "title": "Curriculum",
@@ -1587,7 +1587,7 @@
       },
       "adminSystem": {
         "title": "System settings",
-        "body": "Select the release policy and inspect AI status. API keys stay in the local environment."
+        "body": "A read-only page: the result release workflow and AI status. API keys stay in the server environment."
       },
       "evaluation": {
         "title": "Attempt evaluation",
@@ -1616,16 +1616,16 @@
       "step1Title": "Create and confirm your account",
       "step1Body": "Register with your details and sign in. Your account role determines whether you see the user workspace or administration tools.",
       "step2Title": "Choose what to assess",
-      "step2Body": "Open Practice, choose concepts, difficulties and a question source, then start. Question count is optional.",
+      "step2Body": "Open Assessments, choose a mode, concepts, one difficulty band and the question mix, then start.",
       "step3Title": "Answer, submit and review",
-      "step3Body": "Submit each answer, finish and open the evaluation. Attempts awaiting review become visible after instructor approval."
+      "step3Body": "Answer, submit and open the evaluation. A Mode 1 test publishes its result automatically; a Mode 2 session shows a provisional result until an administrator approves it."
     },
     "modes": {
       "practiceTitle": "From the question bank",
-      "practiceBody": "Validated questions match the selected concepts and difficulty. If the pool is too small, broaden your choices or reduce the count; the available count is shown.",
+      "practiceBody": "Validated questions match the selected concepts and difficulty. If the bank cannot supply the requested number of questions, the start is refused; broaden your choices or reduce the count.",
       "formalTitle": "AI-generated questions",
       "formalBody": "Questions are generated at the start within your chosen scope. Answers are checked before the attempt is saved. If AI fails, the system uses a disclosed fallback.",
-      "note": "Questions and grading criteria are stored with the attempt. Approved practice scores contribute to statistics and cumulative competency.",
+      "note": "Questions and grading criteria are stored with the attempt. Published results contribute to statistics and cumulative competency.",
       "overallTitle": "Overall evaluation",
       "overallBody": "No attempts: start practicing. One attempt: view current evidence and complete more for trends. Two or more: view progress, recurring weaknesses and next learning steps."
     },
@@ -1649,11 +1649,11 @@
       "review": "When the assessment requires human verification, an administrator reviews SQL and essay evidence before publishing. Your score may be confirmed or adjusted with recorded comments."
     },
     "results": {
-      "body": "Every practice attempt approved by an instructor contributes to cumulative competency. Attempts awaiting grading or review are excluded.",
-      "immediateTitle": "Immediate release",
+      "body": "Every published result contributes to cumulative competency. Attempts awaiting grading or approval are excluded.",
+      "immediateTitle": "Automatic release (Mode 1 test)",
       "immediateBody": "Results appear when automatic grading and AI evaluation finish.",
-      "humanTitle": "Human-verified release",
-      "humanBody": "The instructor checks the work, changes scores with a reason when needed, and approves. Results show approval and score adjustment labels.",
+      "humanTitle": "Release after approval (Mode 2 session, review request)",
+      "humanBody": "An administrator checks the work, changes scores with a reason when needed, and approves. Results show approval and score adjustment labels.",
       "pendingTitle": "Pending grading",
       "pendingBody": "Your answers are saved, but grading or review is not complete. No official score is shown yet.",
       "timedOutTitle": "Time limit reached",
@@ -1679,7 +1679,7 @@
       "heading": "Working as an administrator",
       "item1": "Maintain accurate concepts, CLO mappings and questions in the bank.",
       "item2": "Validate questions, datasets and reviewed translations before they enter assessment assembly.",
-      "item3": "Every submission is graded by AI first, then reviewed and approved by an administrator; there is no release-policy choice.",
+      "item3": "A Mode 1 test publishes its AI-graded result automatically and may later receive a review request; Mode 2 sessions are reviewed and approved by an administrator. There is no release-policy choice.",
       "item4": "Check answers and SQL against the rubric; record a reason for every score change.",
       "item5": "Publish verified results explicitly. Publishing is what makes results official and feeds cumulative competency.",
       "item6": "Use account administration carefully; role changes and disabled accounts affect access immediately."
@@ -1695,7 +1695,7 @@
       "item2": "If an answer fails to save, check your connection and retry. Do not submit the same answer repeatedly.",
       "item3": "If a session looks stuck, reopen it from Assessments or History. An active session resumes with its original deadline and answers.",
       "item4": "If a question's language is missing, the original is shown. Switch language again after the translation is reviewed.",
-      "item5": "If results stay pending, check the release policy and grading review status; contact your administrator if it remains pending beyond the stated process.",
+      "item5": "If results stay pending, wait for grading to finish or for an administrator to approve the session; contact your administrator if it remains pending.",
       "item6": "If SQL queries time out or are rejected, simplify the query, ensure it is a single SELECT statement and stay within the row limits."
     }
   },
@@ -1922,7 +1922,8 @@
         "EASY": "Reinforce the fundamentals",
         "MEDIUM": "Apply concepts in context",
         "HARD": "Stretch with advanced problems"
-      }
+      },
+      "previewBody": "The bank has no suitable questions for these concepts. You can still start; the result does not assess them."
     },
     "evaluation": {
       "pendingCount": "{{count}} assessments are awaiting grading or approval and are excluded from the evaluation.",
@@ -2072,12 +2073,19 @@
     },
     "evidence": {
       "viewEvaluation": "View evaluation",
-      "provisionalTitle": "Provisional result — AI graded, not yet confirmed by an instructor",
-      "provisionalBody": "Per-question scores may change after the instructor reviews and approves them."
+      "provisionalTitle": "Provisional result — AI graded, not yet approved",
+      "provisionalBody": "Per-question scores may change after an administrator reviews and approves them."
     },
     "exam": {
       "fallbackNotice": "Validated fallback questions were used.",
-      "aiBadge": "AI"
+      "aiBadge": "AI",
+      "selectionNotice": {
+        "widenedFallback": "Fallback questions were used and the difficulty or concepts were widened to reach the number of questions you chose.",
+        "widened": "The difficulty or concepts were widened to reach the number of questions you chose.",
+        "template": "Questions from validated templates were added to reach the number of questions you chose.",
+        "bankSql": "Validated SQL questions from the bank were combined with AI-generated MCQ and essay questions.",
+        "fallback": "Validated questions from the bank were added to reach the number of questions you chose."
+      }
     },
     "history": {
       "viewEvaluation": "View evaluation"
@@ -2101,6 +2109,6 @@
   "sessionTitle": {
     "test": "Custom test",
     "practice": "Custom practice",
-    "adaptive": "Custom adaptive practice"
+    "adaptive": "Custom adaptive session"
   }
 }
