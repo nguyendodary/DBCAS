@@ -62,6 +62,20 @@ describe('sessionTitle', () => {
     expect(test).toMatch(/kiểm tra|test/i)
   })
 
+  it('localizes the stored title of a Mode 2 AI adaptive session', () => {
+    const stored = 'Luyện tập AI thích ứng'
+    expect(isGenericTitle(stored)).toBe(true)
+    const adaptive = {
+      assessment_title: stored,
+      purpose: 'TEST',
+      runner_mode: 'ai_adaptive',
+      result_kind: 'estimated_ability',
+    }
+    expect(sessionKind(adaptive)).toBe('adaptive')
+    expect(sessionTitle(adaptive)).not.toBe(stored)
+    expect(sessionTitle(adaptive)).toMatch(/adaptive|thích ứng/i)
+  })
+
   it('keeps the stored title of a named assessment', () => {
     expect(sessionTitle({ assessment_title: 'Midterm SQL', purpose: 'TEST' })).toBe('Midterm SQL')
     expect(sessionTitle({ assessment_title: 'Luyện tập tự chọn' }, 'test')).toMatch(

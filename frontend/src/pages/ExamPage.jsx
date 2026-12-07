@@ -3,6 +3,7 @@ import ThemeSelector from '../components/ThemeSelector'
 import { t, useLocale, message, resolveMessage, number, resources } from '../i18n'
 import OptionText, { optionPlainText } from '../components/OptionText'
 import { sessionTitle } from '../sessionTitle'
+import { selectionNoticeText } from '../selectionNotice'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import api, { apiMessage } from '../api'
@@ -466,7 +467,11 @@ function ExamWorkspace({ sessionId, initialState }) {
               <h1>{sessionTitle(state)}</h1>
               {(state.selection_notice ||
                 (state.question_source === 'ai' && state.generation_fallback)) && (
-                <p role="status">{state.selection_notice || t('ui.exam.fallbackNotice')}</p>
+                <p role="status">
+                  {state.selection_notice
+                    ? selectionNoticeText(state.selection_notice)
+                    : t('ui.exam.fallbackNotice')}
+                </p>
               )}
               <p>
                 {t('exam.progress', {

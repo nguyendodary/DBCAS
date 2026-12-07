@@ -1,5 +1,5 @@
 import { t, useLocale, message, number, percent, dateTime } from '../i18n'
-import { sessionTitle, isGenericTitle } from '../sessionTitle'
+import { sessionTitle, sessionKind, isGenericTitle } from '../sessionTitle'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { apiMessage } from '../api'
@@ -94,9 +94,12 @@ export default function HistoryPage() {
                     />
                     <div className="min-w-0">
                       <p className="font-medium text-ink">{sessionTitle(s)}</p>
-                      {(s.purpose === 'TEST' || s.purpose === 'PRACTICE') && (
-                        <p className="text-xs text-mute">{t(`sessionPurpose.${s.purpose}`)}</p>
-                      )}
+                      {/* A Mode 2 adaptive session is stored with purpose TEST; its
+                          title already names the kind, so "Test" is not shown. */}
+                      {(s.purpose === 'TEST' || s.purpose === 'PRACTICE') &&
+                        sessionKind(s) !== 'adaptive' && (
+                          <p className="text-xs text-mute">{t(`sessionPurpose.${s.purpose}`)}</p>
+                        )}
                       {/* Every learner-defined session stores assembly PRACTICE,
                           which contradicted a test's title; its title names the kind. */}
                       {s.assembly_mode && !isGenericTitle(s.assessment_title) && (

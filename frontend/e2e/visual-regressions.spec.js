@@ -1,5 +1,9 @@
 import { test, expect } from './browser-fixture.js'
 import { languageMenuItem } from './locale-helpers.js'
+import { readFile } from 'node:fs/promises'
+
+const en = JSON.parse(await readFile(new URL('../src/i18n/en.json', import.meta.url), 'utf8'))
+const vi = JSON.parse(await readFile(new URL('../src/i18n/vi.json', import.meta.url), 'utf8'))
 
 test.use({ legacyEnglish: false, reducedMotion: 'reduce' })
 
@@ -102,11 +106,8 @@ test('authentication introduction describes chosen practice and approval in both
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/login')
   for (const [locale, expected] of [
-    [
-      'en',
-      'Choose concepts, difficulty and question count. Results appear after administrator approval.',
-    ],
-    ['vi', 'Chọn khái niệm, độ khó và số câu. Kết quả hiển thị sau khi quản trị viên duyệt.'],
+    ['en', en.auth.adaptiveBody],
+    ['vi', vi.auth.adaptiveBody],
   ]) {
     if (locale === 'vi') {
       await page.getByRole('button', { name: 'Language', exact: true }).click()

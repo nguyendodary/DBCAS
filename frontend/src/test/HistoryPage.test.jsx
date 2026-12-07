@@ -60,6 +60,25 @@ it('labels a practice session separately from a test', async () => {
   expect(screen.queryByText('Test')).not.toBeInTheDocument()
 })
 
+it('names a Mode 2 adaptive session by its kind instead of "Test"', async () => {
+  api.get.mockResolvedValue({
+    data: [
+      {
+        ...session,
+        assessment_title: 'Luyện tập AI thích ứng',
+        runner_mode: 'ai_adaptive',
+        result_kind: 'estimated_ability',
+        overall_result_pct: null,
+        concepts: [],
+      },
+    ],
+  })
+  renderPage()
+  expect(await screen.findByText('Custom adaptive session')).toBeInTheDocument()
+  expect(screen.queryByText('Luyện tập AI thích ứng')).not.toBeInTheDocument()
+  expect(screen.queryByText('Test')).not.toBeInTheDocument()
+})
+
 it('distinguishes pending grading from a scored final result', async () => {
   api.get.mockResolvedValue({
     data: [{ ...session, overall_result_pct: null, pending_grading_count: 1 }],
