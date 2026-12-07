@@ -38,7 +38,8 @@ it('explains learner question sources, overall evaluation and the shared release
   const dialog = screen.getByRole('dialog')
   expect(within(dialog).getByRole('heading', { name: 'Overall evaluation' })).toBeInTheDocument()
   expect(dialog).toHaveTextContent('Validated questions match the selected concepts and difficulty')
-  expect(dialog).toHaveTextContent('Select the release policy and inspect AI status')
+  expect(dialog).toHaveTextContent('A read-only page: the result release workflow and AI status')
+  expect(dialog).not.toHaveTextContent('Select the release policy')
   expect(dialog).not.toHaveTextContent('Formal assessment')
 })
 

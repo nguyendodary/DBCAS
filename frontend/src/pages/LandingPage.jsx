@@ -39,7 +39,7 @@ const STATS = [
     cls: 'landing-stat-green',
   },
   {
-    value: '20',
+    value: '50',
     label: 'landing.statQuestions',
     sub: 'landing.statQuestionsSub',
     cls: 'landing-stat-blue',

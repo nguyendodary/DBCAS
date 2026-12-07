@@ -50,7 +50,7 @@ test('landing reflects current practice limits and flat light surfaces in both l
       await page.reload()
       await expect(page.locator('html')).toHaveAttribute('lang', locale)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-      await expect(page.locator('.landing-stat')).toHaveText(['3', '30', '20'])
+      await expect(page.locator('.landing-stat')).toHaveText(['3', '30', '50'])
       await expect(
         page.getByText(label(locale, 'landing.statQuestionsSub'), { exact: true }),
       ).toBeVisible()
@@ -807,7 +807,7 @@ test('admin tablet system settings and wide evidence tables remain usable', asyn
     await switchTheme(page, 'vi', theme)
     await page.goto('/admin/system')
     await expect(page.getByRole('radio')).toHaveCount(0)
-    await expect(page.getByText(/Mọi bài nộp đều đi qua hai bước/)).toBeVisible()
+    await expect(page.getByText(label('vi', 'admin.system.workflowHelp'))).toBeVisible()
     await expect(page.getByRole('button', { name: 'Lưu cấu hình' })).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(768)
     expect(

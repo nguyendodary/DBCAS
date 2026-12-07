@@ -152,6 +152,11 @@ describe('AssessmentsPage', () => {
       await screen.findByRole('heading', { name: 'Some concepts have no suitable questions' }),
     ).toBeInTheDocument()
     expect(screen.getByText('Indexing')).toBeInTheDocument()
+    // The stored Vietnamese notice is replaced by the localized explanation.
+    expect(
+      screen.getByText(/The bank has no suitable questions for these concepts/),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Indexing chưa có câu hỏi phù hợp.')).not.toBeInTheDocument()
     expect(api.post).not.toHaveBeenCalledWith('/practice/start', expect.anything())
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
     expect(api.post).toHaveBeenCalledWith('/practice/start', expect.objectContaining({}))

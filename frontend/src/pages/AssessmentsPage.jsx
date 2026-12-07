@@ -227,7 +227,7 @@ export default function AssessmentsPage() {
         ) : preview ? (
           <Card className="space-y-4 p-6">
             <h2 className="text-lg font-semibold">{t('ui.assessments.previewTitle')}</h2>
-            <p className="text-sub">{preview.data.notice}</p>
+            <p className="text-sub">{t('ui.assessments.previewBody')}</p>
             <ul className="list-disc space-y-1 pl-5 text-sub">
               {preview.data.uncovered_concepts.map((c) => (
                 <li key={c.concept_id}>{c.concept_name}</li>
