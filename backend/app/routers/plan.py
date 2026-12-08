@@ -1,17 +1,19 @@
-"""Free/Pro plan API; see services/pro_plan.py. Learners only, no database writes."""
+"""Free/Pro plan API; see services/subscription_service.py. Learners only."""
 
 from datetime import datetime
 from typing import Literal, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy.orm import Session
 
 from ..config import Settings, get_settings
+from ..db import get_db
 from ..deps import LearnerOnly
 from ..errors import AppError
 from ..models import Account
-from ..services import pro_plan
+from ..services import subscription_service
 
 
 def _enabled(settings: Settings = Depends(get_settings)) -> None:
@@ -45,35 +47,33 @@ class PlanStatus(BaseModel):
     renew_opens_at: Optional[datetime] = None
     price_vnd: int
     pro_days: int
+    free_limit: int
+    free_used: int
+    free_remaining: int
     history: list[PlanPayment]
     receipt: Optional[PlanPayment] = None
-    plan_token: Optional[str] = None
-
-
-def _token(x_plan_token: Optional[str] = Header(default=None)) -> Optional[str]:
-    return x_plan_token
 
 
 @router.get("", response_model=PlanStatus)
-def current_plan(account: Account = LearnerOnly, token: Optional[str] = Depends(_token),
+def current_plan(account: Account = LearnerOnly, db: Session = Depends(get_db),
                  settings: Settings = Depends(get_settings)):
-    """The learner's plan, Pro end date, renewal window and payments."""
-    state = pro_plan.read(token, account.account_id, settings)
-    return pro_plan.view(state, account.account_id, settings)
+    """The learner's plan, Free allowance, Pro end date, renewal window and payments."""
+    return subscription_service.view(db, account, settings)
 
 
 def _change(step):
-    def handler(payload: PlanChange, account: Account = LearnerOnly,
-                token: Optional[str] = Depends(_token), settings: Settings = Depends(get_settings)):
-        state = pro_plan.read(token, account.account_id, settings)
-        state, receipt = step(state, payload.request_id)
-        return pro_plan.view(state, account.account_id, settings, receipt)
+    def handler(payload: PlanChange, account: Account = LearnerOnly, db: Session = Depends(get_db),
+                settings: Settings = Depends(get_settings)):
+        receipt = step(db, account, payload.request_id)
+        db.commit()
+        current = db.get(Account, account.account_id, populate_existing=True)
+        return subscription_service.view(db, current, settings, receipt)
     return handler
 
 
-router.add_api_route("/purchase", _change(pro_plan.purchase), methods=["POST"], response_model=PlanStatus,
-                     summary="Buy Pro (simulated payment)")
-router.add_api_route("/renew", _change(pro_plan.renew), methods=["POST"], response_model=PlanStatus,
-                     summary="Renew Pro in its last days")
-router.add_api_route("/cancel", _change(pro_plan.cancel), methods=["POST"], response_model=PlanStatus,
-                     summary="Switch back to Free")
+router.add_api_route("/purchase", _change(subscription_service.purchase), methods=["POST"],
+                     response_model=PlanStatus, summary="Buy Pro (simulated payment)")
+router.add_api_route("/renew", _change(subscription_service.renew), methods=["POST"],
+                     response_model=PlanStatus, summary="Renew Pro in its last days")
+router.add_api_route("/cancel", _change(subscription_service.cancel), methods=["POST"],
+                     response_model=PlanStatus, summary="Switch back to Free")

@@ -38,7 +38,7 @@
     },
     "docs/diagrams/physical-schema.svg": {
       "source": "docs/diagrams/physical-schema.dot",
-      "sha256": "5482a0953d1abb8311db7e0e5c0c6ce2d9b74f594c5ad309fbd46780ee8b1b60",
+      "sha256": "959c0c7f0d9480df9df361f7635ce7773f433192a0e16d5bee50519667ff6947",
       "generator": "dot"
     },
     "docs/diagrams/rendered/supervisor-implementation-lifecycle-and-confidentiality.svg": {

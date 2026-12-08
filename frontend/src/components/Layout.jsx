@@ -25,6 +25,7 @@ const ADMIN_LINKS = [
   { to: '/admin/questions', label: 'nav.bank', icon: 'book' },
   { to: '/admin/documents', label: 'admin.documents.navLabel', icon: 'file' },
   { to: '/admin/system', label: 'nav.system', icon: 'settings' },
+  { to: '/admin/costs', label: 'nav.costs', icon: 'chart' },
 ]
 
 const sideLinkCls = ({ isActive }) =>

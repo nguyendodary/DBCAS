@@ -6,15 +6,11 @@ import { dateOnly, intlLocale, t, useLocale } from './i18n'
 import { Badge, Icon, Modal, btnGhost, btnPrimary, inputCls } from './components/ui'
 import { ActionSpinner } from './components/States'
 
-// Free/Pro plans. The API owns the price, the dates and every plan change and
-// signs the learner's plan; this module keeps that signed token per account in
-// localStorage (so it survives sign-out and a closed browser) and sends it
-// back. Nothing here decides a plan by itself. When the server has plans
+// Free/Pro plans. The API owns the price, the dates, the Free allowance and
+// every plan change, and keeps each learner's plan in the database, so it
+// follows the account to any browser. Nothing here decides a plan by itself. When the server has plans
 // turned off (404 plan_unavailable) every plan control stays hidden and Mode 2
 // stays open.
-
-const TOKEN_PREFIX = 'dbcas_plan:'
-const tokenKey = (accountId) => `${TOKEN_PREFIX}${accountId}`
 
 // status: idle | loading | ready | unavailable | error
 let store = { accountId: null, status: 'idle', data: null }
@@ -30,29 +26,8 @@ function subscribe(listener) {
   return () => listeners.delete(listener)
 }
 
-function readToken(accountId) {
-  try {
-    return localStorage.getItem(tokenKey(accountId))
-  } catch {
-    return null
-  }
-}
-
-function keepToken(accountId, token) {
-  try {
-    if (token) localStorage.setItem(tokenKey(accountId), token)
-    else localStorage.removeItem(tokenKey(accountId))
-  } catch {
-    /* the plan still applies to this visit */
-  }
-}
-
 async function request(accountId, method, path, body) {
-  const token = readToken(accountId)
-  const config = token ? { headers: { 'X-Plan-Token': token } } : {}
-  const { data } =
-    method === 'get' ? await api.get(path, config) : await api.post(path, body, config)
-  keepToken(accountId, data.plan_token)
+  const { data } = method === 'get' ? await api.get(path) : await api.post(path, body)
   if (store.accountId === accountId) setStore({ status: 'ready', data })
   return data
 }
@@ -223,8 +198,14 @@ export function PlanStatusLine({ data }) {
         {t('ui.plan.daysLeft', { count: data.days_left })}
       </>
     )
-  if (data.expired) return t('ui.plan.expiredNotice', { date: dateOnly(data.pro_until) })
-  return t('ui.plan.freeNotice')
+  const usage = t('ui.plan.freeNotice', { used: data.free_used, limit: data.free_limit })
+  if (data.expired)
+    return (
+      <>
+        {t('ui.plan.expiredNotice', { date: dateOnly(data.pro_until) })} {usage}
+      </>
+    )
+  return usage
 }
 
 // Checkout for a purchase or a renewal: plan and card -> processing ->
@@ -353,7 +334,7 @@ export function UpgradeDialog({ open, onClose, renewal = false }) {
             <p className="text-lg font-bold tabular-nums text-ink">{price}</p>
           </div>
           <ul className="space-y-1.5 text-sm text-sub">
-            {['proFeatureMode2', 'proFeatureSame'].map((key) => (
+            {['proFeatureMode2', 'proFeatureUnlimited', 'proFeatureSame'].map((key) => (
               <li key={key} className="flex items-start gap-2">
                 <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
                 {t(`ui.plan.${key}`)}
@@ -421,6 +402,27 @@ function PlanLoadError({ onRetry }) {
   )
 }
 
+// Shown when a Free learner has used this month's allowance.
+export function FreeLimitNotice({ limit }) {
+  useLocale()
+  const [open, setOpen] = useState(false)
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-400/40 bg-amber-400/[0.08] p-4 text-sm"
+    >
+      <div className="min-w-0">
+        <p className="font-semibold text-ink">{t('ui.plan.limitReachedTitle', { limit })}</p>
+        <p className="mt-0.5 text-sub">{t('ui.plan.limitReachedBody')}</p>
+      </div>
+      <button type="button" className={btnPrimary} onClick={() => setOpen(true)}>
+        {t('ui.plan.upgrade')}
+      </button>
+      <UpgradeDialog open={open} onClose={() => setOpen(false)} />
+    </div>
+  )
+}
+
 // One line above the practice setup: the plan and, on Free, the way to Pro.
 export function PlanNotice() {
   useLocale()
@@ -478,7 +480,7 @@ export function PlanPanel({ className = '' }) {
                   price: data.price_vnd.toLocaleString(intlLocale()),
                   days: data.pro_days,
                 })
-              : t('ui.plan.freePlan')}
+              : t('ui.plan.freePlan', { limit: data.free_limit })}
           </p>
           <p className="mt-0.5 text-xs text-mute">
             <PlanStatusLine data={data} />

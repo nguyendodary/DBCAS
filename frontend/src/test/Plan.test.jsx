@@ -6,6 +6,7 @@ import api from '../api'
 import { useAuth } from '../auth'
 import { resources } from '../i18n'
 import {
+  FreeLimitNotice,
   PlanNotice,
   PlanPanel,
   checkCard,
@@ -42,7 +43,9 @@ const free = (over = {}) => ({
   pro_days: 30,
   history: [],
   receipt: null,
-  plan_token: null,
+  free_limit: 10,
+  free_used: 0,
+  free_remaining: 10,
   ...over,
 })
 const pro = (days, over = {}) =>
@@ -53,7 +56,6 @@ const pro = (days, over = {}) =>
     can_renew: days <= 7,
     renew_opens_at: iso(days - 7),
     history: [entry('purchase', days)],
-    plan_token: 'signed-pro',
     ...over,
   })
 const learner = (id) => ({ account: { account_id: id }, hasRole: (role) => role === 'Learner' })
@@ -101,7 +103,7 @@ describe('Free/Pro plans', () => {
     expect(screen.queryByTestId('plan-panel')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Upgrade to Pro' })).not.toBeInTheDocument()
     expect(api.get).toHaveBeenCalledTimes(1)
-    expect(api.get).toHaveBeenCalledWith('/plan', {})
+    expect(api.get).toHaveBeenCalledWith('/plan')
   })
 
   it('asks nothing for administrators or signed-out visitors', async () => {
@@ -118,7 +120,7 @@ describe('Free/Pro plans', () => {
     expect(api.get).not.toHaveBeenCalled()
   })
 
-  it('buys Pro once with the test card and keeps only the signed plan, never the card', async () => {
+  it('buys Pro once with the test card and keeps nothing in the browser, never the card', async () => {
     const user = userEvent.setup()
     api.get.mockResolvedValue({ data: free() })
     let finish
@@ -130,7 +132,10 @@ describe('Free/Pro plans', () => {
       </>,
     )
     const panel = await screen.findByTestId('plan-panel')
-    expect(within(panel).getByText('Free · unlimited sessions')).toBeInTheDocument()
+    expect(within(panel).getByText('Free · 10 sessions per month')).toBeInTheDocument()
+    expect(
+      within(panel).getByText(/^Free plan: 0 of 10 sessions used this month\./),
+    ).toBeInTheDocument()
     expect(screen.getByText('mode 2 locked')).toBeInTheDocument()
 
     await user.click(within(panel).getByRole('button', { name: 'Upgrade to Pro' }))
@@ -150,14 +155,13 @@ describe('Free/Pro plans', () => {
     const [path, body, config] = api.post.mock.calls[0]
     expect(path).toBe('/plan/purchase')
     expect(body).toEqual({ request_id: expect.stringMatching(/^[0-9a-f-]{36}$/) })
-    expect(config).toEqual({})
+    expect(config).toBeUndefined()
     expect(JSON.stringify(api.post.mock.calls)).not.toMatch(/4242|1239|123\b/)
 
     finish({ data: pro(30, { receipt: entry('purchase', 30) }) })
     const receipt = await screen.findByTestId('plan-receipt')
     expect(receipt).toHaveTextContent('Pro · 99,000 ₫')
-    expect(localStorage.getItem('dbcas_plan:7')).toBe('signed-pro')
-    expect(storedText()).not.toMatch(/4242|12\/39/)
+    expect(storedText()).toBe('')
     await user.click(screen.getByRole('button', { name: 'Done' }))
     expect(within(panel).getByText('Pro · 99,000 VND / 30 days')).toBeInTheDocument()
     expect(screen.getByText('mode 2 open')).toBeInTheDocument()
@@ -186,17 +190,8 @@ describe('Free/Pro plans', () => {
     expect(api.post.mock.calls[1][1]).toEqual(api.post.mock.calls[0][1])
   })
 
-  it('sends the stored plan back and keeps a separate plan per account', async () => {
-    localStorage.setItem('dbcas_plan:7', 'token-7')
-    localStorage.setItem('dbcas_plan:8', 'token-8')
-    api.get.mockImplementation((path, config) =>
-      Promise.resolve({
-        data:
-          config.headers?.['X-Plan-Token'] === 'token-7'
-            ? pro(20, { plan_token: 'token-7' })
-            : free(),
-      }),
-    )
+  it('asks the API for the plan of the signed-in account', async () => {
+    api.get.mockResolvedValue({ data: pro(20) })
     const view = inRouter(
       <>
         <PlanPanel />
@@ -205,8 +200,8 @@ describe('Free/Pro plans', () => {
     )
     expect(await screen.findByText('Pro · 99,000 VND / 30 days')).toBeInTheDocument()
     expect(screen.getByText('mode 2 open')).toBeInTheDocument()
-    expect(api.get).toHaveBeenCalledWith('/plan', { headers: { 'X-Plan-Token': 'token-7' } })
 
+    api.get.mockResolvedValue({ data: free({ free_used: 4, free_remaining: 6 }) })
     useAuth.mockReturnValue(learner(9))
     view.rerender(
       <MemoryRouter>
@@ -214,11 +209,12 @@ describe('Free/Pro plans', () => {
         <ModeTwo />
       </MemoryRouter>,
     )
-    expect(await screen.findByText('Free · unlimited sessions')).toBeInTheDocument()
+    expect(await screen.findByText('Free · 10 sessions per month')).toBeInTheDocument()
+    expect(screen.getByText(/^Free plan: 4 of 10 sessions used this month\./)).toBeInTheDocument()
     expect(screen.getByText('mode 2 locked')).toBeInTheDocument()
-    expect(api.get).toHaveBeenLastCalledWith('/plan', {})
-    expect(localStorage.getItem('dbcas_plan:7')).toBe('token-7')
-    expect(localStorage.getItem('dbcas_plan:8')).toBe('token-8')
+    expect(api.get).toHaveBeenCalledTimes(2)
+    expect(api.get).toHaveBeenLastCalledWith('/plan')
+    expect(localStorage.length).toBe(0)
   })
 
   it('renews in the last week and switches back to Free on the plans page', async () => {
@@ -229,12 +225,10 @@ describe('Free/Pro plans', () => {
         data:
           path === '/plan/renew'
             ? pro(33, {
-                plan_token: 'signed-renewed',
                 receipt: entry('renewal', 33),
                 history: [entry('renewal', 33), entry('purchase', 3)],
               })
             : free({
-                plan_token: 'signed-free',
                 history: [entry('cancel'), entry('renewal', 33), entry('purchase', 3)],
               }),
       }),
@@ -246,11 +240,7 @@ describe('Free/Pro plans', () => {
     await fillCard(user, dialog)
     await user.click(within(dialog).getByRole('button', { name: /Confirm renewal/ }))
     expect(await screen.findByRole('dialog', { name: 'Pro renewed' })).toBeInTheDocument()
-    expect(api.post).toHaveBeenCalledWith(
-      '/plan/renew',
-      { request_id: expect.any(String) },
-      { headers: { 'X-Plan-Token': 'signed-pro' } },
-    )
+    expect(api.post).toHaveBeenCalledWith('/plan/renew', { request_id: expect.any(String) })
     await user.click(screen.getByRole('button', { name: 'Done' }))
     expect(screen.getByText(/33 days left\./)).toBeInTheDocument()
     expect(screen.getByRole('cell', { name: 'Pro renewal' })).toBeInTheDocument()
@@ -265,13 +255,9 @@ describe('Free/Pro plans', () => {
     expect(
       await screen.findByText('Switched back to Free. Mode 2 is locked again.'),
     ).toBeInTheDocument()
-    expect(api.post).toHaveBeenLastCalledWith(
-      '/plan/cancel',
-      { request_id: expect.any(String) },
-      { headers: { 'X-Plan-Token': 'signed-renewed' } },
-    )
+    expect(api.post).toHaveBeenLastCalledWith('/plan/cancel', { request_id: expect.any(String) })
     expect(screen.getByRole('cell', { name: 'Switched to Free' })).toBeInTheDocument()
-    expect(localStorage.getItem('dbcas_plan:7')).toBe('signed-free')
+    expect(localStorage.length).toBe(0)
   })
 
   it('shows when renewal opens instead of a renew button', async () => {
@@ -290,7 +276,7 @@ describe('Free/Pro plans', () => {
       </>,
     )
     expect(
-      await screen.findByText(/^Your Pro plan ended on .*You are on Free\.$/),
+      await screen.findByText(/^Your Pro plan ended on .*You are on Free\. Free plan: 0 of 10/),
     ).toBeInTheDocument()
     expect(screen.getByText('mode 2 locked')).toBeInTheDocument()
     expect(
@@ -299,6 +285,17 @@ describe('Free/Pro plans', () => {
       }),
     ).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/demo/i)
+  })
+
+  it('explains a used-up Free allowance and offers Pro', async () => {
+    const user = userEvent.setup()
+    api.get.mockResolvedValue({ data: free({ free_used: 10, free_remaining: 0 }) })
+    inRouter(<FreeLimitNotice limit={10} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'You have used all 10 free sessions this month',
+    )
+    await user.click(screen.getByRole('button', { name: 'Upgrade to Pro' }))
+    expect(screen.getByRole('dialog', { name: 'Upgrade to Pro' })).toBeInTheDocument()
   })
 
   it('accepts only the public test card with a future expiry', () => {

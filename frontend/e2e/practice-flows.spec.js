@@ -201,13 +201,12 @@ test('Flow 2: admin verifies SQL, adjusts with a reason and approves the provisi
   }
 })
 
-test('Admin navigation has six focused screens and no exam creation surface', async ({
+test('Admin navigation has seven focused screens and no exam creation surface', async ({
   page,
 }, info) => {
   await login(page, 'admin@dbcas.local')
-  // The demo-only cost report link is not part of the product navigation.
   const links = page.locator('.app-sidebar nav a')
-  expect(await links.count()).toBe(6)
+  expect(await links.count()).toBe(7)
   expect(
     await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href'))),
   ).toEqual([
@@ -217,6 +216,7 @@ test('Admin navigation has six focused screens and no exam creation surface', as
     '/admin/questions',
     '/admin/documents',
     '/admin/system',
+    '/admin/costs',
   ])
   for (const route of [
     '/admin/grading',
@@ -224,6 +224,7 @@ test('Admin navigation has six focused screens and no exam creation surface', as
     '/admin/questions',
     '/admin/documents',
     '/admin/system',
+    '/admin/costs',
   ]) {
     await page.goto(route)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
