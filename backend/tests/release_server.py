@@ -28,8 +28,10 @@ os.environ.update(DEPLOYMENT_MODE="development", GOOGLE_CLIENT_ID="dbcas-e2e-goo
     # Mailpit inbox; conftest's setdefault keeps these values.
     SMTP_HOST="127.0.0.1", SMTP_PORT=os.environ.get("DBCAS_TEST_SMTP_PORT", "11025"),
     SMTP_FROM="DBCAS <no-reply@dbcas.local>",
-    # Browser gates cover the Free/Pro plan flow end to end.
-    FREE_PRO_ENABLED="true")
+    # Browser gates cover the Free/Pro plan flow end to end. Many specs start
+    # 13-49 sessions as one learner, so the e2e server raises the Free monthly
+    # allowance; the default 10-session limit is covered by backend tests.
+    FREE_PRO_ENABLED="true", FREE_MONTHLY_SESSION_LIMIT="1000")
 if os.environ.get("DBCAS_RELEASE_WORKER") != "1":
     os.environ["DBCAS_TEST_RUN_ID"] = uuid.uuid4().hex
     import conftest  # Only the launcher creates UUID-named disposable containers.

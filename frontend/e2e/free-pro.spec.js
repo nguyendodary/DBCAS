@@ -11,7 +11,9 @@ const cardLike = /4242|4000 ?0000 ?0000 ?0002|12\/39/
 const fill = (template, values) =>
   template.replace(/\{\{(\w+)\}\}/g, (_, key) => String(values[key]))
 const proLine = fill(plan.proPlan, { price: '99.000', days: 30 })
-const freeLine = fill(plan.freePlan, { limit: 10 })
+// backend/tests/release_server.py raises the Free allowance (production: 10).
+const FREE_LIMIT = 1000
+const freeLine = fill(plan.freePlan, { limit: FREE_LIMIT })
 
 async function bearer(page) {
   const token = await page.evaluate(() => localStorage.getItem('dbcas_token'))
@@ -60,11 +62,11 @@ test('a learner buys, keeps, renews, loses and drops Pro through the plan API', 
     if (cardLike.test(message.text())) leaks.push('console')
   })
 
-  // Free: 10 sessions a month, Mode 2 locked, plain Free/Pro wording.
+  // Free: a monthly allowance, Mode 2 locked, plain Free/Pro wording.
   const email = await register(page, 'free-pro')
   const panel = page.getByTestId('plan-panel')
   await expect(panel.getByText(freeLine, { exact: true })).toBeVisible()
-  await expect(panel.getByText(fill(plan.freeNotice, { used: 0, limit: 10 }))).toBeVisible()
+  await expect(panel.getByText(fill(plan.freeNotice, { used: 0, limit: FREE_LIMIT }))).toBeVisible()
   await expect(page.locator('#root')).not.toContainText(/DEMO|mô phỏng/i)
   await page.goto('/assessments')
   await expect(page.locator('input[name="assessment-style"][value="FIXED"]')).toBeChecked()
