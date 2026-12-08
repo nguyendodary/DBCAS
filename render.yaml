@@ -56,6 +56,10 @@ services:
         sync: false
       - key: EVALUATION_LLM_TIMEOUT_SECONDS
         value: '45'
+      # Free/Pro plans (owner decision 2026-12-08): Free 10 sessions per month,
+      # Pro unlimited, simulated payment. Off would hide plans entirely.
+      - key: FREE_PRO_ENABLED
+        value: 'true'
   - type: web
     name: dbcas-demo
     runtime: static
