@@ -1874,5 +1874,35 @@
     "children_per_parent": "0..1",
     "constraint": "review_deviation_confirmation_deviation_id_fkey",
     "definition": "FOREIGN KEY (deviation_id) REFERENCES review_deviation(deviation_id)"
+  },
+  {
+    "id": "FK123",
+    "source": "operating_cost",
+    "columns": [
+      "account_id"
+    ],
+    "destination": "account",
+    "reference_columns": [
+      "account_id"
+    ],
+    "parent_per_child": "0..1",
+    "children_per_parent": "0..N",
+    "constraint": "operating_cost_account_id_fkey",
+    "definition": "FOREIGN KEY (account_id) REFERENCES account(account_id)"
+  },
+  {
+    "id": "FK124",
+    "source": "pro_purchase",
+    "columns": [
+      "account_id"
+    ],
+    "destination": "account",
+    "reference_columns": [
+      "account_id"
+    ],
+    "parent_per_child": "1",
+    "children_per_parent": "0..N",
+    "constraint": "pro_purchase_account_id_fkey",
+    "definition": "FOREIGN KEY (account_id) REFERENCES account(account_id)"
   }
 ]

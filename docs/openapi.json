@@ -217,6 +217,70 @@
         "title": "AccountSummary",
         "type": "object"
       },
+      "AdminAccountSummary": {
+        "description": "Admin roster includes the effective subscription, not only account identity.",
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "plan": {
+            "enum": [
+              "free",
+              "pro"
+            ],
+            "title": "Plan",
+            "type": "string"
+          },
+          "pro_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pro Expires At"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "email",
+          "roles",
+          "status",
+          "plan"
+        ],
+        "title": "AdminAccountSummary",
+        "type": "object"
+      },
       "AdminConceptFeedback": {
         "additionalProperties": false,
         "properties": {
@@ -5296,6 +5360,18 @@
             "title": "Expired",
             "type": "boolean"
           },
+          "free_limit": {
+            "title": "Free Limit",
+            "type": "integer"
+          },
+          "free_remaining": {
+            "title": "Free Remaining",
+            "type": "integer"
+          },
+          "free_used": {
+            "title": "Free Used",
+            "type": "integer"
+          },
           "history": {
             "items": {
               "$ref": "#/components/schemas/PlanPayment"
@@ -5310,17 +5386,6 @@
             ],
             "title": "Plan",
             "type": "string"
-          },
-          "plan_token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Plan Token"
           },
           "price_vnd": {
             "title": "Price Vnd",
@@ -5372,6 +5437,9 @@
           "can_renew",
           "price_vnd",
           "pro_days",
+          "free_limit",
+          "free_used",
+          "free_remaining",
           "history"
         ],
         "title": "PlanStatus",
@@ -9990,7 +10058,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/AccountSummary"
+                    "$ref": "#/components/schemas/AdminAccountSummary"
                   },
                   "title": "Response List Accounts Api V1 Admin Accounts Get",
                   "type": "array"
@@ -14091,6 +14159,164 @@
           }
         ],
         "summary": "Set Document Clos",
+        "tags": [
+          "admin"
+        ],
+        "x-required-roles": [
+          "Administrator"
+        ],
+        "x-role-manager": false
+      }
+    },
+    "/api/v1/admin/financial-report": {
+      "get": {
+        "operationId": "get_financial_report_api_v1_admin_financial_report_get",
+        "parameters": [
+          {
+            "description": "Reporting month in YYYY-MM format",
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "description": "Reporting month in YYYY-MM format",
+              "pattern": "^(19|20)\\d{2}-(0[1-9]|1[0-2])$",
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "title": "Response Get Financial Report Api V1 Admin Financial Report Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid operation"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Missing, expired or invalid access token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Insufficient role or ownership"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "State conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected failure"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Provider returned an invalid response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Dependency unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Financial Report",
         "tags": [
           "admin"
         ],
@@ -22663,26 +22889,9 @@
     },
     "/api/v1/plan": {
       "get": {
-        "description": "The learner's plan, Pro end date, renewal window and payments.",
+        "description": "The learner's plan, Free allowance, Pro end date, renewal window and payments.",
         "operationId": "current_plan_api_v1_plan_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "x-plan-token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Plan-Token"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "content": {
@@ -22813,24 +23022,7 @@
     "/api/v1/plan/cancel": {
       "post": {
         "operationId": "handler_api_v1_plan_cancel_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "x-plan-token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Plan-Token"
-            }
-          }
-        ],
+        "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
@@ -22971,24 +23163,7 @@
     "/api/v1/plan/purchase": {
       "post": {
         "operationId": "handler_api_v1_plan_purchase_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "x-plan-token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Plan-Token"
-            }
-          }
-        ],
+        "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
@@ -23129,24 +23304,7 @@
     "/api/v1/plan/renew": {
       "post": {
         "operationId": "handler_api_v1_plan_renew_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "x-plan-token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Plan-Token"
-            }
-          }
-        ],
+        "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {

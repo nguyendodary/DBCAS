@@ -50,7 +50,7 @@ What the v1.2 documents state (all verifiable in the repository):
   hidden: `assessment`, `assessment_concept`, `assessment_question`,
   `assessment_blueprint`.
 - 6 Compose services (7 with QA-only `qa-ai`; the opt-in real-QA run reuses
-  `app`), 110 OpenAPI paths / 122 operations, 24 frontend routes.
+  `app`), 111 OpenAPI paths / 123 operations, 26 frontend routes.
 
 The five-page QA TRD rebuild preview depicts the earlier
 41-table schema with 293 columns, 59 foreign keys and 19 migrations. Use the

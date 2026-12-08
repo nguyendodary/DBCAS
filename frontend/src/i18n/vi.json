@@ -441,7 +441,8 @@
     "plan_already_pro": "Gói Pro của bạn đang hoạt động.",
     "plan_not_pro": "Gói Pro không còn hoạt động. Hãy nâng cấp lại.",
     "plan_renewal_not_open": "Chỉ gia hạn được trong 7 ngày cuối của gói Pro.",
-    "plan_request_reused": "Yêu cầu này đã được dùng. Hãy mở lại hộp thoại và thử lại."
+    "plan_request_reused": "Yêu cầu này đã được dùng. Hãy mở lại hộp thoại và thử lại.",
+    "free_limit_reached": "Bạn đã dùng hết số bài miễn phí của tháng này. Hãy nâng cấp lên Pro hoặc chờ sang tháng sau."
   },
   "nav": {
     "primary": "Điều hướng chính",
@@ -465,6 +466,7 @@
     "copyright": "© {{year}} DBCAS",
     "bank": "Ngân hàng & khái niệm/CLO",
     "system": "Hệ thống",
+    "costs": "Chi phí & doanh thu",
     "accountMenu": "Menu tài khoản"
   },
   "auth": {
@@ -1996,11 +1998,13 @@
     "plan": {
       "planTitle": "Gói của bạn",
       "proPlan": "Pro · {{price}} VND / {{days}} ngày",
-      "freePlan": "Free · không giới hạn số bài",
+      "freePlan": "Free · {{limit}} bài mỗi tháng",
       "upgrade": "Nâng cấp lên Pro",
       "renew": "Gia hạn Pro",
-      "freeNotice": "Gói Free: không giới hạn số bài. Chế độ 2 (câu hỏi AI) có trong gói Pro.",
+      "freeNotice": "Gói Free: đã dùng {{used}}/{{limit}} bài trong tháng này. Chế độ 2 (câu hỏi AI) có trong gói Pro.",
       "proUnlocked": "Gói Pro đang hoạt động: đã mở Chế độ 2.",
+      "limitReachedTitle": "Bạn đã dùng hết {{limit}} bài miễn phí của tháng này",
+      "limitReachedBody": "Nâng cấp lên Pro để làm bài không giới hạn, hoặc chờ sang tháng sau.",
       "expiredNotice": "Gói Pro đã hết hạn ngày {{date}}. Bạn đang dùng gói Free.",
       "validUntilLine": "Gói Pro có hiệu lực đến {{date}}.",
       "daysLeft_one": "Còn {{count}} ngày.",
@@ -2021,10 +2025,11 @@
       "validUntil": "Hiệu lực đến",
       "proPeriod": "Sử dụng {{days}} ngày",
       "proFeatureMode2": "Chế độ 2 · câu hỏi AI thích ứng",
+      "proFeatureUnlimited": "Không giới hạn số bài",
       "proFeatureSame": "Quy tắc chấm, phúc khảo và công bố kết quả giống gói Free",
       "proFeatureResults": "Đầy đủ lịch sử, minh chứng và phân tích năng lực",
       "freeFeatureMode1": "Chế độ 1 · ngân hàng câu hỏi đã kiểm duyệt",
-      "freeFeatureUnlimited": "Không giới hạn số bài",
+      "freeFeatureMonthly": "{{limit}} bài mỗi tháng",
       "freeFeatureResults": "Kết quả, minh chứng và phân tích năng lực",
       "freeFeatureSql": "Trắc nghiệm, SQL sandbox và tự luận",
       "viewPlans": "So sánh các gói",

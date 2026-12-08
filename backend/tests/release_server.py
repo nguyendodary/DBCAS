@@ -28,8 +28,10 @@ os.environ.update(DEPLOYMENT_MODE="development", GOOGLE_CLIENT_ID="dbcas-e2e-goo
     # Mailpit inbox; conftest's setdefault keeps these values.
     SMTP_HOST="127.0.0.1", SMTP_PORT=os.environ.get("DBCAS_TEST_SMTP_PORT", "11025"),
     SMTP_FROM="DBCAS <no-reply@dbcas.local>",
-    # Browser gates cover the Free/Pro plan flow end to end.
-    FREE_PRO_ENABLED="true")
+    # Browser gates cover the Free/Pro plan flow end to end. Many specs start
+    # 13-49 sessions as one learner, so the e2e server raises the Free monthly
+    # allowance; the default 10-session limit is covered by backend tests.
+    FREE_PRO_ENABLED="true", FREE_MONTHLY_SESSION_LIMIT="1000")
 if os.environ.get("DBCAS_RELEASE_WORKER") != "1":
     os.environ["DBCAS_TEST_RUN_ID"] = uuid.uuid4().hex
     import conftest  # Only the launcher creates UUID-named disposable containers.
@@ -187,17 +189,22 @@ def fixture(admin: Account = AdminOnly):
     return pack_ids
 
 
-@app.post("/__test/plan-token")
-def plan_token(days_left: float, learner: Account = LearnerOnly, settings: Settings = Depends(get_settings)):
-    """Sign a Pro plan that ends in days_left days (negative: already ended),
-    so browser gates reach renewal and expiry without waiting."""
-    from app.services import pro_plan
+@app.post("/__test/plan-pro")
+def plan_pro(days_left: float, learner: Account = LearnerOnly, db: Session = Depends(get_db)):
+    """Record a Pro purchase that ends in days_left days (negative: already
+    ended), so browser gates reach renewal and expiry without waiting."""
+    from app.models import ProPurchase
+    from app.services import subscription_service
     if not -60 <= days_left <= 60:
         raise AppError(422, "fixture_limit", "days_left must be within -60..60")
-    until = int(pro_plan.now().timestamp() + days_left * 86_400)
-    entry = {"id": str(uuid.uuid4()), "kind": "purchase", "amount_vnd": pro_plan.PRO_PRICE_VND,
-             "at": until - pro_plan.PRO_DAYS * 86_400, "pro_until": until}
-    return {"plan_token": pro_plan.sign(pro_plan.PlanState(until, [entry]), learner.account_id, settings)}
+    until = subscription_service.now() + timedelta(days=days_left)
+    account = db.get(Account, learner.account_id, with_for_update=True)
+    account.plan, account.pro_expires_at = "pro", until
+    db.add(ProPurchase(account_id=account.account_id, kind="purchase",
+                       amount_vnd=subscription_service.PRO_PRICE_VND, simulated=True,
+                       purchased_at=until - timedelta(days=subscription_service.PRO_DAYS), expires_at=until))
+    db.commit()
+    return {"pro_until": until}
 
 
 @app.post("/__test/sessions/{session_id}/deadline")

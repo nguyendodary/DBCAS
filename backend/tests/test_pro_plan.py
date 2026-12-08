@@ -1,18 +1,16 @@
-"""Free/Pro plan API: signed browser-held state, simulated payment, no rows."""
+"""Free/Pro plan API: plan state and simulated payments stored in the database."""
 
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-import jwt
 import pytest
-from sqlalchemy import event
+from sqlalchemy import func, select
 
 from app.config import get_settings
-from app.db import get_engine
 from app.main import app
-from app.models import Account, AccountRole, Role, UserProfile
+from app.models import Account, AccountRole, ProPurchase, Role, UserProfile
 from app.security import hash_password
-from app.services import pro_plan
+from app.services import subscription_service
 
 START = datetime(2026, 12, 1, 3, 0, tzinfo=timezone.utc)
 
@@ -20,7 +18,7 @@ START = datetime(2026, 12, 1, 3, 0, tzinfo=timezone.utc)
 @pytest.fixture()
 def clock(monkeypatch):
     moment = {"now": START}
-    monkeypatch.setattr(pro_plan, "now", lambda: moment["now"])
+    monkeypatch.setattr(subscription_service, "now", lambda: moment["now"])
 
     def advance(**delta):
         moment["now"] += timedelta(**delta)
@@ -42,17 +40,14 @@ def _learner(client, email="plan@test.dev"):
     return {"Authorization": f"Bearer {token}"}
 
 
-def _call(client, auth, path="", plan_token=None, request_id=None, method="post"):
-    headers = dict(auth)
-    if plan_token:
-        headers["X-Plan-Token"] = plan_token
+def _call(client, auth, path="", request_id=None, method="post"):
     if method == "get":
-        return client.get(f"/api/v1/plan{path}", headers=headers)
-    return client.post(f"/api/v1/plan{path}", headers=headers, json={"request_id": str(request_id or uuid4())})
+        return client.get(f"/api/v1/plan{path}", headers=auth)
+    return client.post(f"/api/v1/plan{path}", headers=auth, json={"request_id": str(request_id or uuid4())})
 
 
-def _get(client, auth, plan_token=None):
-    return _call(client, auth, plan_token=plan_token, method="get")
+def _get(client, auth):
+    return _call(client, auth, method="get")
 
 
 def test_disabled_by_default_answers_404(client):
@@ -75,13 +70,15 @@ def test_learners_only(client, enabled, db_session):
     assert client.get("/api/v1/plan", headers={"Authorization": f"Bearer {token}"}).status_code == 403
 
 
-def test_free_without_a_token_and_the_offer(client, enabled, clock):
+def test_free_status_allowance_and_the_offer(client, enabled, clock):
     body = _get(client, _learner(client)).json()
     assert body["plan"] == "free" and body["pro_until"] is None and not body["expired"]
-    assert (body["price_vnd"], body["pro_days"], body["history"], body["plan_token"]) == (99000, 30, [], None)
+    assert (body["price_vnd"], body["pro_days"], body["history"]) == (99000, 30, [])
+    assert (body["free_limit"], body["free_used"], body["free_remaining"]) == (10, 0, 10)
+    assert "plan_token" not in body
 
 
-def test_purchase_then_status_and_repeated_confirmation(client, enabled, clock):
+def test_purchase_then_status_and_repeated_confirmation(client, enabled, clock, db_session):
     auth = _learner(client)
     request_id = uuid4()
     bought = _call(client, auth, "/purchase", request_id=request_id).json()
@@ -89,101 +86,85 @@ def test_purchase_then_status_and_repeated_confirmation(client, enabled, clock):
     assert datetime.fromisoformat(bought["pro_until"]) == START + timedelta(days=30)
     assert bought["receipt"] == {"kind": "purchase", "amount_vnd": 99000, "at": bought["history"][0]["at"],
                                  "pro_until": bought["pro_until"]}
-    token = bought["plan_token"]
-    assert _get(client, auth, token).json()["plan"] == "pro"
+    assert _get(client, auth).json()["plan"] == "pro"
 
     clock(minutes=5)
-    again = _call(client, auth, "/purchase", token, request_id).json()
+    again = _call(client, auth, "/purchase", request_id).json()
     assert again["pro_until"] == bought["pro_until"] and len(again["history"]) == 1
     assert again["receipt"] == bought["receipt"]
 
-    other = _call(client, auth, "/purchase", token)
+    other = _call(client, auth, "/purchase")
     assert other.status_code == 409 and other.json()["error"]["code"] == "plan_already_pro"
+    rows = list(db_session.scalars(select(ProPurchase)))
+    assert len(rows) == 1 and rows[0].amount_vnd == 99000 and rows[0].simulated and rows[0].kind == "purchase"
+    account = db_session.get(Account, rows[0].account_id)
+    assert account.plan == "pro" and account.pro_expires_at == START + timedelta(days=30)
 
 
 def test_renewal_window_and_no_stacking(client, enabled, clock):
     auth = _learner(client)
-    token = _call(client, auth, "/purchase").json()["plan_token"]
-    early = _call(client, auth, "/renew", token)
+    _call(client, auth, "/purchase")
+    early = _call(client, auth, "/renew")
     assert early.status_code == 409 and early.json()["error"]["code"] == "plan_renewal_not_open"
     assert early.json()["error"]["details"]["renew_opens_at"] == (START + timedelta(days=23)).isoformat()
 
     clock(days=24)
-    status = _get(client, auth, token).json()
+    status = _get(client, auth).json()
     assert status["can_renew"] and status["days_left"] == 6
     request_id = uuid4()
-    renewed = _call(client, auth, "/renew", token, request_id).json()
+    renewed = _call(client, auth, "/renew", request_id).json()
     assert datetime.fromisoformat(renewed["pro_until"]) == START + timedelta(days=60)
     assert renewed["receipt"]["kind"] == "renewal" and renewed["receipt"]["amount_vnd"] == 99000
-    again = _call(client, auth, "/renew", renewed["plan_token"], request_id).json()
+    again = _call(client, auth, "/renew", request_id).json()
     assert again["pro_until"] == renewed["pro_until"] and len(again["history"]) == 2
-    assert _call(client, auth, "/renew", renewed["plan_token"]).json()["error"]["code"] == "plan_renewal_not_open"
-
-    # Replaying the older token renews from the same end date, never beyond it.
-    replay = _call(client, auth, "/renew", token).json()
-    assert replay["pro_until"] == renewed["pro_until"]
-    assert datetime.fromisoformat(replay["pro_until"]) - (START + timedelta(days=24)) <= timedelta(days=37)
+    assert _call(client, auth, "/renew").json()["error"]["code"] == "plan_renewal_not_open"
 
 
 def test_expiry_returns_to_free_and_allows_a_new_purchase(client, enabled, clock):
     auth = _learner(client)
-    token = _call(client, auth, "/purchase").json()["plan_token"]
+    _call(client, auth, "/purchase")
     clock(days=30)
-    expired = _get(client, auth, token).json()
+    expired = _get(client, auth).json()
     assert expired["plan"] == "free" and expired["expired"] and expired["days_left"] == 0
     assert datetime.fromisoformat(expired["pro_until"]) == START + timedelta(days=30)
-    assert _call(client, auth, "/renew", token).json()["error"]["code"] == "plan_not_pro"
-    again = _call(client, auth, "/purchase", token).json()
+    assert _call(client, auth, "/renew").json()["error"]["code"] == "plan_not_pro"
+    again = _call(client, auth, "/purchase").json()
     assert again["plan"] == "pro" and len(again["history"]) == 2
     assert datetime.fromisoformat(again["pro_until"]) == START + timedelta(days=60)
 
 
 def test_cancel_switches_to_free_once(client, enabled, clock):
     auth = _learner(client)
-    token = _call(client, auth, "/purchase").json()["plan_token"]
+    _call(client, auth, "/purchase")
+    clock(hours=1)
     request_id = uuid4()
-    cancelled = _call(client, auth, "/cancel", token, request_id).json()
+    cancelled = _call(client, auth, "/cancel", request_id).json()
     assert cancelled["plan"] == "free" and not cancelled["expired"] and cancelled["pro_until"] is None
+    assert cancelled["receipt"]["kind"] == "cancel"
     assert [item["kind"] for item in cancelled["history"]] == ["cancel", "purchase"]
-    assert _call(client, auth, "/cancel", cancelled["plan_token"], request_id).json()["history"] == cancelled["history"]
-    unchanged = _call(client, auth, "/cancel", cancelled["plan_token"]).json()
-    assert unchanged["history"] == cancelled["history"] and unchanged["receipt"] is None
-    assert _call(client, auth, "/cancel").json()["plan_token"] is None
+    repeated = _call(client, auth, "/cancel", request_id).json()
+    assert repeated["history"] == cancelled["history"] and repeated["receipt"] is None
 
 
-def test_request_id_cannot_change_kind(client, enabled, clock):
+def test_request_id_cannot_change_kind_or_account(client, enabled, clock):
     auth = _learner(client)
     request_id = uuid4()
-    token = _call(client, auth, "/purchase", request_id=request_id).json()["plan_token"]
-    reused = _call(client, auth, "/cancel", token, request_id)
+    _call(client, auth, "/purchase", request_id=request_id)
+    reused = _call(client, auth, "/cancel", request_id)
     assert reused.status_code == 409 and reused.json()["error"]["code"] == "plan_request_reused"
-
-
-def test_altered_foreign_or_unrelated_tokens_count_as_free(client, enabled, clock):
-    auth = _learner(client)
-    token = _call(client, auth, "/purchase").json()["plan_token"]
-    head, body, signature = token.split(".")
-    altered = f"{head}.{body}.{signature[:-2]}{'AA' if signature[-2:] != 'AA' else 'BB'}"
-    secret = enabled.jwt_secret
-    claims = jwt.decode(token, options={"verify_signature": False})
-    with_jwt_key = jwt.encode(claims, secret, algorithm="HS256")
-    access_token = auth["Authorization"].removeprefix("Bearer ")
-    for candidate in (altered, with_jwt_key, access_token, "x" * (pro_plan.MAX_TOKEN_LENGTH + 1), "not-a-token"):
-        assert _get(client, auth, candidate).json()["plan"] == "free"
-    other = _learner(client, "other@test.dev")
-    assert _get(client, other, token).json()["plan"] == "free"
-    # Pro on the other account starts from Free, so it cannot reuse the first learner's days.
-    assert _call(client, other, "/purchase", token).json()["history"][0]["kind"] == "purchase"
+    other = _call(client, _learner(client, "other@test.dev"), "/purchase", request_id)
+    assert other.status_code == 409 and other.json()["error"]["code"] == "plan_request_reused"
 
 
 def test_history_is_capped(client, enabled, clock):
     auth = _learner(client)
-    token = None
-    for _ in range(pro_plan.HISTORY_LIMIT + 3):
-        token = _call(client, auth, "/purchase", token).json()["plan_token"]
-        token = _call(client, auth, "/cancel", token).json()["plan_token"]
-    body = _get(client, auth, token).json()
-    assert len(body["history"]) == pro_plan.HISTORY_LIMIT and body["history"][0]["kind"] == "cancel"
+    for _ in range(subscription_service.HISTORY_LIMIT + 3):
+        _call(client, auth, "/purchase")
+        clock(minutes=1)
+        _call(client, auth, "/cancel")
+        clock(minutes=1)
+    body = _get(client, auth).json()
+    assert len(body["history"]) == subscription_service.HISTORY_LIMIT and body["history"][0]["kind"] == "cancel"
 
 
 def test_request_validation(client, enabled):
@@ -194,22 +175,14 @@ def test_request_validation(client, enabled):
     assert client.post(url, headers=auth, json={}).status_code == 422
 
 
-def test_plan_calls_never_write_to_the_database(client, enabled, clock):
+def test_each_payment_is_one_simulated_row(client, enabled, clock, db_session):
     auth = _learner(client)
-    writes = []
-
-    def record(conn, cursor, statement, *args):
-        if statement.lstrip().split(" ", 1)[0].upper() in {"INSERT", "UPDATE", "DELETE", "MERGE", "TRUNCATE"}:
-            writes.append(statement)
-
-    engine = get_engine()
-    event.listen(engine, "before_cursor_execute", record)
-    try:
-        token = _call(client, auth, "/purchase").json()["plan_token"]
-        clock(days=25)
-        token = _call(client, auth, "/renew", token).json()["plan_token"]
-        _get(client, auth, token)
-        _call(client, auth, "/cancel", token)
-    finally:
-        event.remove(engine, "before_cursor_execute", record)
-    assert writes == []
+    _call(client, auth, "/purchase")
+    clock(days=25)
+    _call(client, auth, "/renew")
+    _call(client, auth, "/cancel")
+    rows = list(db_session.scalars(select(ProPurchase).order_by(ProPurchase.purchase_id)))
+    assert [row.kind for row in rows] == ["purchase", "renewal"]
+    assert all(row.simulated and row.amount_vnd == 99000 for row in rows)
+    assert all(row.cancelled_at == START + timedelta(days=25) for row in rows)
+    assert db_session.scalar(select(func.count()).select_from(ProPurchase)) == 2

@@ -441,7 +441,8 @@
     "plan_already_pro": "Your Pro plan is already active.",
     "plan_not_pro": "Pro is no longer active. Upgrade again.",
     "plan_renewal_not_open": "Pro can be renewed only in its last 7 days.",
-    "plan_request_reused": "This request was already used. Reopen the dialog and try again."
+    "plan_request_reused": "This request was already used. Reopen the dialog and try again.",
+    "free_limit_reached": "You have used all free sessions for this month. Upgrade to Pro or wait until next month."
   },
   "nav": {
     "primary": "Primary",
@@ -465,6 +466,7 @@
     "copyright": "© {{year}} DBCAS",
     "bank": "Question bank & concepts/CLO",
     "system": "System",
+    "costs": "Costs & revenue",
     "accountMenu": "Account menu"
   },
   "auth": {
@@ -1996,11 +1998,13 @@
     "plan": {
       "planTitle": "Your plan",
       "proPlan": "Pro · {{price}} VND / {{days}} days",
-      "freePlan": "Free · unlimited sessions",
+      "freePlan": "Free · {{limit}} sessions per month",
       "upgrade": "Upgrade to Pro",
       "renew": "Renew Pro",
-      "freeNotice": "Free plan: unlimited sessions. Mode 2 (AI questions) comes with Pro.",
+      "freeNotice": "Free plan: {{used}} of {{limit}} sessions used this month. Mode 2 (AI questions) comes with Pro.",
       "proUnlocked": "Pro is active: Mode 2 is unlocked.",
+      "limitReachedTitle": "You have used all {{limit}} free sessions this month",
+      "limitReachedBody": "Upgrade to Pro for unlimited sessions, or wait until next month.",
       "expiredNotice": "Your Pro plan ended on {{date}}. You are on Free.",
       "validUntilLine": "Pro is valid until {{date}}.",
       "daysLeft_one": "{{count}} day left.",
@@ -2021,10 +2025,11 @@
       "validUntil": "Valid until",
       "proPeriod": "{{days}}-day access",
       "proFeatureMode2": "Mode 2 · adaptive AI questions",
+      "proFeatureUnlimited": "Unlimited sessions",
       "proFeatureSame": "Same grading, review and result rules as Free",
       "proFeatureResults": "Full history, evidence and competency analysis",
       "freeFeatureMode1": "Mode 1 · validated question bank",
-      "freeFeatureUnlimited": "Unlimited sessions",
+      "freeFeatureMonthly": "{{limit}} sessions per month",
       "freeFeatureResults": "Results, evidence and competency analysis",
       "freeFeatureSql": "MCQ, SQL sandbox and essay questions",
       "viewPlans": "Compare plans",

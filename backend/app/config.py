@@ -1,5 +1,6 @@
 import logging
 from functools import lru_cache
+from decimal import Decimal
 from pathlib import Path
 from typing import Literal, Optional
 from urllib.parse import unquote, urlsplit
@@ -167,11 +168,21 @@ class Settings(BaseSettings):
     # blocks the attempt.
     ai_practice_timeout_seconds: float = Field(default=10, ge=1, le=60, allow_inf_nan=False)
     ai_practice_prefetch: bool = True
+    llm_input_usd_per_million: float = Field(default=0, ge=0)
+    llm_output_usd_per_million: float = Field(default=0, ge=0)
+    # For deepseek-flash, the above are OFF-PEAK cache-miss input and output
+    # rates; a separate cache-hit rate is required to estimate its bill.
+    llm_cache_hit_usd_per_million: float = Field(default=0, ge=0)
+    llm_peak_multiplier: float = Field(default=2, ge=1)
+    # Explicit demonstration conversion for costs recorded in USD.
+    demo_usd_to_vnd: Decimal = Field(default=Decimal("26000"), gt=0)
     # Separate opt-in: existing grading credentials do not enable translation.
     question_translation_enabled: bool = False
     # Free/Pro plans (routers/plan.py). Off by default: the plan API answers
     # 404, the frontend hides plans and every learner keeps Mode 2.
     free_pro_enabled: bool = False
+    # New sessions a Free learner may start per Vietnam calendar month.
+    free_monthly_session_limit: int = Field(default=10, ge=1)
     grading_job_max_attempts: int = 3
     auto_grade_essays: bool = False
     grading_job_retry_seconds: int = 30

@@ -647,8 +647,8 @@ test('admin completes provisioning, curriculum, human AI review, activation and 
   expect(removed.status()).toBe(404)
   await page.goto('/admin')
   await expect(page.getByLabel('Analytics assessment')).toHaveCount(0)
-  // The demo-only cost report link is not part of the product navigation.
-  await expect(page.locator('.app-sidebar nav a')).toHaveCount(6)
+  await expect(page.locator('.app-sidebar nav a')).toHaveCount(7)
+  await expect(page.locator('.app-sidebar nav a[href="/admin/costs"]')).toHaveCount(1)
   await checkPage(page, 'admin-analytics')
   expect(
     unexpectedWebkitPageErrors(errors, {
