@@ -21,7 +21,9 @@ const FREE_PLAN = {
   pro_days: 30,
   history: [],
   receipt: null,
-  plan_token: null,
+  free_limit: 10,
+  free_used: 0,
+  free_remaining: 10,
 }
 const plansOff = { response: { status: 404, data: { error: { code: 'plan_unavailable' } } } }
 
@@ -75,7 +77,7 @@ it('leaves the plan link out when the server has no plans', async () => {
   renderLayout()
   await user.click(screen.getByRole('button', { name: 'Account menu' }))
   expect(screen.getByRole('button', { name: 'Log out' })).toBeVisible()
-  await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith('/plan', {}))
+  await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith('/plan'))
   expect(screen.queryByRole('link', { name: /Plan & upgrade/ })).not.toBeInTheDocument()
 })
 

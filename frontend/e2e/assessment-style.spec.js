@@ -27,7 +27,9 @@ const PRO_PLAN = {
   pro_days: 30,
   history: [],
   receipt: null,
-  plan_token: null,
+  free_limit: 10,
+  free_used: 0,
+  free_remaining: 10,
 }
 const PREVIEW = {
   can_start: true,

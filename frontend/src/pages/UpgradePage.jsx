@@ -20,8 +20,8 @@ import heroVideo from '../assets/brand/video1.mp4'
 import { PlanBadge, PlanStatusLine, UpgradeDialog, formatVnd, usePlan } from '../plan'
 
 const PLAN_FEATURES = {
-  free: ['freeFeatureMode1', 'freeFeatureUnlimited', 'freeFeatureResults', 'freeFeatureSql'],
-  pro: ['proFeatureMode2', 'freeFeatureUnlimited', 'proFeatureSame', 'proFeatureResults'],
+  free: ['freeFeatureMode1', 'freeFeatureMonthly', 'freeFeatureResults', 'freeFeatureSql'],
+  pro: ['proFeatureMode2', 'proFeatureUnlimited', 'proFeatureSame', 'proFeatureResults'],
 }
 
 function PlanCard({ id, data, onUpgrade, onRenew, onDowngrade }) {
@@ -80,7 +80,7 @@ function PlanCard({ id, data, onUpgrade, onRenew, onDowngrade }) {
         {PLAN_FEATURES[id].map((key) => (
           <li key={key} className="flex items-start gap-2.5">
             <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
-            <span>{t(`ui.plan.${key}`)}</span>
+            <span>{t(`ui.plan.${key}`, { limit: data.free_limit })}</span>
           </li>
         ))}
       </ul>
@@ -194,7 +194,7 @@ export default function UpgradePage() {
                     price: data.price_vnd.toLocaleString(intlLocale()),
                     days: data.pro_days,
                   })
-                : t('ui.plan.freePlan')}
+                : t('ui.plan.freePlan', { limit: data.free_limit })}
             </p>
             <p className="text-sub">
               <PlanStatusLine data={data} />

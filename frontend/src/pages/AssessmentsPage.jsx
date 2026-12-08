@@ -5,7 +5,7 @@ import { Card, HeroBand, Icon, btnPrimary, btnGhost, inputCls } from '../compone
 import heroPoster from '../assets/brand/nen1.jpg'
 import { ActionSpinner, EmptyState, ErrorState, Loading } from '../components/States'
 import AssessmentStylePicker from '../components/AssessmentStylePicker'
-import { PlanNotice, useModeTwoAllowed } from '../plan'
+import { FreeLimitNotice, PlanNotice, usePlan, useModeTwoAllowed } from '../plan'
 import {
   ADAPTIVE,
   FIXED,
@@ -56,6 +56,8 @@ export function parseConceptIds(value) {
 export default function AssessmentsPage() {
   const { locale } = useLocale()
   const allowAi = useModeTwoAllowed()
+  const plan = usePlan()
+  const limitReached = plan.available && plan.plan === 'free' && plan.data?.free_remaining === 0
   const [searchParams] = useSearchParams()
   const requestedConcepts = searchParams.get('concepts') || ''
   const [options, setOptions] = useState(null)
@@ -138,6 +140,12 @@ export default function AssessmentsPage() {
     const details = e?.response?.data?.error?.details
     if (code === 'active_practice' && details?.session_id) {
       navigate(`/exam/${details.session_id}`)
+      return
+    }
+    if (code === 'free_limit_reached') {
+      // The notice above the form explains the limit and offers Pro.
+      setError(null)
+      plan.reload()
       return
     }
     setError(apiMessage(e, message('ui.assessments.startError')))
@@ -255,8 +263,9 @@ export default function AssessmentsPage() {
         ) : (
           <form onSubmit={start}>
             <Card className="space-y-7 p-5 sm:p-7">
-              <fieldset disabled={busy} className="space-y-7">
-                <PlanNotice />
+              {limitReached && <FreeLimitNotice limit={plan.data.free_limit} />}
+              <fieldset disabled={busy || limitReached} className="space-y-7">
+                {!limitReached && <PlanNotice />}
                 <AssessmentStylePicker
                   value={style}
                   onChange={setStyle}

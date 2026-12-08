@@ -385,7 +385,9 @@ describe('Free/Pro mode gating', () => {
       pro_days: 30,
       history: [],
       receipt: null,
-      plan_token: null,
+      free_limit: 10,
+      free_used: 0,
+      free_remaining: 10,
     }
     const until = new Date(Date.now() + 30 * 86_400_000).toISOString()
     const paid = { kind: 'purchase', amount_vnd: 99000, at: until, pro_until: until }
@@ -408,7 +410,6 @@ describe('Free/Pro mode gating', () => {
                 days_left: 30,
                 history: [paid],
                 receipt: paid,
-                plan_token: 'signed-pro',
               }
             : { can_start: true, uncovered_concepts: [], notice: null },
       }),
@@ -423,6 +424,6 @@ describe('Free/Pro mode gating', () => {
     await userEvent.click(screen.getByRole('button', { name: /Confirm upgrade/ }))
     await userEvent.click(await screen.findByRole('button', { name: 'Done' }, { timeout: 3000 }))
     expect(await screen.findByRole('radio', { name: 'Mode 2 · AI questions' })).toBeInTheDocument()
-    expect(localStorage.getItem('dbcas_plan:7')).toBe('signed-pro')
+    expect(localStorage.length).toBe(0)
   })
 })

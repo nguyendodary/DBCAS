@@ -236,6 +236,9 @@ def test_release_repair_busy_database_rolls_back_and_can_be_retried(tmp_path):
                 "026_pr3a_database_foundation.sql",
                 "027_review_flow.sql",
                 "028_review_deviation_confirmation.sql",
+                "090_free_pro_costs.sql",
+                "091_demo_checkout_vnd.sql",
+                "092_pro_purchase_history.sql",
             ]
             assert apply_migrations(conn) == []
         finally:

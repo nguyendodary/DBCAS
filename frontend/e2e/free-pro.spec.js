@@ -2,8 +2,8 @@ import { test, expect } from './browser-fixture.js'
 import { login, register, vi } from './practice-harness.js'
 
 // Free/Pro against the real plan API (the release server turns it on). The
-// payment is simulated: only the public test card passes, nothing is charged,
-// and card details never leave the browser.
+// plan lives in the database; the payment is simulated: only the public test
+// card passes, nothing is charged, and card details never leave the browser.
 const plan = vi.ui.plan
 const SERVER = 'http://127.0.0.1:8100'
 const TEST_CARD = '4242 4242 4242 4242'
@@ -11,35 +11,24 @@ const cardLike = /4242|4000 ?0000 ?0000 ?0002|12\/39/
 const fill = (template, values) =>
   template.replace(/\{\{(\w+)\}\}/g, (_, key) => String(values[key]))
 const proLine = fill(plan.proPlan, { price: '99.000', days: 30 })
+const freeLine = fill(plan.freePlan, { limit: 10 })
 
 async function bearer(page) {
   const token = await page.evaluate(() => localStorage.getItem('dbcas_token'))
   return { Authorization: `Bearer ${token}` }
 }
 
-async function accountId(page) {
-  const response = await page.request.get(`${SERVER}/api/v1/auth/me`, {
-    headers: await bearer(page),
-  })
-  expect(response.ok()).toBe(true)
-  return (await response.json()).account_id
-}
+// Nothing about the plan is kept in the browser.
+const storedPlanKeys = (page) =>
+  page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('dbcas_plan')))
 
-const storedPlan = (page, id) =>
-  page.evaluate((key) => localStorage.getItem(key), `dbcas_plan:${id}`)
-
-// Stores a Pro plan ending in `days` days, signed by the release server's
+// Records a Pro purchase ending in `days` days through the release server's
 // test hook, so renewal and expiry need no waiting.
-async function proEndingIn(page, id, days) {
-  const response = await page.request.post(`${SERVER}/__test/plan-token?days_left=${days}`, {
+async function proEndingIn(page, days) {
+  const response = await page.request.post(`${SERVER}/__test/plan-pro?days_left=${days}`, {
     headers: await bearer(page),
   })
   expect(response.ok(), await response.text()).toBe(true)
-  const { plan_token: token } = await response.json()
-  await page.evaluate(
-    ([key, value]) => localStorage.setItem(key, value),
-    [`dbcas_plan:${id}`, token],
-  )
 }
 
 async function fillCard(dialog, number = TEST_CARD) {
@@ -71,11 +60,11 @@ test('a learner buys, keeps, renews, loses and drops Pro through the plan API', 
     if (cardLike.test(message.text())) leaks.push('console')
   })
 
-  // Free: unlimited sessions, Mode 2 locked, plain Free/Pro wording.
+  // Free: 10 sessions a month, Mode 2 locked, plain Free/Pro wording.
   const email = await register(page, 'free-pro')
-  const id = await accountId(page)
   const panel = page.getByTestId('plan-panel')
-  await expect(panel.getByText(plan.freePlan, { exact: true })).toBeVisible()
+  await expect(panel.getByText(freeLine, { exact: true })).toBeVisible()
+  await expect(panel.getByText(fill(plan.freeNotice, { used: 0, limit: 10 }))).toBeVisible()
   await expect(page.locator('#root')).not.toContainText(/DEMO|mô phỏng/i)
   await page.goto('/assessments')
   await expect(page.locator('input[name="assessment-style"][value="FIXED"]')).toBeChecked()
@@ -98,8 +87,7 @@ test('a learner buys, keeps, renews, loses and drops Pro through the plan API', 
   await expect(receipt.getByTestId('plan-receipt')).toContainText('99.000')
   await expect(receipt.getByTestId('plan-receipt')).not.toContainText(cardLike)
   expect(purchases).toHaveLength(1)
-  const signed = await storedPlan(page, id)
-  expect(signed).toBeTruthy()
+  expect(await storedPlanKeys(page)).toEqual([])
   const storage = await page.evaluate(() =>
     JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]),
   )
@@ -108,40 +96,35 @@ test('a learner buys, keeps, renews, loses and drops Pro through the plan API', 
   // Confirming the same request again changes nothing.
   const replay = await page.request.post(`${SERVER}/api/v1/plan/purchase`, {
     data: purchases[0],
-    headers: { ...(await bearer(page)), 'X-Plan-Token': signed },
+    headers: await bearer(page),
   })
   expect(replay.ok()).toBe(true)
   const replayed = await replay.json()
   expect(replayed.history).toHaveLength(1)
-  expect(replayed.plan_token).toBe(signed)
+  expect(replayed).not.toHaveProperty('plan_token')
 
   await receipt.getByRole('button', { name: plan.done, exact: true }).click()
   await expect(modeTwo(page)).toHaveCount(1)
   await expect(page.getByRole('status').filter({ hasText: plan.proUnlocked })).toBeVisible()
 
-  // Signing out keeps the plan in this browser; signing back in restores it.
+  // The plan belongs to the account: signing back in, or signing in from a
+  // fresh browser, shows Pro.
   await signOut(page)
   await expect(page).toHaveURL(/\/login$/)
-  expect(await storedPlan(page, id)).toBe(signed)
   await login(page, email)
   await expect(panel.getByText(proLine, { exact: true })).toBeVisible()
-
-  // A reopened browser with the same storage still shows Pro.
-  const reopened = await browser.newContext({
-    baseURL: test.info().project.use.baseURL,
-    storageState: await page.context().storageState(),
-  })
-  const again = await reopened.newPage()
-  await again.goto('/dashboard')
+  const fresh = await browser.newContext({ baseURL: test.info().project.use.baseURL })
+  const again = await fresh.newPage()
+  await login(again, email)
   await expect(again.getByTestId('plan-panel').getByText(proLine, { exact: true })).toBeVisible()
-  await reopened.close()
+  await fresh.close()
 
   // Renewal opens in the last 7 days and adds 30 days to the current end.
-  await proEndingIn(page, id, 10)
+  await proEndingIn(page, 10)
   await page.goto('/upgrade')
   await expect(page.getByText(/^Có thể gia hạn từ ngày /)).toBeVisible()
   await expect(page.getByRole('button', { name: plan.renew, exact: true })).toHaveCount(0)
-  await proEndingIn(page, id, 3)
+  await proEndingIn(page, 3)
   await page.reload()
   await expect(page.getByText(fill(plan.daysLeft_other, { count: 3 }))).toBeVisible()
   await page.getByRole('button', { name: plan.renew, exact: true }).click()
@@ -156,7 +139,7 @@ test('a learner buys, keeps, renews, loses and drops Pro through the plan API', 
   await expect(page.getByRole('button', { name: plan.renew, exact: true })).toHaveCount(0)
 
   // An ended plan falls back to Free and locks Mode 2 again.
-  await proEndingIn(page, id, -1)
+  await proEndingIn(page, -1)
   await page.reload()
   await expect(page.getByText(/^Gói Pro đã hết hạn ngày /)).toBeVisible()
   await page.goto('/assessments')
@@ -164,7 +147,7 @@ test('a learner buys, keeps, renews, loses and drops Pro through the plan API', 
   await expect(modeTwo(page)).toHaveCount(0)
 
   // Switching back to Free ends Pro at once.
-  await proEndingIn(page, id, 20)
+  await proEndingIn(page, 20)
   await page.goto('/upgrade')
   await page
     .getByRole('region', { name: 'Free', exact: true })
@@ -182,17 +165,22 @@ test('a learner buys, keeps, renews, loses and drops Pro through the plan API', 
   await signOut(page)
   await expect(page).toHaveURL(/\/login$/)
   await register(page, 'free-pro-second')
-  await expect(panel.getByText(plan.freePlan, { exact: true })).toBeVisible()
-  expect(await storedPlan(page, id)).toBeTruthy()
-  expect(await storedPlan(page, await accountId(page))).toBeNull()
+  await expect(panel.getByText(freeLine, { exact: true })).toBeVisible()
+  expect(await storedPlanKeys(page)).toEqual([])
   expect(leaks).toEqual([])
 })
 
-test('administrators have no plan menu, plan API or cost page', async ({ page }) => {
+test('administrators have the cost report but no plan menu or plan API', async ({ page }) => {
   await login(page, 'release-admin@test.dev', 'ReleaseTest123!')
-  await expect(page.locator('a[href="/upgrade"], a[href="/admin/costs"]')).toHaveCount(0)
+  await expect(page.locator('a[href="/upgrade"]')).toHaveCount(0)
+  await expect(page.locator('.app-sidebar nav a[href="/admin/costs"]')).toHaveCount(1)
   const response = await page.request.get(`${SERVER}/api/v1/plan`, { headers: await bearer(page) })
   expect(response.status()).toBe(403)
   await page.goto('/admin/costs')
-  await expect(page.getByText(/99\.000|chi phí AI/i)).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  const report = await page.request.get(`${SERVER}/api/v1/admin/financial-report?month=2026-12`, {
+    headers: await bearer(page),
+  })
+  expect(report.ok()).toBe(true)
+  expect((await report.json()).currency).toBe('VND')
 })

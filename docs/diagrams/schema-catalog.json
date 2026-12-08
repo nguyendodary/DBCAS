@@ -40,6 +40,16 @@
           "nullable": false
         },
         {
+          "name": "plan",
+          "type": "character varying(10)",
+          "nullable": false
+        },
+        {
+          "name": "pro_expires_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
           "name": "created_at",
           "type": "timestamp with time zone",
           "nullable": false
@@ -55,6 +65,11 @@
           "name": "account_pkey",
           "type": "p",
           "definition": "PRIMARY KEY (account_id)"
+        },
+        {
+          "name": "account_plan_check",
+          "type": "c",
+          "definition": "CHECK (((plan)::text = ANY ((ARRAY['free'::character varying, 'pro'::character varying])::text[])))"
         }
       ]
     },
@@ -2635,6 +2650,108 @@
       ]
     },
     {
+      "table": "operating_cost",
+      "columns": [
+        {
+          "name": "cost_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "kind",
+          "type": "character varying(16)",
+          "nullable": false
+        },
+        {
+          "name": "account_id",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "task_type",
+          "type": "character varying(64)",
+          "nullable": true
+        },
+        {
+          "name": "model",
+          "type": "character varying(100)",
+          "nullable": true
+        },
+        {
+          "name": "prompt_tokens",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "completion_tokens",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "amount_usd",
+          "type": "numeric(12,8)",
+          "nullable": true
+        },
+        {
+          "name": "outcome",
+          "type": "character varying(20)",
+          "nullable": false
+        },
+        {
+          "name": "http_status",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "constraints": [
+        {
+          "name": "operating_cost_account_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (account_id) REFERENCES account(account_id)"
+        },
+        {
+          "name": "operating_cost_amount_usd_check",
+          "type": "c",
+          "definition": "CHECK ((amount_usd >= (0)::numeric))"
+        },
+        {
+          "name": "operating_cost_check",
+          "type": "c",
+          "definition": "CHECK ((((kind)::text <> 'ai'::text) OR (task_type IS NOT NULL)))"
+        },
+        {
+          "name": "operating_cost_completion_tokens_check",
+          "type": "c",
+          "definition": "CHECK ((completion_tokens >= 0))"
+        },
+        {
+          "name": "operating_cost_kind_check",
+          "type": "c",
+          "definition": "CHECK (((kind)::text = ANY ((ARRAY['ai'::character varying, 'hosting'::character varying])::text[])))"
+        },
+        {
+          "name": "operating_cost_outcome_check",
+          "type": "c",
+          "definition": "CHECK (((outcome)::text = ANY ((ARRAY['success'::character varying, 'http_error'::character varying, 'network_error'::character varying, 'provider_error'::character varying])::text[])))"
+        },
+        {
+          "name": "operating_cost_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (cost_id)"
+        },
+        {
+          "name": "operating_cost_prompt_tokens_check",
+          "type": "c",
+          "definition": "CHECK ((prompt_tokens >= 0))"
+        }
+      ]
+    },
+    {
       "table": "password_reset_audit",
       "columns": [
         {
@@ -2725,6 +2842,103 @@
           "name": "password_reset_token_pkey",
           "type": "p",
           "definition": "PRIMARY KEY (token_hash)"
+        }
+      ]
+    },
+    {
+      "table": "pro_purchase",
+      "columns": [
+        {
+          "name": "purchase_id",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "account_id",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "amount_usd",
+          "type": "numeric(12,6)",
+          "nullable": false
+        },
+        {
+          "name": "amount_vnd",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "checkout_request_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "simulated",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "purchased_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "kind",
+          "type": "character varying(10)",
+          "nullable": false
+        },
+        {
+          "name": "cancelled_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        }
+      ],
+      "constraints": [
+        {
+          "name": "pro_purchase_account_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (account_id) REFERENCES account(account_id)"
+        },
+        {
+          "name": "pro_purchase_amount_usd_check",
+          "type": "c",
+          "definition": "CHECK ((amount_usd >= (0)::numeric))"
+        },
+        {
+          "name": "pro_purchase_amount_vnd_check",
+          "type": "c",
+          "definition": "CHECK ((amount_vnd >= 0))"
+        },
+        {
+          "name": "pro_purchase_cancelled_check",
+          "type": "c",
+          "definition": "CHECK (((cancelled_at IS NULL) OR (cancelled_at >= purchased_at)))"
+        },
+        {
+          "name": "pro_purchase_check",
+          "type": "c",
+          "definition": "CHECK ((expires_at > purchased_at))"
+        },
+        {
+          "name": "pro_purchase_kind_check",
+          "type": "c",
+          "definition": "CHECK (((kind)::text = ANY ((ARRAY['purchase'::character varying, 'renewal'::character varying])::text[])))"
+        },
+        {
+          "name": "pro_purchase_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (purchase_id)"
+        },
+        {
+          "name": "pro_purchase_simulated_check",
+          "type": "c",
+          "definition": "CHECK (simulated)"
         }
       ]
     },
@@ -5151,7 +5365,7 @@
       ]
     }
   ],
-  "schema_sha256": "f4ef8c2dd93b030cf04b169233e8b454dec8ea147f00e87a21771f3cf79b0c0a",
+  "schema_sha256": "d22c52ddc78301ffc74c2ff473bc1621ae99adbb4a7d4784858d27360d747746",
   "migration_001_sha256": "0e6ed8bd7cd8538343286fcb9313c6f63f395720c471664bf1a1667c32f2175e",
   "migration_002_sha256": "d9149b0385bba998f00e305129165a4df55c3ce2f811490bc1a3ee5fcf33e37d",
   "migration_003_sha256": "9c43390c1e7a5a9fd7121bb103e0385592d2607522a4b0ec436a2a00016f3b72",
@@ -5179,5 +5393,8 @@
   "migration_025_sha256": "de6354f5a3371eee80e38c02bbfacd8d587a1c800808cb74e38c603d5580ccb7",
   "migration_026_sha256": "435f44dcfa840bda9124f3af6b54ce6561f375c5b6fd2a6081c2700ecca376dc",
   "migration_027_sha256": "fb1db8067711afa1598cdd30d391eea7c91bc8bdfceff9c2631f468c5f437da0",
-  "migration_028_sha256": "f59d2c17127d2d84d8000a483e3c99e35ed5e21c70571573a189215f008b8701"
+  "migration_028_sha256": "f59d2c17127d2d84d8000a483e3c99e35ed5e21c70571573a189215f008b8701",
+  "migration_090_sha256": "bff6b10a3d87af776ca94585d10bc1a0df270b93af2d8cae0d53d7ead14fdc53",
+  "migration_091_sha256": "5f45ef8e81b3c995200049989fad2a12c9be94b34e99ba855eb3fcb41488cd1e",
+  "migration_092_sha256": "8b0be4ed03356a122d6812d2b6c26f96455f6fdf6d5889949c4569d1d12b1190"
 }

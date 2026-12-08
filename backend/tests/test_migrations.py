@@ -198,6 +198,9 @@ def test_019_archives_only_published_assessments_and_preserves_legacy_rows(tmp_p
                     elif table == 'attempt':
                         projection = ("to_jsonb(t) - 'is_flagged' - 'flag_revision' "
                                       "- 'first_opened_at'")
+                    elif table == 'account':
+                        # 090 adds plan (default 'free') and an empty Pro end date.
+                        projection = "to_jsonb(t) - 'plan' - 'pro_expires_at'"
                     elif table == 'assessment_session':
                         projection = ("to_jsonb(t) - 'tab_leave_count' - 'cancelled_at' "
                                       "- 'cancel_reason' - 'purpose' - 'purpose_source' "
@@ -221,6 +224,8 @@ def test_019_archives_only_published_assessments_and_preserves_legacy_rows(tmp_p
                 '026_pr3a_database_foundation.sql',
                 '027_review_flow.sql',
                 '028_review_deviation_confirmation.sql',
+                '090_free_pro_costs.sql', '091_demo_checkout_vnd.sql',
+                '092_pro_purchase_history.sql',
             ]
             expected = [('draft',), ('closed',), ('closed',), ('closed',)]
             assert conn.execute('SELECT status FROM assessment ORDER BY assessment_id').fetchall() == expected
@@ -229,7 +234,8 @@ def test_019_archives_only_published_assessments_and_preserves_legacy_rows(tmp_p
             conn.execute((directory / '019_archive_prebuilt_exams.sql').read_text(), prepare=False)
             assert conn.execute('SELECT status FROM assessment ORDER BY assessment_id').fetchall() == expected
             assert rows() == before
-            assert conn.execute('SELECT count(*) FROM schema_migration').fetchone()[0] == 28
+            assert conn.execute('SELECT count(*) FROM schema_migration').fetchone()[0] == 31
+            assert conn.execute("SELECT plan, pro_expires_at FROM account").fetchall() == [('free', None)]
         finally:
             conn.execute('SET search_path TO public')
             conn.execute(f'DROP SCHEMA "{namespace}" CASCADE')
@@ -473,6 +479,8 @@ def test_020_backfills_legacy_published_practice_once(tmp_path):
                 "026_pr3a_database_foundation.sql",
                 "027_review_flow.sql",
                 "028_review_deviation_confirmation.sql",
+                "090_free_pro_costs.sql", "091_demo_checkout_vnd.sql",
+                "092_pro_purchase_history.sql",
             ]
             row = conn.execute(
                 "SELECT source,reviewer_id,ai_evaluation->'evaluation'->>'summary',final_evaluation->>'summary',jsonb_array_length(scores),overall->>'percentage',jsonb_array_length(uncovered_concepts) FROM session_final_result"
@@ -527,6 +535,8 @@ def test_023_document_tables_are_additive_and_repeatable(tmp_path):
                 "025_session_purpose.sql", "026_pr3a_database_foundation.sql",
                 "027_review_flow.sql",
                 "028_review_deviation_confirmation.sql",
+                "090_free_pro_costs.sql", "091_demo_checkout_vnd.sql",
+                "092_pro_purchase_history.sql",
             ]
             assert apply_migrations(conn) == []
             for table in ("course_document", "document_chunk", "document_clo", "question_evidence"):
@@ -626,6 +636,8 @@ def test_025_backfills_historical_purpose_once_and_marks_new_rows_server(tmp_pat
                 "025_session_purpose.sql", "026_pr3a_database_foundation.sql",
                 "027_review_flow.sql",
                 "028_review_deviation_confirmation.sql",
+                "090_free_pro_costs.sql", "091_demo_checkout_vnd.sql",
+                "092_pro_purchase_history.sql",
             ]
             rows = conn.execute(
                 "SELECT session_id,purpose,purpose_source FROM assessment_session ORDER BY session_id"

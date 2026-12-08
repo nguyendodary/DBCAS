@@ -32,6 +32,7 @@ const AdminGradingPage = lazy(() => import('./pages/admin/AdminGradingPage'))
 const AdminDocumentsPage = lazy(() => import('./pages/admin/AdminDocumentsPage'))
 // Free/Pro plans; the page itself reports when the server has plans off.
 const UpgradePage = lazy(() => import('./pages/UpgradePage'))
+const AdminCostsPage = lazy(() => import('./pages/admin/AdminCostsPage'))
 
 function RequireAuth({ children }) {
   useLocale()
@@ -119,6 +120,7 @@ export default function App() {
           <Route path="/admin/questions" element={admin(<AdminBankPage />)} />
           <Route path="/admin/system" element={admin(<AdminSystemPage />)} />
           <Route path="/admin/accounts" element={admin(<AdminAccountsPage />)} />
+          <Route path="/admin/costs" element={admin(<AdminCostsPage />)} />
           <Route path="/admin/grading" element={admin(<AdminGradingPage />)} />
           <Route path="/admin/grading/:reviewSessionId" element={admin(<AdminGradingPage />)} />
           <Route path="/admin/documents" element={admin(<AdminDocumentsPage />)} />
