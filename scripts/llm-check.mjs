@@ -85,7 +85,9 @@ try {
   chatMs = Date.now() - started
   chatStatus = response.status
   const payload = await response.json()
-  const content = payload?.choices?.[0]?.message?.content
+  let content = payload?.choices?.[0]?.message?.content
+  // Reasoning models return typed chunks; only the "text" chunks are the answer.
+  if (Array.isArray(content)) content = content.filter((part) => part?.type === 'text' && typeof part.text === 'string').map((part) => part.text).join('')
   if (chatStatus < 400 && typeof content === 'string') {
     try { JSON.parse(content); jsonValid = true } catch { jsonValid = false }
   } else {

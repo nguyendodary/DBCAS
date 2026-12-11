@@ -340,6 +340,18 @@ def test_prompt_names_the_schema_fields_and_carries_a_valid_example(kind, locale
     validate_json_schema(example, strict_wire_schema(schema))
 
 
+@pytest.mark.parametrize("kind", ["mcq", "sql", "essay"])
+def test_prompt_scopes_concept_ids_to_the_selected_concept(kind):
+    from app.services import ai_adaptive
+
+    concept = SimpleNamespace(concept_id=6, concept_name="Subquery", concept_code="SQL-SUBQUERY")
+    text = ai_adaptive._prompt(concept, kind, 1, "EASY", "vi")
+    assert "concept_ids must be exactly [6]" in text
+    assert "[16]" not in text
+    example_line = next(line for line in text.splitlines() if line.startswith("{"))
+    assert json.loads(example_line)["concept_ids"] == [6]
+
+
 def test_legacy_question_field_and_string_options_are_still_rejected(
     db_session, sandbox_runner, monkeypatch
 ):
