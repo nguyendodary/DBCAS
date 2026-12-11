@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from app.config import Settings
-from app.services.evaluation_pipeline import evaluate, rule_evaluation, sanitize_data
+from app.services.evaluation_pipeline import evaluate, prompt_view, rule_evaluation, sanitize_data
 from app.services.llm import ChatCompletionsProvider, LLMService
 from app.services.prompt_builder import build_prompt
 
@@ -93,7 +93,7 @@ def test_evaluator_receives_the_exact_built_prompt_and_matching_hash():
     assert not result["evaluator_fallback"]
     assert capture.kwargs["sanitize_messages"] is False
     user_prompt = capture.messages[-1].content
-    assert user_prompt == build_prompt(sanitize_data(DATA)).prompt
+    assert user_prompt == build_prompt(prompt_view(sanitize_data(DATA))).prompt
     assert hashlib.sha256(user_prompt.encode()).hexdigest() == result["prompt_hash"]
     assert PII not in user_prompt and PHONE not in user_prompt
     assert "[id]" in user_prompt

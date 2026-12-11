@@ -2,7 +2,7 @@ import copy
 import pytest
 
 from app.services.prompt_builder import build_prompt, template_prompt, validate_prompt
-from app.services.evaluation_pipeline import evaluate, rule_evaluation, validate_evaluation
+from app.services.evaluation_pipeline import evaluate, prompt_view, rule_evaluation, validate_evaluation
 
 
 def test_large_attempt_keeps_feedback_for_every_question_and_hashes_full_answers(monkeypatch):
@@ -120,3 +120,28 @@ def test_rule_feedback_uses_the_essay_proposal_instead_of_missing_score(data):
     assert "điểm tối đa" in result["question_comments"][1]["comment"]
     assert not any("0.00%" in text for text in result["weaknesses"])
     assert data == original
+
+
+def test_evaluator_totals_leave_out_ungraded_essays(data):
+    # 1/3 would read as 33% although the essay is only awaiting the proposal.
+    essay = data["items"][1]
+    essay.update(clo=["CLO-1"], topics=["Thiết kế"], difficulty="Dễ")
+    data.update(score={"earned": "1", "possible": "3", "percentage": 33.33},
+                history=[{"session_id": 1, "earned": "1", "possible": "3", "percentage": 33.33}],
+                dimensions={"clo": [{"label": "CLO-1", "earned": "0", "possible": "2", "percentage": 0}],
+                            "topic": [{"label": "Truy vấn", "earned": "1", "possible": "1", "percentage": 100.0}]})
+    original = copy.deepcopy(data)
+    view = prompt_view(data)
+    assert data == original
+    assert view["score"] == {"earned": "1", "possible": "1", "percentage": 100.0}
+    assert view["history"][0]["possible"] == "1" and view["history"][0]["percentage"] == 100.0
+    assert view["dimensions"]["clo"] == [] and view["dimensions"]["topic"][0]["percentage"] == 100.0
+    assert view["ungraded_essays"]["count"] == 1 and view["ungraded_essays"]["points"] == "2"
+    prompt = build_prompt(view).prompt
+    assert '"ungraded_essays"' in prompt and '"possible":"3"' not in prompt
+
+
+def test_evaluator_prompt_is_unchanged_when_everything_is_graded(data):
+    data["items"][1]["score"] = "2"
+    data["score"] = {"earned": "3", "possible": "3", "percentage": 100.0}
+    assert prompt_view(data) is data
