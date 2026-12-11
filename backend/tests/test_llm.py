@@ -182,6 +182,29 @@ class TestProviderClient:
             _provider(handler).generate(_request())
         assert exc.value.code == LLMError.INVALID_RESPONSE
 
+    def test_reasoning_chunks_keep_only_the_answer_text(self):
+        payload = {"choices": [{"finish_reason": "stop", "message": {"content": [
+            {"type": "thinking", "thinking": [{"type": "text", "text": "plan {not json"}]},
+            {"type": "text", "text": '{"score": 9}'},
+        ]}}]}
+
+        def handler(request):
+            return httpx.Response(200, json=payload)
+
+        assert _provider(handler).generate(_request()) == '{"score": 9}'
+
+    def test_reasoning_chunks_without_answer_text_are_empty(self):
+        payload = {"choices": [{"finish_reason": "stop", "message": {"content": [
+            {"type": "thinking", "thinking": [{"type": "text", "text": "only thoughts"}]},
+        ]}}]}
+
+        def handler(request):
+            return httpx.Response(200, json=payload)
+
+        with pytest.raises(LLMError) as exc:
+            _provider(handler).generate(_request())
+        assert exc.value.reason_code == "empty_content"
+
     def test_non_json_body(self):
         def handler(request):
             return httpx.Response(200, text="<html>oops</html>")

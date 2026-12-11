@@ -19,6 +19,7 @@ PostgreSQL 17; DDL chuẩn ở `db/schema.sql`, nâng cấp cộng thêm tại
 | Chấm/duyệt/công bố | grading_job, grade_review, result_release_event | Retry hữu hạn và audit bất biến |
 | Năng lực/gap | concept_competency, competency_gap | Unique session/concept; tính lại idempotent |
 | AI cache | llm_cache | Key gồm prompt/rubric/model/config, chỉ JSON hợp lệ |
+| Free/Pro và chi phí | account.plan, account.pro_expires_at, pro_purchase, operating_cost | Migration 090–092; mỗi `checkout_request_id` duy nhất; `operating_cost` ghi mỗi lần gọi AI cho báo cáo tháng |
 | Refresh | refresh_session | Hash SHA-256 64 ký tự, family 32 ký tự; FK cascade, hạn > ngày tạo |
 
 ![ERD vật lý](diagrams/physical-schema.svg)

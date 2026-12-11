@@ -343,6 +343,14 @@ class ChatCompletionsProvider:
             error = LLMError(LLMError.INVALID_RESPONSE, "The AI service did not produce a usable answer")
             error.reason_code = "refusal"
             raise error
+        if isinstance(content, list):
+            # Reasoning models (for example GLM served by Mistral) return typed
+            # chunks: keep only the answer text, never the "thinking" chunks.
+            content = "".join(
+                part["text"] for part in content
+                if isinstance(part, dict) and part.get("type") == "text"
+                and isinstance(part.get("text"), str)
+            )
         if not isinstance(content, str) or not content.strip():
             error = LLMError(
                 LLMError.INVALID_RESPONSE,

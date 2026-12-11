@@ -218,10 +218,14 @@ def _example_question(concept, kind, level, locale, dml_target=None):
 def _prompt(concept, kind, level, band, locale, dml_target=None):
     language = "Vietnamese" if locale == "vi" else "English"
     source_language = "Accept-Language: vi" if locale == "vi" else "Accept-Language: en"
-    extra = {
-        "mcq": "concept_ids must be an array of integers like [16]. options must be exactly four objects {text, correct}, with exactly one correct; reference_answer must equal the correct option text. Keep setup_sql and edge_setup_sql null.",
-        "sql": "concept_ids must be an array of integers like [16]. Provide a runnable PostgreSQL reference_answer and both setup_sql and edge_setup_sql. The setup scripts must define exactly the table and columns the reference_answer reads, with at least one matching row in both datasets; the reference must return a deterministic non-empty result. For a DML answer, list every table whose state must be compared in tables.",
-        "essay": "concept_ids must be an array of integers like [16]. Provide a reference_answer and four continuous rubrics Incomplete, Partial, Mostly Complete, Complete covering the full points range. Keep setup_sql and edge_setup_sql null: an essay question must not contain any DDL/DML seed.",
+    # Name the real id: a fixed sample id (formerly "[16]") was copied verbatim
+    # by providers and rejected as out of scope for every other concept.
+    scope = (f"concept_ids must be exactly [{concept.concept_id}], the id of concept "
+             f"{concept.concept_code}; never use any other id. ")
+    extra = scope + {
+        "mcq": "options must be exactly four objects {text, correct}, with exactly one correct; reference_answer must equal the correct option text. Keep setup_sql and edge_setup_sql null.",
+        "sql": "Provide a runnable PostgreSQL reference_answer and both setup_sql and edge_setup_sql. The setup scripts must define exactly the table and columns the reference_answer reads, with at least one matching row in both datasets; the reference must return a deterministic non-empty result. For a DML answer, list every table whose state must be compared in tables.",
+        "essay": "Provide a reference_answer and four continuous rubrics Incomplete, Partial, Mostly Complete, Complete covering the full points range. Keep setup_sql and edge_setup_sql null: an essay question must not contain any DDL/DML seed.",
     }[kind]
     if kind == "sql" and dml_target:
         extra += (f" The reference_answer may be a SELECT or a DML statement; if it is DML it MUST "

@@ -1,6 +1,10 @@
 # Free/Pro and cost reporting — design proposal
 
 Status: **design only, no code, no migration, no owner approval**. Date: 2026-11-22.
+
+> Update 2026-12-08: superseded. The owner chose to merge `feature/truong-free-pro-costs`
+> (#149 into `develop2`, #150 into `main`), with Free at 10 sessions per month. The current
+> behaviour is described in the [README](../../README.md) and BACKLOG item 33.
 Sources: `origin/feature/han` (PR [#10](https://github.com/nguyendodary/DBCAS/pull/10), head `9a89cf3`) and
 `origin/feature/truong-free-pro-costs` (head `bd95673`). Both branch from `main`, not current `develop2`.
 

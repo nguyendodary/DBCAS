@@ -14,7 +14,8 @@ servers, no public demo passwords, no Mailpit). Production remains on HOLD
 | API | Render free web service `dbcas-demo-api` (Docker, Singapore) | `deploy/render/Dockerfile`: FastAPI with one worker plus a **local, stateless PostgreSQL 17 SQL sandbox** (fresh cluster and random passwords on every boot; learner datasets are created and dropped per execution) |
 | App database | Neon Free, PostgreSQL 17, AWS Singapore | Persistent; `DATABASE_URL` is entered in the Render dashboard only |
 | Password-reset mail | Optional SMTP relay on port 2525 | Render free blocks outbound 25/465/587. With no `SMTP_HOST` the reset endpoint answers 503 (`password_reset_unavailable`); it never pretends a mail was sent |
-| AI provider | Not configured | Deterministic template/rules fallbacks, as in the local demo |
+| AI provider | OpenAI-compatible endpoint from `render.yaml` (`LLM_BASE_URL`, `LLM_MODEL`) | `LLM_API_KEY` is set only in the Render dashboard; without it the API uses the deterministic template/rules fallbacks, as in the local demo |
+| Free/Pro | `FREE_PRO_ENABLED: 'true'` on `deploy/render-free` | Plans and the AI cost report need migrations 090-092 on Neon; payment is simulated |
 
 Verified locally at the Render free limits (`--memory 512m --cpus 0.1`):
 startup to `/health` ~76 s, peak memory ~261 MB, readiness reports database
