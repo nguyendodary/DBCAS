@@ -514,7 +514,11 @@ export default function EvaluationPage({ overall = false }) {
             </Link>
           </Card>
         ) : adaptive ? (
-          <AdaptiveResult session={sessionResult} data={data} />
+          <AdaptiveResult
+            session={sessionResult}
+            data={data}
+            details={data?.score ? <EvaluationContent data={data} /> : null}
+          />
         ) : (
           <EvaluationContent data={data} overall={overall} />
         )}
