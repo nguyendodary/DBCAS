@@ -275,7 +275,7 @@ describe('HistoryPage', () => {
     ])
     renderRoutes('/history', <HistoryPage />, '/history')
     expect(
-      await screen.findAllByText('Provisional — awaiting instructor approval'),
+      await screen.findAllByText('Provisional — awaiting administrator approval'),
     ).not.toHaveLength(0)
     expect(screen.getByRole('link', { name: 'View evaluation' })).toHaveAttribute(
       'href',

@@ -430,7 +430,7 @@ def _view(db, learner_id, session_id=None, *, admin=False, retry=False):
             return _updating_view(row, data, pending, session)
     if (session and not admin and row.status == "ready"
             and session.release_status != "published"):
-        return {"status": "awaiting_approval", "message": "Đang chờ giảng viên duyệt"}
+        return {"status": "awaiting_approval", "message": "Đang chờ quản trị viên duyệt"}
     result = {"status": "empty" if not data["attempt_count"] else row.status,
         "attempt_count": data["attempt_count"], "pending_count": pending, "dimensions": data["dimensions"],
         "history": data["history"], "score": data["score"], "details_truncated": data["details_truncated"],

@@ -151,6 +151,49 @@ def _concept_notes(concept_context, text=RULE_TEXT["vi"]):
     return notes
 
 
+def _percentage(earned, possible):
+    return float((earned / possible * 100).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)) if possible else 0
+
+
+def prompt_view(data):
+    """Return the evidence the evaluator sees, with totals over graded answers only.
+
+    An ungraded essay (score=None) used to count as 0 of its points, so the
+    model quoted a total such as 12/17 even though it then proposed full marks
+    and the published result was 17/17. The stored data and its hash are not
+    changed; only attempt evidence with an ungraded essay is rewritten.
+    """
+    pending = [item for item in data.get("items", []) if item.get("type") == "essay" and item.get("score") is None]
+    if data.get("mode") != "attempt" or not pending:
+        return data
+    view = deepcopy(data)
+
+    def remove(row, amount):
+        possible = Decimal(str(row["possible"])) - amount
+        row["possible"] = str(possible)
+        row["percentage"] = _percentage(Decimal(str(row["earned"])), possible)
+
+    points = sum((Decimal(str(item["points"])) for item in pending), Decimal(0))
+    if view.get("score"):
+        remove(view["score"], points)
+    if view.get("history"):
+        remove(view["history"][-1], points)
+    for item in pending:
+        labels = {"clo": item.get("clo", []), "topic": item.get("topics", []), "difficulty": [item.get("difficulty")]}
+        for dimension, keys in labels.items():
+            for row in view.get("dimensions", {}).get(dimension, []):
+                if row["label"] in keys:
+                    remove(row, Decimal(str(item["points"])))
+    view["dimensions"] = {dimension: [row for row in rows if Decimal(str(row["possible"])) > 0]
+                          for dimension, rows in view.get("dimensions", {}).items()}
+    view["ungraded_essays"] = {
+        "count": len(pending), "points": str(points),
+        "note": ("score, history và dimensions chỉ tính các câu đã chấm. Khi nêu tổng điểm của bài, "
+                 "cộng essay_score_proposal vào earned và cộng points của câu tự luận chưa chấm vào possible."),
+    }
+    return view
+
+
 def rule_evaluation(data, concept_context=(), locale="vi"):
     text = RULE_TEXT[feedback_locale(locale)]
     data = deepcopy(data)
@@ -204,7 +247,7 @@ def rule_evaluation(data, concept_context=(), locale="vi"):
 
 def evaluate(data, llm=None, *, settings=None, force_fallback=False, concept_context=(), locale="vi"):
     data = sanitize_data(data)  # prompt data, prompt hash and wire content stay identical
-    prompt = build_prompt(data, concept_context=concept_context, locale=locale)
+    prompt = build_prompt(prompt_view(data), concept_context=concept_context, locale=locale)
     started = time.monotonic()
     fallback, status, reason = True, "rules", "not_configured"
     try:

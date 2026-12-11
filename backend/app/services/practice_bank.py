@@ -247,7 +247,7 @@ def assemble(db, learner, payload, generated=()):
             candidates.extend(template_candidates(concepts))
             templates_added = True
             continue
-        raise AppError(500, "bank_capacity_error", "Ngân hàng chưa khởi tạo đầy đủ. Giảng viên cần chạy lại bước khởi tạo ngân hàng.")
+        raise AppError(500, "bank_capacity_error", "Ngân hàng chưa khởi tạo đầy đủ. Quản trị viên cần chạy lại bước khởi tạo ngân hàng.")
     questions = [rows[p.candidate.value] if p.candidate.origin == "bank" else
                  _persist(db, validated_template(p.candidate.value, concepts) if p.candidate.origin == "template" else p.candidate.value,
                           learner, p.candidate.origin) for p in picks]
