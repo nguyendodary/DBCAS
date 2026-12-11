@@ -288,7 +288,7 @@ it('offers instructor grading for a saved essay when optional AI is unavailable'
   await userEvent.click(await screen.findByRole('button', { name: /Test learner.*Database rules/ }))
   expect(
     await screen.findByText(
-      'AI is unavailable. The saved essay is awaiting instructor grading and publication.',
+      'AI is unavailable. The saved essay is awaiting administrator grading and publication.',
     ),
   ).toBeInTheDocument()
   expect(screen.getByLabelText('Approved score')).toBeEnabled()
@@ -554,7 +554,7 @@ it('displays pending verification without attempting to render grading evidence'
     await screen.findByRole('heading', { name: 'Your submission is received' }),
   ).toBeInTheDocument()
   expect(screen.getByRole('status')).toHaveTextContent(
-    'An instructor will grade the essay or verify automatic scores',
+    'An administrator will grade the essay or verify automatic scores',
   )
   expect(screen.queryByText('Automated suggested score')).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Refresh status' }))

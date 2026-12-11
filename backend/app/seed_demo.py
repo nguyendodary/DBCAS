@@ -64,7 +64,7 @@ def _history(db, concept_ids, learner, admin, runner, *, success_every):
             score = (Decimal(str(item["points"])) * Decimal("0.75")).quantize(Decimal("0.01"))
         detail = grading_review.approve(db, state.session_id, item["attempt_id"],
             GradeReviewRequest(revision=item["revision"], score=score,
-                               comments="Bài demo đã được giảng viên kiểm tra theo đáp án và rubric."), admin)
+                               comments="Bài demo đã được quản trị viên kiểm tra theo đáp án và rubric."), admin)
     # The demo seed is a single batch flow; do not leave its deterministic
     # evaluation behind the admin-edit debounce window.
     from .models import EvaluationRecord

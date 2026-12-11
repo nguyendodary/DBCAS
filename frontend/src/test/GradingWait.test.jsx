@@ -94,7 +94,7 @@ it('switches from grading to human review without exposing provisional results',
     await screen.findByRole('heading', { name: 'Your submission is received' }),
   ).toBeInTheDocument()
   expect(
-    screen.getByText(/An instructor will grade the essay or verify automatic scores/),
+    screen.getByText(/An administrator will grade the essay or verify automatic scores/),
   ).toBeInTheDocument()
   expect(screen.queryByRole('heading', { name: /score|result:/i })).not.toBeInTheDocument()
   expect(document.querySelector('.animate-spin')).not.toBeInTheDocument()
@@ -115,7 +115,7 @@ it('shows a safe recovery message when grading has failed', async () => {
   ).toBeInTheDocument()
   expect(screen.getByText(/grading could not finish automatically/)).toBeInTheDocument()
   expect(
-    screen.getByText(/awaiting instructor grading; the total is not final yet/),
+    screen.getByText(/awaiting administrator grading; the total is not final yet/),
   ).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Refresh status' })).toBeEnabled()
   expect(document.querySelector('.animate-spin')).not.toBeInTheDocument()
@@ -160,10 +160,10 @@ it('stops the spinner and offers instructor fallback when automatic grading time
     </MemoryRouter>,
   )
   expect(
-    screen.getByRole('heading', { name: 'Waiting for instructor grading' }),
+    screen.getByRole('heading', { name: 'Waiting for administrator grading' }),
   ).toBeInTheDocument()
   expect(
-    screen.getByText(/an instructor can continue grading; the total is not final yet/),
+    screen.getByText(/an administrator can continue grading; the total is not final yet/),
   ).toBeInTheDocument()
   expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'false')
   expect(document.querySelector('.animate-spin')).not.toBeInTheDocument()
