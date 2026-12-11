@@ -15,7 +15,7 @@ phát hành đã qua CI và review (xem [CONTRIBUTING](CONTRIBUTING.md)).
 - `main` và `develop2` cùng nội dung code; bản phát hành gần nhất gồm Free/Pro
   lưu trong cơ sở dữ liệu, báo cáo chi phí AI và sửa lỗi sinh câu hỏi AI của
   Chế độ 2. Chi tiết: [STATUS](docs/agent/STATUS.md), [BACKLOG](docs/agent/BACKLOG.md).
-- Demo công khai (Render + Neon, gói miễn phí) chạy tag `demo-release-20261208`;
+- Demo công khai (Render + Neon, gói miễn phí) chạy tag `demo-release-20261211`;
   xem [demo trên Render](deploy/render/README.md). Buổi bảo vệ demo trên stack
   local (Docker); bản Render là dự phòng.
 - Production: **HOLD**. Dữ liệu demo hoàn toàn giả lập; thanh toán Pro là mô phỏng.
