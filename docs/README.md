@@ -6,6 +6,15 @@
 Trang này là bảng ánh xạ Jira task tới file kết quả. Thêm một mục mới khi
 bạn thêm một deliverable mới.
 
+## Bắt đầu từ đây (cập nhật 2026-12-11)
+
+- [README](../README.md) — tổng quan dự án, tính năng, cách chạy local, Free/Pro, AI.
+- [STATUS](agent/STATUS.md) và [BACKLOG](agent/BACKLOG.md) — trạng thái hiện tại và việc còn mở.
+- [RUNBOOK](agent/RUNBOOK.md) — lệnh kiểm thử, triển khai và rollback bản demo Render.
+- [Runbook demo](demo/README.md) và [Render + Neon](../deploy/render/README.md).
+
+Các báo cáo QA/kiểm toán theo ngày bên dưới là lịch sử tại thời điểm viết.
+
 - `docs/deliverables/index.md` — bảng ánh xạ Jira → file.
 - `docs/proposal.md` — đề xuất gốc (viết từ thời điểm phát triển ban đầu).
 - `docs/architecture.md`, `docs/database.md`, `docs/ai-pipeline.md` — tài
