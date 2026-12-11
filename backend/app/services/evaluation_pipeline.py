@@ -188,8 +188,9 @@ def prompt_view(data):
                           for dimension, rows in view.get("dimensions", {}).items()}
     view["ungraded_essays"] = {
         "count": len(pending), "points": str(points),
-        "note": ("score, history và dimensions chỉ tính các câu đã chấm. Khi nêu tổng điểm của bài, "
-                 "cộng essay_score_proposal vào earned và cộng points của câu tự luận chưa chấm vào possible."),
+        "note": ("score, history và dimensions chưa gồm câu tự luận có score=null. essay_score_proposal "
+                 "được ghi nhận làm điểm của câu đó: khi nêu tổng điểm của bài, cộng essay_score_proposal "
+                 "vào earned và points của câu đó vào possible."),
     }
     return view
 
