@@ -83,7 +83,11 @@ def template_prompt(data, concept_context=(), locale="vi"):
         "score=null ở tự luận là chưa chấm, không phải điểm 0; hãy dùng điểm đề xuất khi viết nhận xét và tính tỷ lệ liên quan. "
         "Tự luận có score=null bắt buộc có essay_score_proposal từ 0 đến points. "
         "Không bịa dữ liệu, không thay điểm đã chấm, không tiết lộ danh tính hay khóa API. "
-        "Chỉ nêu xu hướng khi có ít nhất hai bài; gợi ý học theo CLO/chủ đề/độ khó có bằng chứng."
+        "Chỉ nêu xu hướng khi có ít nhất hai bài; gợi ý học theo CLO/chủ đề/độ khó có bằng chứng. "
+        "Khi nhắc tới một câu, gọi là 'Câu n' theo thứ tự trong items, bắt đầu từ 1; không ghi attempt_id, "
+        "question_id, id phương án hay mã nội bộ khác trong văn bản. "
+        "Điểm essay_score_proposal là điểm được ghi nhận cho câu tự luận; không viết rằng câu đó chưa chấm, "
+        "chờ xác nhận hay tổng điểm chưa chốt."
     )
 
 

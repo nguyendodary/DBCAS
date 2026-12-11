@@ -145,3 +145,10 @@ def test_evaluator_prompt_is_unchanged_when_everything_is_graded(data):
     data["items"][1]["score"] = "2"
     data["score"] = {"earned": "3", "possible": "3", "percentage": 100.0}
     assert prompt_view(data) is data
+
+
+def test_evaluator_rules_name_questions_by_order_and_treat_the_proposal_as_recorded(data):
+    # Feedback quoted "attempt 98" and option ids, and called a published essay ungraded.
+    prompt = build_prompt(data).prompt
+    assert "'Câu n'" in prompt and "không ghi attempt_id" in prompt
+    assert "không viết rằng câu đó chưa chấm" in prompt
