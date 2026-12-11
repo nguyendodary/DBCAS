@@ -1,6 +1,6 @@
 ﻿# Status snapshot
 
-Date: 2026-12-05. Overwrite this snapshot when state changes; do not treat it as CI evidence.
+Date: 2026-12-11. Overwrite this snapshot when state changes; do not treat it as CI evidence.
 
 Recovery packaging is complete and the ver1.3 document set is committed; see
 [PROGRESS](freeze-logs/PROGRESS.md). The
@@ -33,10 +33,21 @@ Baseline: `develop2` architecture-freeze work through `974b92b` (T1–T8), after
 
 Production: **HOLD**; release prerequisites are in [BACKLOG](BACKLOG.md).
 
-Public demo: **frozen** at tag `demo-release-20261205` (`deploy/render-free` `6419911e` = `main` `d27b75a8` plus the Render deploy files, with `MALLOC_ARENA_MAX=2` in the demo image); the previous release `demo-release-20261204-3` (`102207e5`) is the rollback target. A short checklist for demo sessions is in [RUNBOOK](RUNBOOK.md#before-a-demo-session). Change it only for a real incident; deploy and rollback steps are in [RUNBOOK](RUNBOOK.md#render-demo-deploy-and-rollback).
+Public demo: tag `demo-release-20261208` (see Current state above). A short checklist for demo sessions is in [RUNBOOK](RUNBOOK.md#before-a-demo-session). Change it only for a real incident; deploy and rollback steps are in [RUNBOOK](RUNBOOK.md#render-demo-deploy-and-rollback).
+
+## Current state (2026-12-11)
+
+- `main` and `develop2` hold the same code. Latest releases: #148 (interface text, `main` `882f87ad`), #150 (Free/Pro in the database and the AI cost report, `main` `c6897c89`), then the AI fixes of #151 and this documentation update on `develop2`, released to `main` together.
+- Public demo: tag `demo-release-20261208` (`deploy/render-free` `64917ee2` = `main` `c6897c89` plus the Render files and `FREE_PRO_ENABLED: 'true'`); Neon carries migrations 090-092. Rollback target: `demo-release-20261205` (`6419911e`; the migrations only add columns and tables, so older code still runs). The #151 fixes are **not** deployed to Render.
+- The defence demo runs on the local Docker stack; Render + Neon is the fallback.
+- Production: **HOLD**.
 
 ## Last done
 
+- AI fixes (2026-12-11, #151, found in the 2026-12-10 local rehearsal with a real provider): the Mode 2 generation prompt showed a fixed sample `concept_ids: [16]` that the provider copied, so every AI question for another concept failed the scope check and the learner silently got a bank question; the prompt now names the selected concept id. Reasoning models that return `message.content` as typed chunks (`thinking` + `text`) are read through their `text` chunks only, in the provider and in `npm run llm:check`. Regression tests in `backend/tests/test_ai_adaptive_practice.py` and `backend/tests/test_llm.py`. No migration or configuration change.
+- README rewritten (2026-12-11): project overview, features, stack, Free/Pro as stored in the database, AI cost report, public demo and a documentation map; the old Free/Pro text (plan signed into the browser, no table) is gone.
+- Free/Pro in the database and AI cost report (2026-12-08, owner request): `feature/truong-free-pro-costs` merged into `develop2` (#149, `8a925a81`) and released to `main` (#150, `c6897c89`). Free allows `FREE_MONTHLY_SESSION_LIMIT` (default 10) new sessions per Vietnam calendar month, Pro (99,000 VND / 30 days, simulated payment) is unlimited and unlocks Mode 2; plans live in `account.plan`, `account.pro_expires_at` and `pro_purchase` (migrations 090-092; 092 adds `kind` and `cancelled_at`); `/api/v1/plan` is database-backed and the browser plan token is gone. Every provider call writes an `operating_cost` row; `/admin/costs` and `GET /api/v1/admin/financial-report?month=YYYY-MM` report revenue, AI/hosting cost and unpriced calls. The E2E release server uses `FREE_MONTHLY_SESSION_LIMIT=1000`. Deployed as `demo-release-20261208` after a Neon backup and the 090-092 migrations; Render has no token prices set, so the report shows unpriced calls. The submitted dossier v1.1 was not edited.
+- Interface text (2026-12-07): #147 localized adaptive titles and notices and corrected help and landing copy; released to `main` with #148 (`882f87ad`).
 - Demo release 2026-12-05: Pro checkout and question stems (owner request).
   - **Live:** `deploy/render-free` `6419911e` (the merge of `main` `d27b75a8`) is live as tag `demo-release-20261205`. The rollback target is `demo-release-20261204-3` (`102207e5`).
   - **Done PRs:**
@@ -124,7 +135,7 @@ Public demo: **frozen** at tag `demo-release-20261205` (`deploy/render-free` `64
 ## In progress and next
 
 - Local freeze tags `arch-freeze-v1`, `arch-freeze-v1.1` and `arch-freeze-v1.2` exist; none is pushed. The annotated `v1.0-final` tag is still not created.
-- `develop2 -> main` PR remains owner-gated and not created; `main` stays unchanged.
+- Releases `develop2 -> main` go through a release PR; `main` needs one approving review and the `secrets`, `backend` and `frontend-local` checks.
 - Branch integration (2026-11-24, explicit owner request): `feat/broker-runtime` (#80) merged with fixes; the constrained runtime stays behind default-OFF `SANDBOX_BROKER`; the API keeps its existing Docker CLI/socket until a separately reviewed cutover, and B3 writable execution plus a standalone broker service remain future work. `demo/rehearsal` (#92), `feat/demo-seed-snapshot` (#89) and `docs/submission-final` (#99) were superseded by later `develop2` work (#90, #100, #111) and merged for history only.
 
 - Branch consolidation (2026-12-02, explicit owner request): selected UI work from `origin/frontend` was cherry-picked or ported onto `develop2`; the backend Free/Pro, OTP, readiness-docs and pre-privacy backup branches were reviewed and not integrated. See BACKLOG item 20.
@@ -137,6 +148,6 @@ Public demo: **frozen** at tag `demo-release-20261205` (`deploy/render-free` `64
 - Broker [#80](https://github.com/nguyendodary/DBCAS/pull/80) is merged but its flag stays OFF; the real-runtime gaps in [validation](../analysis/broker-validation.md) remain, and `docker.sock` [#66](https://github.com/nguyendodary/DBCAS/issues/66) is still a known limitation until the separately reviewed B2 cutover; writable execution through the broker is B3 and is not part of this merge.
 - SQL-run rate limiting is **not implemented**; per-execution limits and two-slot admission remain the guard.
 - Cold seed remains about three minutes; no safe in-seed parallelism was found without changing validation semantics.
-- Free/Pro (2026-12-05, owner request) uses the plan API `/api/v1/plan` (view, purchase, renew, cancel) behind `FREE_PRO_ENABLED` (default off; the `free-pro` demo profile and the E2E release server turn it on). Free has unlimited sessions and Mode 1; Pro costs 99,000 VND for 30 days and unlocks Mode 2; renewal opens in the last 7 days and adds 30 days. The backend signs the plan; the browser keeps it per account in `localStorage` (`dbcas_plan:<account_id>`). No table, migration, storage service or payment gateway, and nothing is charged. The checkout accepts only the test card `4242 4242 4242 4242`; card details are checked in the browser and never sent, stored or logged. Learner screens say only Free/Pro (no demo label); README and the demo runbook disclose the simulated payment. `/admin/costs` and all sample usage/cost data were removed.
+- Free/Pro (since 2026-12-08) is stored in the database; see Last done. Payment stays simulated: no gateway, nothing is charged, the checkout accepts only the test card `4242 4242 4242 4242` and card details never leave the browser. Learner screens say only Free/Pro; README and the demo runbook disclose the simulated payment. Locking Mode 2 for Free is done in the UI; the Free session limit is enforced by the backend.
 - No provider-level ZDR/logging approval for real data remains in the app (vendor-only flags removed); provider privacy is an operator decision. **Production stays HOLD**.
 - Owner decisions remain: DB release default `IMMEDIATE` vs API `HUMAN_VERIFIED`; duplicate `concept_dependency` DDL; local `dbcas-*` inventory; production substrate and release gates. Password recovery stays on the email reset link (owner, 2026-12-02); an unreachable SMTP relay now returns `503 password_reset_unavailable` instead of a neutral 202.

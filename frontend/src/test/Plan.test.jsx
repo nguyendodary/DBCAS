@@ -156,7 +156,9 @@ describe('Free/Pro plans', () => {
     expect(path).toBe('/plan/purchase')
     expect(body).toEqual({ request_id: expect.stringMatching(/^[0-9a-f-]{36}$/) })
     expect(config).toBeUndefined()
-    expect(JSON.stringify(api.post.mock.calls)).not.toMatch(/4242|1239|123\b/)
+    // The random request_id (UUID) may contain these digits by chance; mask it.
+    const sent = JSON.stringify(api.post.mock.calls).replace(body.request_id, '<id>')
+    expect(sent).not.toMatch(/4242|1239|123\b/)
 
     finish({ data: pro(30, { receipt: entry('purchase', 30) }) })
     const receipt = await screen.findByTestId('plan-receipt')

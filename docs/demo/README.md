@@ -21,6 +21,9 @@ Accounts (local demo only): `admin@dbcas.local` / `Demo12345!`,
 
 ## 8–10 minute script
 
+For the defence the demo runs on this local stack; the Render + Neon demo
+(`deploy/render/README.md`) is the fallback.
+
 1. **0:00–1:00** — Open `http://localhost:18080`, sign in as admin; show the
    cohort dashboard and the seeded synthetic history.
 2. **1:00–3:00** — Open `/admin/grading`, review one essay/SQL item, show
@@ -47,12 +50,13 @@ Accounts (local demo only): `admin@dbcas.local` / `Demo12345!`,
   a TTL and rollback-only transactions.
 - `DBCAS_DEMO_PROFILE=free-pro` adds `docker-compose.demo-free-pro.yml`, which
   sets `FREE_PRO_ENABLED=true` for the app. Learners then get the plan API
-  (`GET /api/v1/plan`, `POST /api/v1/plan/purchase|renew|cancel`): Free has
-  unlimited sessions and Mode 1; Pro costs 99,000 VND for 30 days and adds
-  Mode 2; renewal opens in the last 7 days and adds 30 days. The backend signs
-  the plan and the browser keeps it per account in `localStorage`; no table,
-  migration or storage service is added. **No payment gateway is connected and
-  nothing is charged.** The dialog accepts only the test card `4242 4242 4242 4242`
+  (`GET /api/v1/plan`, `POST /api/v1/plan/purchase|renew|cancel`): Free allows
+  `FREE_MONTHLY_SESSION_LIMIT` (default 10) new sessions per Vietnam calendar
+  month and Mode 1; Pro costs 99,000 VND for 30 days, is unlimited and adds
+  Mode 2; renewal opens in the last 7 days and adds 30 days. Plans and
+  purchases are stored in the database (`account.plan`, `pro_purchase`,
+  migrations 090-092); administrators see revenue and AI cost on `/admin/costs`.
+  **No payment gateway is connected and nothing is charged.** The dialog accepts only the test card `4242 4242 4242 4242`
   (any future expiry, any 3-digit CVC) and declines every other number. Card
   details are checked in the browser and are never sent, stored or logged;
   they are cleared when the upgrade is confirmed or the dialog closes. Default is OFF. Combine profiles as `writable,free-pro` if needed.
