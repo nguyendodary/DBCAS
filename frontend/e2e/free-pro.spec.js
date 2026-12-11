@@ -8,6 +8,10 @@ const plan = vi.ui.plan
 const SERVER = 'http://127.0.0.1:8100'
 const TEST_CARD = '4242 4242 4242 4242'
 const cardLike = /4242|4000 ?0000 ?0000 ?0002|12\/39/
+// Plan requests carry a random request_id (UUID); its hex digits can contain
+// "4242" by chance, so ids are masked before looking for card data.
+const withoutIds = (text) =>
+  text.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<id>')
 const fill = (template, values) =>
   template.replace(/\{\{(\w+)\}\}/g, (_, key) => String(values[key]))
 const proLine = fill(plan.proPlan, { price: '99.000', days: 30 })
@@ -54,12 +58,13 @@ test('a learner buys, keeps, renews, loses and drops Pro through the plan API', 
   const leaks = []
   const purchases = []
   page.on('request', (request) => {
-    if (cardLike.test(request.url() + (request.postData() || ''))) leaks.push(request.url())
+    if (cardLike.test(withoutIds(request.url() + (request.postData() || ''))))
+      leaks.push(request.url())
     if (request.method() === 'POST' && request.url().endsWith('/api/v1/plan/purchase'))
       purchases.push(request.postDataJSON())
   })
   page.on('console', (message) => {
-    if (cardLike.test(message.text())) leaks.push('console')
+    if (cardLike.test(withoutIds(message.text()))) leaks.push('console')
   })
 
   // Free: a monthly allowance, Mode 2 locked, plain Free/Pro wording.
