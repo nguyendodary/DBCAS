@@ -181,7 +181,9 @@ const paperQuestion = {
   server_now: NOW,
 }
 
-test('adaptive style constrains the builder and never reports a percentage', async ({ page }) => {
+test('adaptive style constrains the builder and shows the graded score with the estimate', async ({
+  page,
+}) => {
   await stubApp(page, adaptiveSession)
   const starts = []
   page.on('request', (request) => {
@@ -232,7 +234,7 @@ test('adaptive style constrains the builder and never reports a percentage', asy
   await expect(page.getByText('Estimated ability')).toBeVisible()
   await expect(page.getByText('SELECT')).toBeVisible()
   await expect(page.getByText(/not an official score/i)).toBeVisible()
-  await expect(page.locator('.content-wrap')).not.toContainText('%')
+  await expect(page.locator('.content-wrap')).toContainText('80.00%')
 })
 
 test('test mode creates a FIXED paper and lands in the free-navigation runner', async ({
