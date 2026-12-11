@@ -23,6 +23,7 @@ và [sandbox tạm không mạng](docker-sandbox-dn.md), giữ giao diện servi
 | MCQ | Lựa chọn → đối chiếu key snapshot → điểm + evidence | Chấm xác định, không gọi AI |
 | SQL | SELECT + dataset → AST allowlist + sandbox → kết quả typed → comparator | Không kết nối DB hệ thống bằng SQL người học |
 | Essay | Nội dung ẩn danh + rubric → LLM → kiểm định JSON/evidence → điểm dự kiến | Admin duyệt/công bố, không tin văn bản AI tự do |
+| Free/Pro, chi phí | Gói của người học + thanh toán mô phỏng → giới hạn bài Free/tháng, mở Chế độ 2; mỗi lần gọi AI → `operating_cost` → báo cáo tháng | Bật bằng `FREE_PRO_ENABLED`; API gói chỉ cho Learner, báo cáo chỉ Administrator |
 | Analytics | Điểm/bằng chứng đã công bố → tổng hợp point-weighted → năng lực/gap | Practice tách khỏi bằng chứng formal; phân quyền User/Admin |
 
 Trình duyệt → HTTP API → controller → service → repository → DB hệ thống.
