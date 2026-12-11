@@ -125,11 +125,16 @@ export function EvaluationContent({ data, overall = false }) {
             {Number(data.score.percentage).toFixed(2)}%
           </p>
           <p className="mt-2 text-sub">
-            {t('ui.evaluation.scoreLine', {
-              earned: data.score.earned,
-              possible: data.score.possible,
-              count: data.attempt_count,
-            })}
+            {t(
+              data.provisional && !overall
+                ? 'ui.evaluation.scoreLineProvisional'
+                : 'ui.evaluation.scoreLine',
+              {
+                earned: data.score.earned,
+                possible: data.score.possible,
+                count: data.attempt_count,
+              },
+            )}
           </p>
         </Card>
       )}

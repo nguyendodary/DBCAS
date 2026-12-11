@@ -1934,6 +1934,7 @@
       "cumulativeScore": "Cumulative score",
       "attemptScore": "Assessment score",
       "scoreLine": "{{earned}} / {{possible}} points · {{count}} published assessments",
+      "scoreLineProvisional": "{{earned}} / {{possible}} points · not official until an administrator approves it",
       "uncoveredTitle": "Concepts not assessed",
       "uncoveredBody": "The bank has no suitable questions for these concepts; the result does not assess them.",
       "conceptTitle": "Strengths and areas to improve by concept",

@@ -1934,6 +1934,7 @@
       "cumulativeScore": "Điểm tích lũy",
       "attemptScore": "Điểm bài làm",
       "scoreLine": "{{earned}} / {{possible}} điểm · {{count}} bài đã công bố",
+      "scoreLineProvisional": "{{earned}} / {{possible}} điểm · chưa chính thức, chờ quản trị viên duyệt",
       "uncoveredTitle": "Khái niệm chưa được kiểm tra",
       "uncoveredBody": "Ngân hàng chưa có câu hỏi phù hợp cho các khái niệm sau; kết quả không đánh giá chúng.",
       "conceptTitle": "Điểm mạnh và điểm cần cải thiện theo khái niệm",
