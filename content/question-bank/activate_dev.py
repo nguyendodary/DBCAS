@@ -28,7 +28,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select, text
 
 ROOT = Path(__file__).resolve().parents[2]
-EXPANSION = ROOT / "_content/expansion-20261024"
+EXPANSION = ROOT / "content/question-bank"
 SPECS = EXPANSION / "specs"
 GENERATED = EXPANSION / "generated"
 EVIDENCE = EXPANSION / "evidence"

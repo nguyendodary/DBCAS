@@ -37,7 +37,7 @@ from app.repositories import CurriculumRepository, QuestionRepository
 from app.services import question_service as questions
 from app.services.sandbox_runner import SandboxRunner
 
-EXPANSION = ROOT_DIR / "_content/expansion-20261024"
+EXPANSION = ROOT_DIR / "content/question-bank"
 SPEC_DIR = EXPANSION / "specs"
 MANIFEST = EXPANSION / "generated/staging_manifest.json"
 PENDING = EXPANSION / "generated/translations_vi_pending.json"

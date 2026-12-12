@@ -30,7 +30,7 @@ CLONE_URL = os.environ.get("DBCAS_COVERAGE_URL") or os.environ["DATABASE_URL"]
 
 def main() -> None:
     out_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(
-        "_content/expansion-20261024/evidence/coverage_after_pilot.json"
+        "content/question-bank/evidence/coverage_after_pilot.json"
     )
     with psycopg.connect(CLONE_URL) as conn:
         assessments = conn.execute(
