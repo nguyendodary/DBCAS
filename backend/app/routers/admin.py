@@ -2,7 +2,7 @@ import asyncio
 import threading
 import uuid
 from datetime import datetime, timezone
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -921,7 +921,7 @@ def read_prompt(
     )
 
 
-@router.get("/financial-report", response_model=dict[str, str | int | float])
+@router.get("/financial-report", response_model=dict[str, Any])
 def get_financial_report(
     month: str = Query(
         ...,
@@ -949,10 +949,14 @@ def get_financial_report(
 
     start_at = start_local.astimezone(timezone.utc)
     end_at = end_local.astimezone(timezone.utc)
+    input_rate = Decimal(str(settings.llm_input_usd_per_million))
+    output_rate = Decimal(str(settings.llm_output_usd_per_million))
 
     params = {
         "start_at": start_at,
         "end_at": end_at,
+        "input_rate": input_rate,
+        "output_rate": output_rate,
     }
 
     # Total revenue from simulated Pro purchases.
@@ -967,29 +971,101 @@ def get_financial_report(
               AND purchased_at < :end_at
               AND simulated = TRUE
         """),
-        params,
+        {"start_at": start_at, "end_at": end_at},
     ).mappings().one()
 
-    # Total recorded AI and hosting costs.
-    costs = db.execute(
-        text("""
+    priced_cte = """
+        WITH priced_costs AS (
             SELECT
-                COALESCE(
-                    SUM(amount_usd) FILTER (WHERE kind = 'ai'),
-                    0
-                ) AS ai_cost,
-                COALESCE(
-                    SUM(amount_usd) FILTER (WHERE kind = 'hosting'),
-                    0
-                ) AS hosting_cost,
-                COUNT(*) FILTER (WHERE kind = 'ai' AND amount_usd IS NULL)
-                    AS unpriced_ai_calls
+                kind,
+                task_type,
+                prompt_tokens,
+                completion_tokens,
+                (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS vn_date,
+                CASE
+                    WHEN kind = 'ai' AND amount_usd IS NOT NULL THEN amount_usd
+                    WHEN kind = 'ai'
+                         AND prompt_tokens IS NOT NULL
+                         AND completion_tokens IS NOT NULL
+                         AND (:input_rate > 0 OR :output_rate > 0)
+                        THEN (
+                            CAST(prompt_tokens AS NUMERIC) * :input_rate
+                            + CAST(completion_tokens AS NUMERIC) * :output_rate
+                        ) / 1000000.0
+                    WHEN kind = 'hosting' THEN amount_usd
+                    ELSE NULL
+                END AS effective_usd
             FROM operating_cost
             WHERE created_at >= :start_at
               AND created_at < :end_at
+        )
+    """
+
+    # Total recorded AI and hosting costs (falling back to token pricing for legacy unpriced rows).
+    costs = db.execute(
+        text(f"""
+            {priced_cte}
+            SELECT
+                COALESCE(SUM(effective_usd) FILTER (WHERE kind = 'ai'), 0) AS ai_cost,
+                COALESCE(SUM(effective_usd) FILTER (WHERE kind = 'hosting'), 0) AS hosting_cost,
+                COUNT(*) FILTER (WHERE kind = 'ai') AS ai_calls,
+                COUNT(*) FILTER (WHERE kind = 'ai' AND effective_usd IS NULL)
+                    AS unpriced_ai_calls,
+                COALESCE(SUM(prompt_tokens) FILTER (WHERE kind = 'ai'), 0) AS prompt_tokens,
+                COALESCE(SUM(completion_tokens) FILTER (WHERE kind = 'ai'), 0)
+                    AS completion_tokens
+            FROM priced_costs
         """),
         params,
     ).mappings().one()
+
+    daily_purchases = db.execute(
+        text("""
+            SELECT
+                (purchased_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS vn_date,
+                COALESCE(SUM(amount_vnd), 0) AS revenue_vnd,
+                COALESCE(SUM(amount_usd), 0) AS legacy_revenue_usd
+            FROM pro_purchase
+            WHERE purchased_at >= :start_at
+              AND purchased_at < :end_at
+              AND simulated = TRUE
+            GROUP BY 1
+            ORDER BY 1
+        """),
+        {"start_at": start_at, "end_at": end_at},
+    ).mappings().all()
+
+    daily_costs = db.execute(
+        text(f"""
+            {priced_cte}
+            SELECT
+                vn_date,
+                COUNT(*) AS ai_calls,
+                COALESCE(SUM(effective_usd), 0) AS ai_cost
+            FROM priced_costs
+            WHERE kind = 'ai'
+            GROUP BY 1
+            ORDER BY 1
+        """),
+        params,
+    ).mappings().all()
+
+    task_costs = db.execute(
+        text(f"""
+            {priced_cte}
+            SELECT
+                task_type,
+                COUNT(*) AS calls,
+                COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
+                COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
+                COALESCE(SUM(effective_usd), 0) AS ai_cost
+            FROM priced_costs
+            WHERE kind = 'ai'
+            GROUP BY 1
+            ORDER BY ai_cost DESC, calls DESC, task_type ASC
+        """),
+        params,
+    ).mappings().all()
 
     rate = settings.demo_usd_to_vnd
     vnd = lambda value: (Decimal(value) * rate).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
@@ -997,6 +1073,40 @@ def get_financial_report(
     ai_cost = vnd(costs["ai_cost"])
     hosting_cost = vnd(costs["hosting_cost"])
     balance = revenue - ai_cost - hosting_cost
+
+    daily_map: dict[str, dict[str, Any]] = {}
+    for row in daily_purchases:
+        key = row["vn_date"].isoformat()
+        day_rev = Decimal(row["revenue_vnd"]) + vnd(row["legacy_revenue_usd"])
+        daily_map[key] = {
+            "date": key,
+            "revenue": int(day_rev),
+            "ai_cost": 0,
+            "ai_cost_usd": "0",
+            "ai_calls": 0,
+        }
+    for row in daily_costs:
+        key = row["vn_date"].isoformat()
+        entry = daily_map.setdefault(
+            key,
+            {"date": key, "revenue": 0, "ai_cost": 0, "ai_cost_usd": "0", "ai_calls": 0},
+        )
+        entry["ai_cost"] = int(vnd(row["ai_cost"]))
+        entry["ai_cost_usd"] = str(Decimal(row["ai_cost"]).normalize() if row["ai_cost"] else 0)
+        entry["ai_calls"] = int(row["ai_calls"])
+    daily = [daily_map[key] for key in sorted(daily_map)]
+
+    by_task = [
+        {
+            "task_type": row["task_type"],
+            "calls": int(row["calls"]),
+            "prompt_tokens": int(row["prompt_tokens"]),
+            "completion_tokens": int(row["completion_tokens"]),
+            "ai_cost": int(vnd(row["ai_cost"])),
+            "ai_cost_usd": str(Decimal(row["ai_cost"]).normalize() if row["ai_cost"] else 0),
+        }
+        for row in task_costs
+    ]
 
     return {
         "month": month,
@@ -1007,8 +1117,13 @@ def get_financial_report(
         "revenue": int(revenue),
         "ai_cost": int(ai_cost),
         "ai_cost_usd": str(costs["ai_cost"]),
+        "ai_calls": int(costs["ai_calls"]),
+        "prompt_tokens": int(costs["prompt_tokens"]),
+        "completion_tokens": int(costs["completion_tokens"]),
         "unpriced_ai_calls": costs["unpriced_ai_calls"],
         "hosting_cost": int(hosting_cost),
         "hosting_cost_usd": str(costs["hosting_cost"]),
         "balance": int(balance),
+        "daily": daily,
+        "by_task": by_task,
     }
