@@ -178,10 +178,17 @@ test('local Admin and Learner complete grading, publication and competency with 
       timeout: 45000,
     })
     await admin.getByText(text.local.autoMcq, { exact: true }).click()
-    const reviews = admin.locator('form:visible').filter({ has: admin.getByRole('spinbutton') })
-    await expect(reviews).toHaveCount(13)
+    const editButtons = admin.getByRole('button', {
+      name: text.ui.grading.editScore,
+      exact: true,
+    })
+    await expect(editButtons).toHaveCount(13)
     for (let index = 0; index < 3; index++) {
-      const form = reviews.nth(index)
+      await editButtons.nth(index).click()
+      const form = admin
+        .locator('form:visible')
+        .filter({ has: admin.getByRole('spinbutton') })
+        .first()
       const score = form.getByRole('spinbutton')
       await score.fill(await score.getAttribute('max'))
       await form

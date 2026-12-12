@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import api, { apiMessage } from '../../api'
 import { t, useLocale, number, dateTime } from '../../i18n'
@@ -9,6 +9,51 @@ import { Loading, EmptyState, ErrorState } from '../../components/States'
 import { AdminPageHeader } from '../../components/admin'
 import AdminReviewQueue from './AdminReviewQueue'
 import QuestionPrompt from '../../components/QuestionPrompt'
+
+const QUEUE_LIMIT = 100
+
+function statusTone(status) {
+  if (status === 'reviewed' || status === 'published') return 'green'
+  if (status === 'grading_failed') return 'red'
+  if (status === 'auto_grading') return 'blue'
+  return 'amber'
+}
+
+function summarizeQuestions(items) {
+  const counts = { mcq: 0, sql: 0, essay: 0 }
+  let earned = 0
+  let possible = 0
+  let allGraded = items.length > 0
+  let required = 0
+  let approvedRequired = 0
+  for (const item of items) {
+    if (item.question_type in counts) counts[item.question_type] += 1
+    const score = item.final_score ?? item.automated_score
+    if (score == null) allGraded = false
+    else earned += Number(score)
+    possible += Number(item.points || 0)
+    if (item.question_type !== 'mcq') {
+      required += 1
+      if (item.review) approvedRequired += 1
+    }
+  }
+  const mixParts = [
+    counts.mcq > 0 ? `${number(counts.mcq)} ${t('ui.grading.mcqType')}` : null,
+    counts.sql > 0 ? `${number(counts.sql)} ${t('ui.grading.sqlType')}` : null,
+    counts.essay > 0 ? `${number(counts.essay)} ${t('ui.grading.essayType')}` : null,
+  ].filter(Boolean)
+  const percentage = possible > 0 ? Math.round((earned / possible) * 1000) / 10 : 0
+  return {
+    counts,
+    mixLabel: mixParts.join(' · ') || '—',
+    earned,
+    possible,
+    allGraded,
+    percentage,
+    required,
+    approvedRequired,
+  }
+}
 
 export default function AdminGradingPage() {
   useLocale()
@@ -60,21 +105,28 @@ function GradingQueue() {
   const [busy, setBusy] = useState(false)
   const [opening, setOpening] = useState(false)
   const [offset, setOffset] = useState(0)
+  const [searchText, setSearchText] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
   const [showMcq, setShowMcq] = useState(false)
+  const [selectedId, setSelectedId] = useState(reviewSessionId || null)
   const guard = useRef(false)
   const detailSequence = useRef(0)
   const requestedReview = useRef(null)
+
   const load = useCallback(() => {
     setError(null)
     return api
-      .get('/admin/grading-reviews', { params: { offset, limit: 100 } })
+      .get('/admin/grading-reviews', { params: { offset, limit: QUEUE_LIMIT } })
       .then((r) => setQueue(r.data))
       .catch((e) => setError(apiMessage(e)))
   }, [offset])
+
   useEffect(() => {
     load()
   }, [load])
+
   const open = useCallback(async (id) => {
+    setSelectedId(String(id))
     requestedReview.current = String(id)
     const sequence = ++detailSequence.current
     setError(null)
@@ -89,13 +141,16 @@ function GradingQueue() {
       if (sequence === detailSequence.current) setOpening(false)
     }
   }, [])
+
   function refresh() {
     load()
     if (requestedReview.current) open(requestedReview.current)
   }
+
   useEffect(() => {
     if (reviewSessionId) open(reviewSessionId)
   }, [reviewSessionId, open])
+
   useEffect(() => {
     if (!detail || detail.release_status !== 'auto_grading') return
     const id = detail.session_id
@@ -118,6 +173,7 @@ function GradingQueue() {
       clearInterval(timer)
     }
   }, [detail?.session_id, detail?.release_status])
+
   async function mutate(path, payload) {
     if (guard.current) return
     guard.current = true
@@ -134,15 +190,52 @@ function GradingQueue() {
       setBusy(false)
     }
   }
-  function renderReviewItem(item) {
+
+  const filteredQueue = useMemo(() => {
+    if (!queue) return []
+    const q = searchText.trim().toLowerCase()
+    return queue.filter((s) => {
+      const effectiveStatus =
+        String(detail?.session_id) === String(s.session_id)
+          ? detail.release_status
+          : s.release_status
+      if (statusFilter === 'pending') {
+        if (!['provisional_ai', 'pending_review'].includes(effectiveStatus)) return false
+      } else if (statusFilter && effectiveStatus !== statusFilter) {
+        return false
+      }
+      if (!q) return true
+      const title =
+        `${s.learner_name} ${sessionTitle(s, 'practice')} #${s.session_id}`.toLowerCase()
+      return title.includes(q)
+    })
+  }, [queue, searchText, statusFilter, detail?.session_id, detail?.release_status])
+
+  const commentByAttempt = useMemo(() => {
+    const entries = detail?.evaluation?.evaluation?.question_comments || []
+    return Object.fromEntries(entries.map((c) => [String(c.attempt_id), c.comment]))
+  }, [detail?.evaluation])
+
+  const editsByAttempt = useMemo(() => {
+    const map = {}
+    for (const edit of detail?.score_edits || []) {
+      map[String(edit.attempt_id)] = edit
+    }
+    return map
+  }, [detail?.score_edits])
+
+  function renderReviewItem(item, index) {
     return (
       <ReviewItem
         key={`${item.attempt_id}-${item.revision}-${item.grading_status}`}
         item={item}
+        index={index}
         busy={busy}
         published={detail.release_status === 'published'}
         practice={detail.learner_defined}
         sessionId={detail.session_id}
+        aiComment={commentByAttempt[String(item.attempt_id)]}
+        lastEdit={editsByAttempt[String(item.attempt_id)]}
         reviewAllowed={
           detail.result_release_policy === 'HUMAN_VERIFIED' || detail.manual_review_required
         }
@@ -152,6 +245,21 @@ function GradingQueue() {
       />
     )
   }
+
+  const summaryStats = useMemo(
+    () => (detail ? summarizeQuestions(detail.items || []) : null),
+    [detail],
+  )
+  const nonMcqItems = useMemo(
+    () => (detail?.items || []).filter((item) => item.question_type !== 'mcq'),
+    [detail?.items],
+  )
+  const mcqItems = useMemo(
+    () => (detail?.items || []).filter((item) => item.question_type === 'mcq'),
+    [detail?.items],
+  )
+  const mcqStats = useMemo(() => summarizeQuestions(mcqItems), [mcqItems])
+
   return (
     <div className="space-y-5">
       <AdminPageHeader title={t('supervisor.reviewTitle')} subtitle={t('supervisor.reviewHelp')}>
@@ -162,188 +270,417 @@ function GradingQueue() {
       {error && <ErrorState message={error} onRetry={refresh} />}
       {!queue ? (
         !error && <Loading />
-      ) : !queue.length ? (
-        <EmptyState title={t('supervisor.queueEmpty')} />
       ) : (
-        <Card className="divide-y divide-edge">
-          {queue.map((s) => (
-            <button
-              key={s.session_id}
-              type="button"
-              disabled={busy || opening}
-              className="flex w-full flex-wrap justify-between gap-2 p-4 text-left text-sm hover:bg-surface-hover"
-              onClick={() => open(s.session_id)}
-            >
-              <span className="font-semibold text-ink">
-                {s.learner_name} · {sessionTitle(s, 'practice')} · #{s.session_id}
-              </span>
-              <Badge>
-                {t(
-                  `supervisor.${String(detail?.session_id) === String(s.session_id) ? detail.release_status : s.release_status}`,
+        <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
+          <div className="space-y-3 lg:sticky lg:top-4">
+            {!queue.length ? (
+              <EmptyState title={t('supervisor.queueEmpty')} />
+            ) : (
+              <Card className="overflow-hidden">
+                <div className="space-y-2.5 border-b border-edge p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold text-ink">
+                      {t('ui.grading.queueHeading')}
+                    </h2>
+                    <Badge tone="gray">{filteredQueue.length}</Badge>
+                  </div>
+                  <input
+                    type="search"
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                    placeholder={t('ui.grading.searchPlaceholder')}
+                    aria-label={t('ui.grading.searchPlaceholder')}
+                    className={`${inputCls} w-full py-1.5 text-sm`}
+                  />
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    aria-label={t('ui.grading.statusFilter')}
+                    className={`${inputCls} w-full py-1.5 text-sm`}
+                  >
+                    <option value="">{t('ui.grading.allStatuses')}</option>
+                    <option value="pending">{t('supervisor.pending_review')}</option>
+                    <option value="reviewed">{t('supervisor.reviewed')}</option>
+                    <option value="auto_grading">{t('supervisor.auto_grading')}</option>
+                    <option value="grading_failed">{t('supervisor.grading_failed')}</option>
+                  </select>
+                </div>
+                {filteredQueue.length === 0 ? (
+                  <p className="p-4 text-sm text-sub">{t('ui.grading.noFilteredMatch')}</p>
+                ) : (
+                  <div className="max-h-[24rem] divide-y divide-edge overflow-y-auto lg:max-h-[calc(100vh-19rem)]">
+                    {filteredQueue.map((s) => {
+                      const effectiveStatus =
+                        String(detail?.session_id) === String(s.session_id)
+                          ? detail.release_status
+                          : s.release_status
+                      const isSelected = String(selectedId) === String(s.session_id)
+                      return (
+                        <button
+                          key={s.session_id}
+                          type="button"
+                          aria-pressed={isSelected}
+                          disabled={busy || opening}
+                          className={`flex w-full flex-col gap-1.5 border-l-2 p-3.5 text-left text-sm transition-colors ${
+                            isSelected
+                              ? 'border-l-cyan-400 bg-cyan-500/10'
+                              : 'border-l-transparent hover:bg-surface-hover'
+                          }`}
+                          onClick={() => open(s.session_id)}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="font-semibold text-ink">
+                              {s.learner_name} · {sessionTitle(s, 'practice')} · #{s.session_id}
+                            </span>
+                          </div>
+                          {s.submitted_at && (
+                            <span className="text-xs text-mute">
+                              {t('ui.grading.submittedAt')}: {dateTime(s.submitted_at)}
+                            </span>
+                          )}
+                          <div>
+                            <Badge tone={statusTone(effectiveStatus)}>
+                              {t(`supervisor.${effectiveStatus}`)}
+                            </Badge>
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
                 )}
-              </Badge>
-            </button>
-          ))}
-        </Card>
-      )}
-      {(offset > 0 || queue?.length === 100) && (
-        <nav className="flex gap-3" aria-label={t('supervisor.reviewPages')}>
-          <button
-            className={btnGhost}
-            disabled={busy || offset === 0}
-            onClick={() => setOffset(Math.max(0, offset - 100))}
-          >
-            {t('assessment.prevPage')}
-          </button>
-          <button
-            className={btnGhost}
-            disabled={busy || queue?.length !== 100}
-            onClick={() => setOffset(offset + 100)}
-          >
-            {t('assessment.nextPage')}
-          </button>
-        </nav>
-      )}
-      {opening && <Loading />}
-      {detail && (
-        <section className="space-y-4" aria-label={t('supervisor.reviewDetails')}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-bold text-ink">
-                {detail.learner_name} · {sessionTitle(detail, 'practice')} · #{detail.session_id}
-              </h2>
-              <p role="status" className="mt-1 text-sm text-sub">
-                {t(`supervisor.${detail.release_status}`)}
-              </p>
-            </div>
-            {!detail.learner_defined && detail.release_status !== 'published' && (
-              <div className="flex flex-col items-end gap-1">
+              </Card>
+            )}
+            {(offset > 0 || queue?.length === QUEUE_LIMIT) && (
+              <nav className="flex gap-3" aria-label={t('supervisor.reviewPages')}>
                 <button
                   type="button"
-                  className={btnPrimary}
-                  disabled={busy || detail.release_status !== 'reviewed'}
-                  onClick={() =>
-                    mutate(`/admin/grading-reviews/${detail.session_id}/publish`, {
-                      revision: detail.revision,
-                    })
-                  }
+                  className={btnGhost}
+                  disabled={busy || offset === 0}
+                  onClick={() => setOffset(Math.max(0, offset - QUEUE_LIMIT))}
                 >
-                  {t('supervisor.publish')}
+                  {t('assessment.prevPage')}
                 </button>
-                {detail.release_status !== 'reviewed' && (
-                  <p className="text-xs text-mute">{t('supervisor.publishHint')}</p>
-                )}
-              </div>
-            )}
-            {detail.release_status === 'grading_failed' && (
-              <button
-                type="button"
-                className={btnGhost}
-                disabled={busy}
-                onClick={() =>
-                  mutate(`/admin/grading-reviews/${detail.session_id}/retry`, {
-                    revision: detail.revision,
-                  })
-                }
-              >
-                {t('supervisor.retryGrading')}
-              </button>
+                <button
+                  type="button"
+                  className={btnGhost}
+                  disabled={busy || queue?.length !== QUEUE_LIMIT}
+                  onClick={() => setOffset(offset + QUEUE_LIMIT)}
+                >
+                  {t('assessment.nextPage')}
+                </button>
+              </nav>
             )}
           </div>
-          {detail.learner_defined && (
-            <Card className="space-y-3 p-5">
-              <h3 className="font-semibold">{t('ui.grading.aiEvaluation')}</h3>
-              {detail.evaluation ? (
-                <>
-                  <p className="text-sub">{detail.evaluation.evaluation.summary}</p>
-                  {detail.evaluation.evaluator_fallback && (
-                    <p className="text-sm text-sub">{t('ui.grading.fallbackRule')}</p>
+
+          <div className="min-w-0 space-y-4">
+            {opening && <Loading />}
+            {!opening && !detail && (
+              <Card className="p-8 text-center">
+                <h2 className="text-base font-semibold text-ink">{t('ui.grading.selectPrompt')}</h2>
+                <p className="mx-auto mt-1 max-w-md text-sm text-sub">
+                  {t('ui.grading.selectPromptHelp')}
+                </p>
+              </Card>
+            )}
+            {detail && summaryStats && (
+              <section className="space-y-4" aria-label={t('supervisor.reviewDetails')}>
+                <Card className="space-y-4 p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-lg font-bold text-ink">
+                          {detail.learner_name} · {sessionTitle(detail, 'practice')} · #
+                          {detail.session_id}
+                        </h2>
+                        <Badge tone={detail.learner_defined ? 'blue' : 'gray'}>
+                          {detail.learner_defined
+                            ? t('ui.grading.practiceType')
+                            : t('ui.grading.formalType')}
+                        </Badge>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-sub">
+                        <span role="status">
+                          <Badge tone={statusTone(detail.release_status)}>
+                            {t(`supervisor.${detail.release_status}`)}
+                          </Badge>
+                        </span>
+                        {detail.submitted_at && (
+                          <span>
+                            {t('ui.grading.submittedAt')}: {dateTime(detail.submitted_at)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {detail.release_status === 'grading_failed' && (
+                      <button
+                        type="button"
+                        className={btnGhost}
+                        disabled={busy}
+                        onClick={() =>
+                          mutate(`/admin/grading-reviews/${detail.session_id}/retry`, {
+                            revision: detail.revision,
+                          })
+                        }
+                      >
+                        {t('supervisor.retryGrading')}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid gap-3 border-t border-edge/80 pt-3 sm:grid-cols-3">
+                    <div className="rounded-lg bg-elev/60 p-3">
+                      <p className="text-xs text-mute">{t('ui.grading.totalScore')}</p>
+                      <p className="mt-1 text-lg font-semibold text-ink">
+                        {summaryStats.allGraded
+                          ? `${number(summaryStats.earned)} / ${number(summaryStats.possible)} (${number(summaryStats.percentage)}%)`
+                          : `${number(summaryStats.earned)} / ${number(summaryStats.possible)}`}
+                      </p>
+                      {!summaryStats.allGraded && (
+                        <p className="mt-0.5 text-xs text-amber-300">
+                          {t('ui.grading.waitingForScore')}
+                        </p>
+                      )}
+                    </div>
+                    <div className="rounded-lg bg-elev/60 p-3">
+                      <p className="text-xs text-mute">{t('ui.grading.questionBreakdown')}</p>
+                      <p className="mt-1 text-sm font-semibold text-ink">{summaryStats.mixLabel}</p>
+                    </div>
+                    <div className="rounded-lg bg-elev/60 p-3">
+                      <p className="text-xs text-mute">{t('supervisor.reviewTitle')}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-sub">
+                        {detail.learner_defined
+                          ? detail.release_status === 'published'
+                            ? t('supervisor.published')
+                            : detail.release_status === 'auto_grading'
+                              ? t('ui.grading.waitingAI')
+                              : t('ui.grading.stepQuestionsPracticeHelp')
+                          : summaryStats.required === 0 ||
+                              summaryStats.approvedRequired >= summaryStats.required
+                            ? t('ui.grading.allRequiredDone', { total: summaryStats.required })
+                            : t('ui.grading.requiredProgress', {
+                                done: summaryStats.approvedRequired,
+                                total: summaryStats.required,
+                              })}
+                      </p>
+                    </div>
+                  </div>
+                </Card>
+
+                <div className="space-y-3">
+                  <div>
+                    <h3 className="text-base font-semibold text-ink">
+                      {t('ui.grading.stepQuestions')}
+                    </h3>
+                    <p className="mt-0.5 text-sm text-sub">
+                      {detail.learner_defined
+                        ? t('ui.grading.stepQuestionsPracticeHelp')
+                        : t('ui.grading.stepQuestionsFormalHelp')}
+                    </p>
+                  </div>
+
+                  {nonMcqItems.length > 0 ? (
+                    <>
+                      {nonMcqItems.map((item, idx) => renderReviewItem(item, idx))}
+                      {mcqItems.length > 0 && (
+                        <details
+                          onToggle={(event) => setShowMcq(event.currentTarget.open)}
+                          className="rounded-xl border border-edge bg-panel p-4"
+                        >
+                          <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 font-semibold text-ink">
+                            <span>{t('local.autoMcq')}</span>
+                            <span className="text-xs font-normal text-sub">
+                              {t('ui.grading.mcqSummaryStats', {
+                                count: mcqItems.length,
+                                earned: number(mcqStats.earned),
+                                possible: number(mcqStats.possible),
+                              })}
+                            </span>
+                          </summary>
+                          {showMcq && (
+                            <div className="mt-4 space-y-4">
+                              {mcqItems.map((item, idx) =>
+                                renderReviewItem(item, nonMcqItems.length + idx),
+                              )}
+                            </div>
+                          )}
+                        </details>
+                      )}
+                    </>
+                  ) : (
+                    mcqItems.map((item, idx) => renderReviewItem(item, idx))
                   )}
-                  <ul className="list-disc space-y-2 pl-5 text-sub">
-                    {detail.evaluation.evaluation.question_comments.map((item, index) => (
-                      <li key={item.attempt_id}>
-                        {t('ui.grading.questionN', { n: index + 1 })}: {item.comment}
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : (
-                <p role="status">{t('ui.grading.waitingAI')}</p>
-              )}
-            </Card>
-          )}
-          {detail.learner_defined && detail.final_result && (
-            <Card className="space-y-2 p-5">
-              <h3 className="font-semibold">{t('ui.grading.finalApproved')}</h3>
-              <p className="text-sub">{detail.final_result.final_evaluation?.summary}</p>
-              <p className="text-sm text-sub">
-                {t('ui.grading.source')}:{' '}
-                {detail.final_result.source === 'legacy'
-                  ? t('ui.grading.sourceLegacy')
-                  : t('ui.grading.sourceInstructor')}
-              </p>
-            </Card>
-          )}
-          {detail.items.filter((item) => item.question_type !== 'mcq').map(renderReviewItem)}
-          {detail.items.some((item) => item.question_type === 'mcq') && (
-            <details
-              onToggle={(event) => setShowMcq(event.currentTarget.open)}
-              className="rounded-xl border border-edge p-4"
-            >
-              <summary className="cursor-pointer font-semibold text-ink">
-                {t('local.autoMcq')}
-              </summary>
-              {showMcq && (
-                <div className="mt-4 space-y-4">
-                  {detail.items
-                    .filter((item) => item.question_type === 'mcq')
-                    .map(renderReviewItem)}
                 </div>
+
+                {detail.learner_defined ? (
+                  <PracticeFinalSection
+                    detail={detail}
+                    busy={busy}
+                    onPublish={(feedback) =>
+                      mutate(`/admin/grading-reviews/${detail.session_id}/publish`, {
+                        revision: detail.revision,
+                        final_feedback: feedback,
+                      })
+                    }
+                  />
+                ) : (
+                  detail.release_status !== 'published' && (
+                    <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
+                      <div>
+                        <h3 className="font-semibold text-ink">
+                          {t('ui.grading.stepPublishFormal')}
+                        </h3>
+                        <p className="mt-1 text-sm text-sub">
+                          {detail.release_status === 'reviewed'
+                            ? t('ui.grading.allRequiredDone', { total: summaryStats.required })
+                            : t('supervisor.publishHint')}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className={btnPrimary}
+                        disabled={busy || detail.release_status !== 'reviewed'}
+                        onClick={() =>
+                          mutate(`/admin/grading-reviews/${detail.session_id}/publish`, {
+                            revision: detail.revision,
+                          })
+                        }
+                      >
+                        {t('supervisor.publish')}
+                      </button>
+                    </Card>
+                  )
+                )}
+
+                {detail.score_edits?.length > 0 && (
+                  <Card className="p-4">
+                    <h3 className="font-semibold text-ink">{t('ui.grading.scoreHistory')}</h3>
+                    <ul className="mt-3 space-y-3 text-sm text-sub">
+                      {detail.score_edits.map((edit, i) => (
+                        <li key={i} className="border-l-2 border-edge pl-3">
+                          <span className="font-medium text-ink">
+                            {edit.old_score ?? t('ui.grading.notGraded')} → {edit.new_score}{' '}
+                            {t('common.points')}
+                          </span>{' '}
+                          · {dateTime(edit.created_at)} · {t('ui.grading.instructor')} #
+                          {edit.reviewer_id}
+                          <p className="mt-0.5 text-sub">{edit.reason}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </Card>
+                )}
+
+                {detail.events?.length > 0 && (
+                  <details className="rounded-xl border border-edge bg-panel p-4">
+                    <summary className="cursor-pointer text-sm font-medium text-sub">
+                      {t('ui.grading.historySummary', { count: detail.events.length })}
+                    </summary>
+                    <h3 className="mt-3 text-xs font-semibold uppercase tracking-wide text-mute">
+                      {t('supervisor.audit')}
+                    </h3>
+                    <ul className="mt-2 space-y-2 text-xs text-sub">
+                      {detail.events.map((event, i) => (
+                        <li key={i}>
+                          {dateTime(event.created_at)} · {t(`supervisor.${event.previous_status}`)}{' '}
+                          → {t(`supervisor.${event.new_status}`)}
+                          {event.reviewer_id ? ` · #${event.reviewer_id}` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </section>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function PracticeFinalSection({ detail, busy, onPublish }) {
+  if (detail.release_status === 'published' && detail.final_result) {
+    const approved = detail.final_result.final_evaluation || {}
+    return (
+      <Card className="space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold text-ink">{t('ui.grading.finalApproved')}</h3>
+          <span className="text-xs text-sub">
+            {t('ui.grading.source')}:{' '}
+            {detail.final_result.source === 'legacy'
+              ? t('ui.grading.sourceLegacy')
+              : t('ui.grading.sourceInstructor')}
+          </span>
+        </div>
+        <FeedbackPreview
+          summary={approved.summary}
+          strengths={approved.strengths || []}
+          weaknesses={approved.weaknesses || []}
+          suggestions={approved.suggestions || []}
+          learningPath={approved.learning_path || []}
+        />
+      </Card>
+    )
+  }
+
+  return (
+    <Card className="space-y-4 p-5">
+      <div>
+        <h3 className="font-semibold text-ink">{t('ui.grading.stepFinal')}</h3>
+        <p className="mt-1 text-sm text-sub">{t('ui.grading.approveHelp')}</p>
+      </div>
+      {!detail.evaluation ? (
+        <p role="status" className="text-sm text-sub">
+          {t('ui.grading.waitingAI')}
+        </p>
+      ) : (
+        <>
+          {detail.evaluation.evaluator_fallback && (
+            <p className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+              {t('ui.grading.fallbackBanner')}
+            </p>
+          )}
+          <FinalFeedbackEditor
+            key={`${detail.session_id}-${detail.revision}`}
+            detail={detail}
+            busy={busy}
+            ready={['provisional_ai', 'pending_review'].includes(detail.release_status)}
+            onPublish={onPublish}
+          />
+        </>
+      )}
+    </Card>
+  )
+}
+
+function FeedbackPreview({ summary, strengths, weaknesses, suggestions, learningPath }) {
+  const columns = [
+    [t('ui.grading.strengths'), strengths],
+    [t('ui.grading.improvements'), weaknesses],
+    [t('ui.grading.suggestions'), suggestions],
+    [t('ui.grading.learningPath'), learningPath],
+  ]
+  const hasBullets = columns.some(([, list]) => list.length > 0)
+  return (
+    <div className="space-y-3 rounded-lg border border-edge/80 bg-elev/50 p-4 text-sm">
+      {summary && <p className="leading-relaxed text-ink">{summary}</p>}
+      {hasBullets && (
+        <div className="grid gap-3 pt-1 sm:grid-cols-2">
+          {columns.map(([heading, items]) => (
+            <div key={heading} className="space-y-1">
+              <p className="text-xs font-semibold uppercase tracking-wide text-mute">{heading}</p>
+              {items.length > 0 ? (
+                <ul className="list-disc space-y-1 pl-4 text-sub">
+                  {items.map((entry, idx) => (
+                    <li key={idx}>{entry}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-mute">{t('ui.grading.noFeedbackBullets')}</p>
               )}
-            </details>
-          )}
-          {detail.learner_defined && detail.evaluation && detail.release_status !== 'published' && (
-            <FinalFeedbackEditor
-              key={`${detail.session_id}-${detail.revision}`}
-              detail={detail}
-              busy={busy}
-              ready={['provisional_ai', 'pending_review'].includes(detail.release_status)}
-              onPublish={(feedback) =>
-                mutate(`/admin/grading-reviews/${detail.session_id}/publish`, {
-                  revision: detail.revision,
-                  final_feedback: feedback,
-                })
-              }
-            />
-          )}
-          <Card className="p-4">
-            <h3 className="font-semibold text-ink">{t('supervisor.audit')}</h3>
-            <ul className="mt-2 space-y-2 text-xs text-sub">
-              {detail.events.map((event, i) => (
-                <li key={i}>
-                  {dateTime(event.created_at)} · {t(`supervisor.${event.previous_status}`)} →{' '}
-                  {t(`supervisor.${event.new_status}`)}
-                  {event.reviewer_id ? ` · #${event.reviewer_id}` : ''}
-                </li>
-              ))}
-            </ul>
-          </Card>
-          {detail.score_edits?.length > 0 && (
-            <Card className="p-4">
-              <h3 className="font-semibold">{t('ui.grading.scoreHistory')}</h3>
-              <ul className="mt-3 space-y-3 text-sm text-sub">
-                {detail.score_edits.map((edit, i) => (
-                  <li key={i}>
-                    {dateTime(edit.created_at)} · {t('ui.grading.instructor')} #{edit.reviewer_id} ·{' '}
-                    {edit.old_score ?? t('ui.grading.notGraded')} → {edit.new_score}{' '}
-                    {t('common.points')}
-                    <p>{edit.reason}</p>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
-        </section>
+            </div>
+          ))}
+        </div>
       )}
     </div>
   )
@@ -374,222 +711,279 @@ function FinalFeedbackEditor({ detail, busy, ready, onPublish }) {
       recommendation: notes[item.concept_id]?.recommendation || '',
     })),
   )
+
   function updateConcept(conceptId, field, value) {
     setConcepts((items) =>
       items.map((item) => (item.concept_id === conceptId ? { ...item, [field]: value } : item)),
     )
   }
+
   return (
-    <Card className="space-y-3 p-5">
-      <div>
-        <h3 className="font-semibold">{t('ui.grading.finalByInstructor')}</h3>
-        <p className="mt-1 text-sm text-sub">{t('ui.grading.approveHelp')}</p>
-      </div>
-      <form
-        className="space-y-3"
-        // A blank required field inside the closed editor must stay reachable.
-        onInvalidCapture={() => setEditing(true)}
-        onSubmit={(event) => {
-          event.preventDefault()
-          onPublish({
-            summary,
-            strengths: lines(strengths),
-            weaknesses: lines(weaknesses),
-            suggestions: lines(suggestions),
-            learning_path: lines(learningPath),
-            concepts: concepts
-              .map((item) => ({
-                concept_id: item.concept_id,
-                strength: item.strength.trim() || null,
-                weakness: item.weakness.trim() || null,
-                recommendation: item.recommendation.trim() || null,
-              }))
-              .filter((item) => item.strength || item.weakness || item.recommendation),
-          })
-        }}
+    <form
+      className="space-y-4"
+      // A blank required field inside the closed editor must stay reachable.
+      onInvalidCapture={() => setEditing(true)}
+      onSubmit={(event) => {
+        event.preventDefault()
+        onPublish({
+          summary,
+          strengths: lines(strengths),
+          weaknesses: lines(weaknesses),
+          suggestions: lines(suggestions),
+          learning_path: lines(learningPath),
+          concepts: concepts
+            .map((item) => ({
+              concept_id: item.concept_id,
+              strength: item.strength.trim() || null,
+              weakness: item.weakness.trim() || null,
+              recommendation: item.recommendation.trim() || null,
+            }))
+            .filter((item) => item.strength || item.weakness || item.recommendation),
+        })
+      }}
+    >
+      <FeedbackPreview
+        summary={summary}
+        strengths={lines(strengths)}
+        weaknesses={lines(weaknesses)}
+        suggestions={lines(suggestions)}
+        learningPath={lines(learningPath)}
+      />
+      <details
+        open={editing}
+        onToggle={(event) => setEditing(event.currentTarget.open)}
+        className="rounded-lg border border-edge p-3"
       >
-        <details
-          open={editing}
-          onToggle={(event) => setEditing(event.currentTarget.open)}
-          className="rounded-lg border border-edge p-3"
-        >
-          <summary className="cursor-pointer text-sm font-medium text-ink">
-            {t('ui.grading.editFeedback')}
-          </summary>
-          <p className="mt-2 text-sm text-sub">{t('ui.grading.draftHelp')}</p>
-          <div className="mt-3 space-y-3">
-            <label className="block text-sm text-sub">
-              {t('ui.grading.summary')}
+        <summary className="cursor-pointer text-sm font-medium text-ink">
+          {t('ui.grading.editFeedback')}
+        </summary>
+        <p className="mt-2 text-sm text-sub">{t('ui.grading.draftHelp')}</p>
+        <div className="mt-3 space-y-3">
+          <label className="block text-sm text-sub">
+            {t('ui.grading.summary')}
+            <textarea
+              className={`${inputCls} mt-1 block min-h-24 w-full`}
+              value={summary}
+              onChange={(event) => setSummary(event.target.value)}
+              required
+            />
+          </label>
+          {[
+            [t('ui.grading.strengths'), strengths, setStrengths],
+            [t('ui.grading.improvements'), weaknesses, setWeaknesses],
+            [t('ui.grading.suggestions'), suggestions, setSuggestions],
+            [t('ui.grading.learningPath'), learningPath, setLearningPath],
+          ].map(([label, value, setter]) => (
+            <label className="block text-sm text-sub" key={label}>
+              {t('ui.grading.onePerLine', { label })}
               <textarea
-                className={`${inputCls} mt-1 block min-h-24 w-full`}
-                value={summary}
-                onChange={(event) => setSummary(event.target.value)}
+                className={`${inputCls} mt-1 block min-h-20 w-full`}
+                value={value}
+                onChange={(event) => setter(event.target.value)}
                 required
               />
             </label>
-            {[
-              [t('ui.grading.strengths'), strengths, setStrengths],
-              [t('ui.grading.improvements'), weaknesses, setWeaknesses],
-              [t('ui.grading.suggestions'), suggestions, setSuggestions],
-              [t('ui.grading.learningPath'), learningPath, setLearningPath],
-            ].map(([label, value, setter]) => (
-              <label className="block text-sm text-sub" key={label}>
-                {t('ui.grading.onePerLine', { label })}
-                <textarea
-                  className={`${inputCls} mt-1 block min-h-20 w-full`}
-                  value={value}
-                  onChange={(event) => setter(event.target.value)}
-                  required
-                />
-              </label>
-            ))}
-            {concepts.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-sm font-semibold">{t('ui.grading.conceptNotes')}</p>
-                {concepts.map((item) => (
-                  <div
-                    className="grid gap-2 rounded-lg border border-edge p-3 md:grid-cols-3"
-                    key={item.concept_id}
-                  >
-                    <p className="text-sm font-medium md:col-span-3">
-                      {item.concept_name || t('ui.grading.conceptN', { n: item.concept_id })}
-                    </p>
-                    <input
-                      className={inputCls}
-                      placeholder={t('ui.grading.strengths')}
-                      value={item.strength}
-                      onChange={(event) =>
-                        updateConcept(item.concept_id, 'strength', event.target.value)
-                      }
-                    />
-                    <input
-                      className={inputCls}
-                      placeholder={t('ui.grading.improvements')}
-                      value={item.weakness}
-                      onChange={(event) =>
-                        updateConcept(item.concept_id, 'weakness', event.target.value)
-                      }
-                    />
-                    <input
-                      className={inputCls}
-                      placeholder={t('ui.grading.suggestions')}
-                      value={item.recommendation}
-                      onChange={(event) =>
-                        updateConcept(item.concept_id, 'recommendation', event.target.value)
-                      }
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </details>
+          ))}
+          {concepts.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-sm font-semibold">{t('ui.grading.conceptNotes')}</p>
+              {concepts.map((item) => (
+                <div
+                  className="grid gap-2 rounded-lg border border-edge p-3 md:grid-cols-3"
+                  key={item.concept_id}
+                >
+                  <p className="text-sm font-medium md:col-span-3">
+                    {item.concept_name || t('ui.grading.conceptN', { n: item.concept_id })}
+                  </p>
+                  <input
+                    className={inputCls}
+                    placeholder={t('ui.grading.strengths')}
+                    value={item.strength}
+                    onChange={(event) =>
+                      updateConcept(item.concept_id, 'strength', event.target.value)
+                    }
+                  />
+                  <input
+                    className={inputCls}
+                    placeholder={t('ui.grading.improvements')}
+                    value={item.weakness}
+                    onChange={(event) =>
+                      updateConcept(item.concept_id, 'weakness', event.target.value)
+                    }
+                  />
+                  <input
+                    className={inputCls}
+                    placeholder={t('ui.grading.suggestions')}
+                    value={item.recommendation}
+                    onChange={(event) =>
+                      updateConcept(item.concept_id, 'recommendation', event.target.value)
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </details>
+      <div className="flex justify-end">
         <button type="submit" className={btnPrimary} disabled={busy || !ready}>
           {t('supervisor.approve')}
         </button>
-      </form>
-    </Card>
+      </div>
+    </form>
   )
 }
 
 function ReviewItem({
   item,
+  index,
   busy,
   published,
   reviewAllowed,
   approve,
   practice = false,
   sessionId,
+  aiComment,
+  lastEdit,
 }) {
   const [score, setScore] = useState(item.automated_score ?? '')
   const [comments, setComments] = useState('')
+  const [editingScore, setEditingScore] = useState(false)
+  const needsImmediateAction = ['failed', 'pending'].includes(item.grading_status)
+  const canEdit = Boolean(item.submitted_at && !published && reviewAllowed)
+  const showForm = !practice || editingScore || needsImmediateAction
+
   return (
     <Card className="space-y-3 p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <TypeBadge type={item.question_type} />
-        <Badge>
-          {item.review
-            ? t('supervisor.approved')
-            : item.question_type === 'mcq'
-              ? t('supervisor.optionalReview')
-              : t('supervisor.requiredReview')}
-        </Badge>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-mute">
+            {t('ui.grading.questionN', { n: index + 1 })}
+          </span>
+          <TypeBadge type={item.question_type} />
+          {item.review ? (
+            <Badge tone="green">{t('supervisor.approved')}</Badge>
+          ) : practice ? (
+            lastEdit ? (
+              <Badge tone="blue">{t('ui.grading.scoreAdjustedTag')}</Badge>
+            ) : (
+              <Badge tone="gray">{t('ui.grading.autoGradedMcqTag')}</Badge>
+            )
+          ) : (
+            <Badge tone={item.question_type === 'mcq' ? 'gray' : 'amber'}>
+              {item.question_type === 'mcq'
+                ? t('supervisor.optionalReview')
+                : t('supervisor.requiredReview')}
+            </Badge>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm font-semibold text-ink">
+            {practice ? t('ui.grading.currentScore') : t('supervisor.suggested')}:{' '}
+            {item.automated_score == null ? t('evidence.notGraded') : number(item.automated_score)}{' '}
+            / {number(item.points)}
+          </p>
+          {practice && canEdit && !editingScore && !needsImmediateAction && (
+            <button
+              type="button"
+              className={`${btnGhost} px-2.5 py-1 text-xs`}
+              disabled={busy}
+              onClick={() => setEditingScore(true)}
+            >
+              {t('ui.grading.editScore')}
+            </button>
+          )}
+        </div>
       </div>
+
       <QuestionPrompt
         prompt={item.prompt}
         stripMetadata={false}
         className="text-sm font-semibold text-ink"
       />
-      <p className="text-sm text-sub">{t('supervisor.response')}</p>
-      <pre
-        className={`overflow-x-auto whitespace-pre-wrap break-words rounded bg-elev p-3 text-sm text-ink ${item.question_type === 'sql' ? 'font-mono' : 'font-sans'}`}
-      >
-        {item.sql_answer ??
-          item.essay_answer ??
-          optionPlainText(
-            item.options.find((o) => o.option_id === item.selected_option_id)?.option_text,
-            '\n',
-          ) ??
-          '—'}
-      </pre>
-      {item.reference_answer && (
-        <details>
-          <summary className="cursor-pointer text-sm text-cyan-300">
-            {t('supervisor.expected')}
-          </summary>
-          <pre
-            className={`mt-2 whitespace-pre-wrap break-words text-sm text-sub ${item.question_type === 'sql' ? 'font-mono' : 'font-sans'}`}
-          >
-            {item.reference_answer}
-          </pre>
-        </details>
+
+      <div className="space-y-1">
+        <p className="text-xs font-medium text-mute">{t('supervisor.response')}</p>
+        <pre
+          className={`overflow-x-auto whitespace-pre-wrap break-words rounded bg-elev p-3 text-sm text-ink ${item.question_type === 'sql' ? 'font-mono' : 'font-sans'}`}
+        >
+          {item.sql_answer ??
+            item.essay_answer ??
+            optionPlainText(
+              item.options.find((o) => o.option_id === item.selected_option_id)?.option_text,
+              '\n',
+            ) ??
+            '—'}
+        </pre>
+      </div>
+
+      {aiComment && (
+        <div className="rounded-lg border-l-2 border-cyan-400/50 bg-elev/60 px-3 py-2 text-sm text-sub">
+          <span className="font-medium text-ink">{t('ui.grading.aiQuestionNote')}: </span>
+          {aiComment}
+        </div>
       )}
-      {item.rubrics.length > 0 && (
-        <details>
-          <summary className="cursor-pointer text-sm text-cyan-300">
-            {t('supervisor.rubric')}
-          </summary>
-          <ul className="mt-2 space-y-2 text-sm text-sub">
-            {item.rubrics.map((r) => (
-              <li key={r.level_name}>
-                {r.level_name} ({number(r.min_score)}–{number(r.max_score)}): {r.criteria}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      <p className="text-sm text-sub">
-        {practice ? t('ui.grading.currentScore') : t('supervisor.suggested')}:{' '}
-        {item.automated_score == null ? t('evidence.notGraded') : number(item.automated_score)} /{' '}
-        {number(item.points)}
-      </p>
+
+      <div className="space-y-2">
+        {item.reference_answer && (
+          <details>
+            <summary className="cursor-pointer text-sm text-cyan-300">
+              {t('supervisor.expected')}
+            </summary>
+            <pre
+              className={`mt-2 whitespace-pre-wrap break-words text-sm text-sub ${item.question_type === 'sql' ? 'font-mono' : 'font-sans'}`}
+            >
+              {item.reference_answer}
+            </pre>
+          </details>
+        )}
+        {item.rubrics.length > 0 && (
+          <details>
+            <summary className="cursor-pointer text-sm text-cyan-300">
+              {t('supervisor.rubric')}
+            </summary>
+            <ul className="mt-2 space-y-2 text-sm text-sub">
+              {item.rubrics.map((r) => (
+                <li key={r.level_name}>
+                  {r.level_name} ({number(r.min_score)}–{number(r.max_score)}): {r.criteria}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {item.automated_detail && (
+          <details>
+            <summary className="cursor-pointer text-sm text-cyan-300">
+              {t('supervisor.automatedEvidence')}
+            </summary>
+            <AutomaticFeedback detail={item.automated_detail} />
+          </details>
+        )}
+      </div>
+
       {item.automated_detail?.awaiting_instructor && !item.review && (
         <p role="status" className="text-sm text-amber-300">
           {t('local.essayManual')}
         </p>
       )}
-      {item.automated_detail && (
-        <details>
-          <summary className="cursor-pointer text-sm text-cyan-300">
-            {t('supervisor.automatedEvidence')}
-          </summary>
-          <AutomaticFeedback detail={item.automated_detail} />
-        </details>
-      )}
+
       {practice && item.question_type === 'sql' && (
         <SqlVerification sessionId={sessionId} item={item} />
       )}
+
       {item.review ? (
-        <p className="text-sm text-sub">
+        <p className="rounded-lg bg-elev/50 p-3 text-sm text-sub">
           {t('supervisor.approved')}: {number(item.final_score)} / {number(item.points)} · #
           {item.review.reviewer_id} · {dateTime(item.review.reviewed_at)}
-          <span className="block whitespace-pre-wrap">{item.review.comments}</span>
+          {item.review.comments && (
+            <span className="mt-1 block whitespace-pre-wrap text-ink">{item.review.comments}</span>
+          )}
         </p>
       ) : (
-        item.submitted_at &&
-        !published &&
-        reviewAllowed && (
+        canEdit &&
+        showForm && (
           <form
+            className="rounded-lg border border-edge/80 bg-elev/40 p-3"
             onSubmit={(e) => {
               e.preventDefault()
               approve({ score, comments: comments || null, revision: item.revision })
@@ -617,15 +1011,30 @@ function ReviewItem({
                 <textarea
                   minLength={practice ? 3 : undefined}
                   maxLength={practice ? 1000 : 4000}
-                  required={practice || ['failed', 'pending'].includes(item.grading_status)}
+                  required={practice || needsImmediateAction}
                   value={comments}
                   onChange={(e) => setComments(e.target.value)}
                   className={`${inputCls} mt-1 block w-full`}
                 />
               </label>
-              <button type="submit" className={practice ? btnGhost : btnPrimary}>
-                {practice ? t('ui.grading.saveAdjustment') : t('supervisor.confirmScore')}
-              </button>
+              <div className="flex items-center gap-2">
+                <button type="submit" className={practice ? btnGhost : btnPrimary}>
+                  {practice ? t('ui.grading.saveAdjustment') : t('supervisor.confirmScore')}
+                </button>
+                {practice && editingScore && !needsImmediateAction && (
+                  <button
+                    type="button"
+                    className={btnGhost}
+                    onClick={() => {
+                      setEditingScore(false)
+                      setScore(item.automated_score ?? '')
+                      setComments('')
+                    }}
+                  >
+                    {t('ui.grading.cancelEdit')}
+                  </button>
+                )}
+              </div>
             </fieldset>
           </form>
         )
