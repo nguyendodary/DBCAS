@@ -186,14 +186,13 @@ export default function AdminCostsPage() {
       )}
       {financialReport && (
         <>
-          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <section className="grid gap-4 sm:grid-cols-3">
             {[
               [locale === 'en' ? 'Revenue' : 'Doanh thu', financialReport.revenue],
               [
                 locale === 'en' ? 'Estimated AI cost' : 'Chi phí AI ước tính',
                 financialReport.ai_cost,
               ],
-              [locale === 'en' ? 'Hosting cost' : 'Chi phí Hosting', financialReport.hosting_cost],
               [locale === 'en' ? 'Remaining' : 'Số dư còn lại', financialReport.balance],
             ].map(([label, value]) => (
               <div className={panel} key={label}>
