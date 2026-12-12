@@ -358,6 +358,32 @@ describe('result labels and copy', () => {
     expect(container.textContent).toMatch(/3\.4/)
   })
 
+  it('shows the graded details first and drops the empty suggestions card', () => {
+    render(
+      <AdaptiveResult
+        session={{
+          ability_estimate: {
+            band: 'MEDIUM',
+            index: 3,
+            confidence: 'low',
+            evidence_count: 3,
+            provisional: true,
+          },
+          study_suggestions: [],
+          adaptive_progress: null,
+        }}
+        data={{ provisional: true }}
+        details={<p>Provisional score details</p>}
+      />,
+    )
+    expect(screen.getByText('Provisional score details')).toBeInTheDocument()
+    expect(screen.getByText('Estimated ability')).toBeInTheDocument()
+    expect(
+      screen.queryByText(t('assessmentStyle.adaptive.suggestionsEmpty')),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText(t('assessmentStyle.adaptive.provisional'))).not.toBeInTheDocument()
+  })
+
   it('keeps user-facing role copy as User and the Vietnamese official label distinct', () => {
     expect(t('status.learner')).toBe('User')
     expect(resources.vi.translation.status.learner).not.toBe('Learner')
