@@ -14190,19 +14190,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "integer"
-                      },
-                      {
-                        "type": "number"
-                      }
-                    ]
-                  },
+                  "additionalProperties": true,
                   "title": "Response Get Financial Report Api V1 Admin Financial Report Get",
                   "type": "object"
                 }

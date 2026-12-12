@@ -44,6 +44,8 @@ Public demo: tag `demo-release-20261211` (see Current state above). A short chec
 
 ## Last done
 
+- Admin costs real AI pricing & charts (2026-12-12): configured Mistral `deepseek-v4-1-flash-1017` token rates (`$0.30/1M` input, `$1.20/1M` output, `$0.007/1M` cache hit), added token-based fallback pricing and daily/task breakdowns to `/api/v1/admin/financial-report`, removed the unknown-plan card/filter, renamed to AI cost with call/token totals, and added two Chart.js cost charts plus a month selector on `/admin/costs`.
+
 - Admin documents select overlap fix (2026-12-12): prevented the CLO, concept, and question-type selects from overflowing and overlapping in the grounded-generation form (`AdminDocumentsPage.jsx`).
 - Admin costs UI cleanup (2026-12-12): removed the unused Hosting cost card from `AdminCostsPage.jsx` (the API `/api/v1/admin/financial-report` remains unchanged).
 - Repository layout cleanup (2026-12-12): moved `_content/expansion-20261024/` to `content/question-bank/`, added `content/README.md`, and updated `.gitignore` and script path defaults under `content/question-bank/` (historical `docs/qa/**` and `docs/agent/freeze-logs/**` records left untouched).
