@@ -52,6 +52,12 @@ services:
         value: https://api.mistral.ai/v1
       - key: LLM_MODEL
         value: deepseek-v4-1-flash-1017
+      - key: LLM_INPUT_USD_PER_MILLION
+        value: '0.30'
+      - key: LLM_OUTPUT_USD_PER_MILLION
+        value: '1.20'
+      - key: LLM_CACHE_HIT_USD_PER_MILLION
+        value: '0.007'
       - key: LLM_API_KEY
         sync: false
       - key: EVALUATION_LLM_TIMEOUT_SECONDS

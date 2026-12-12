@@ -247,3 +247,46 @@ def test_admin_financial_report_uses_vietnam_month_and_flags_unpriced_calls(db_s
     assert report["hosting_cost"] == 32500
     assert report["balance"] == 55580
     assert report["unpriced_ai_calls"] == 1
+
+
+def test_admin_financial_report_prices_legacy_tokens_and_breaks_down_daily_and_tasks(db_session):
+    db = db_session
+    user = _account(db)
+    db.add(ProPurchase(account_id=user.account_id, amount_usd=Decimal("0"),
+                       amount_vnd=99000,
+                       simulated=True,
+                       purchased_at=datetime(2026, 12, 10, 5, tzinfo=timezone.utc),
+                       expires_at=datetime(2027, 1, 9, 5, tzinfo=timezone.utc)))
+    # Legacy unpriced rows that recorded token counts
+    db.add(OperatingCost(kind="ai", task_type="ai_practice", model="deepseek-v4-1-flash-1017",
+                         prompt_tokens=1_000_000, completion_tokens=500_000,
+                         amount_usd=None, outcome="success",
+                         created_at=datetime(2026, 12, 10, 6, tzinfo=timezone.utc)))
+    db.add(OperatingCost(kind="ai", task_type="attempt_evaluation", model="deepseek-v4-1-flash-1017",
+                         prompt_tokens=500_000, completion_tokens=250_000,
+                         amount_usd=None, outcome="success",
+                         created_at=datetime(2026, 12, 11, 6, tzinfo=timezone.utc)))
+    # Failed attempt with no tokens stays unpriced
+    db.add(OperatingCost(kind="ai", task_type="attempt_evaluation", model="deepseek-v4-1-flash-1017",
+                         prompt_tokens=None, completion_tokens=None,
+                         amount_usd=None, outcome="http_error", http_status=503,
+                         created_at=datetime(2026, 12, 11, 7, tzinfo=timezone.utc)))
+    db.flush()
+
+    settings = Settings(llm_input_usd_per_million=0.30, llm_output_usd_per_million=1.20)
+    report = get_financial_report("2026-12", user, db, settings)
+    # 1M * 0.30 + 0.5M * 1.20 = $0.90 -> 23,400 VND; 0.5M * 0.30 + 0.25M * 1.20 = $0.45 -> 11,700 VND; total = 35,100 VND
+    assert report["ai_calls"] == 3
+    assert report["prompt_tokens"] == 1_500_000
+    assert report["completion_tokens"] == 750_000
+    assert report["unpriced_ai_calls"] == 1
+    assert report["ai_cost"] == 35100
+    assert report["balance"] == 99000 - 35100
+    assert report["daily"] == [
+        {"date": "2026-12-10", "revenue": 99000, "ai_cost": 23400, "ai_cost_usd": "0.9", "ai_calls": 1},
+        {"date": "2026-12-11", "revenue": 0, "ai_cost": 11700, "ai_cost_usd": "0.45", "ai_calls": 2},
+    ]
+    assert report["by_task"] == [
+        {"task_type": "ai_practice", "calls": 1, "prompt_tokens": 1_000_000, "completion_tokens": 500_000, "ai_cost": 23400, "ai_cost_usd": "0.9"},
+        {"task_type": "attempt_evaluation", "calls": 2, "prompt_tokens": 500_000, "completion_tokens": 250_000, "ai_cost": 11700, "ai_cost_usd": "0.45"},
+    ]
