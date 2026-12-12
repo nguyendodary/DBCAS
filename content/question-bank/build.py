@@ -12,8 +12,8 @@ Safety properties:
 
 Usage (from the backend directory):
     DATABASE_URL=postgresql://.../dbcas_clone \
-        .venv/Scripts/python.exe ../_content/expansion-20261024/build.py \
-        --spec ../_content/expansion-20261024/specs/pilot.py
+        .venv/Scripts/python.exe ../content/question-bank/build.py \
+        --spec ../content/question-bank/specs/pilot.py
 """
 
 from __future__ import annotations
@@ -205,15 +205,15 @@ def main() -> int:
     parser.add_argument("--spec", required=True, help="Python spec defining QUESTIONS")
     parser.add_argument(
         "--report",
-        default=str(ROOT_DIR / "_content/expansion-20261024/generated/staging_report.json"),
+        default=str(ROOT_DIR / "content/question-bank/generated/staging_report.json"),
     )
     parser.add_argument(
         "--manifest",
-        default=str(ROOT_DIR / "_content/expansion-20261024/generated/staging_manifest.json"),
+        default=str(ROOT_DIR / "content/question-bank/generated/staging_manifest.json"),
     )
     parser.add_argument(
         "--translations-out",
-        default=str(ROOT_DIR / "_content/expansion-20261024/generated/translations_vi_pending.json"),
+        default=str(ROOT_DIR / "content/question-bank/generated/translations_vi_pending.json"),
     )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--limit", type=int, default=0)

@@ -17,7 +17,7 @@ import psycopg
 
 BANDS = {"EASY": (1, 2), "MEDIUM": (3, 3), "HARD": (4, 5)}
 CLONE_URL = os.environ["DATABASE_URL"]
-OUT = Path("_content/expansion-20261024/evidence/expansion_plan.json")
+OUT = Path("content/question-bank/evidence/expansion_plan.json")
 
 
 def main() -> None:
