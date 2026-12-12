@@ -166,7 +166,11 @@ test('Flow 2: admin verifies SQL, adjusts with a reason and approves the provisi
     await sql.fill('DELETE FROM students')
     await admin.getByRole('button', { name: 'Chạy SQL kiểm tra', exact: true }).click()
     await expect(admin.getByText(/Không chạy được truy vấn/)).toBeVisible()
-    const form = admin.locator('form').first()
+    await admin.getByRole('button', { name: 'Sửa điểm', exact: true }).first().click()
+    const form = admin
+      .locator('form')
+      .filter({ has: admin.getByRole('spinbutton') })
+      .first()
     await form.getByRole('spinbutton').fill('0.25')
     await expect(form.getByLabel('Lý do điều chỉnh')).toHaveAttribute('required', '')
     await form.getByLabel('Lý do điều chỉnh').fill('Điều chỉnh theo rubric sau khi kiểm tra SQL.')
