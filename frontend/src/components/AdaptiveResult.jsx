@@ -2,20 +2,23 @@ import AdaptiveOutcome from './AdaptiveOutcome'
 import { Card } from './ui'
 import { number, t, useLocale } from '../i18n'
 
-// Adaptive sessions return an estimated ability, never a percentage score.
-// This panel deliberately renders no "%" and no earned/possible score.
-export default function AdaptiveResult({ session, data }) {
+// Adaptive sessions report an estimated ability. Once graded, `details` also
+// shows the score and AI feedback; until an administrator approves them that
+// result is labelled provisional, so the learner sees it at once but knows it
+// is not official yet.
+export default function AdaptiveResult({ session, data, details = null }) {
   useLocale()
   const estimate = session?.ability_estimate
   const suggestions = session?.study_suggestions || []
   return (
     <div className="space-y-5">
-      {data?.provisional && (
+      {details}
+      {!details && data?.provisional && (
         <p role="status" className="rounded-xl border border-amber-500 p-4 text-sm text-sub">
           {t('assessmentStyle.adaptive.provisional')}
         </p>
       )}
-      {data?.approved && (
+      {!details && data?.approved && (
         <p role="status" className="rounded-xl border border-emerald-500 p-4 text-sm text-sub">
           {t('assessmentStyle.adaptive.approved')}
         </p>
@@ -63,23 +66,27 @@ export default function AdaptiveResult({ session, data }) {
         </p>
       </Card>
       <AdaptiveOutcome progress={session?.adaptive_progress} />
-      <Card className="p-5">
-        <h2 className="text-lg font-semibold">{t('assessmentStyle.adaptive.suggestionsTitle')}</h2>
-        {suggestions.length ? (
-          <ul className="mt-3 list-disc space-y-2 pl-5 text-sub">
-            {suggestions.map((suggestion) => (
-              <li key={suggestion.concept_id}>
-                <span className="font-medium text-ink">{suggestion.concept_name}</span>
-                {suggestion.reason === 'below_target' && (
-                  <span> — {t('assessmentStyle.adaptive.suggestionReason')}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-2 text-sub">{t('assessmentStyle.adaptive.suggestionsEmpty')}</p>
-        )}
-      </Card>
+      {(!details || suggestions.length > 0) && (
+        <Card className="p-5">
+          <h2 className="text-lg font-semibold">
+            {t('assessmentStyle.adaptive.suggestionsTitle')}
+          </h2>
+          {suggestions.length ? (
+            <ul className="mt-3 list-disc space-y-2 pl-5 text-sub">
+              {suggestions.map((suggestion) => (
+                <li key={suggestion.concept_id}>
+                  <span className="font-medium text-ink">{suggestion.concept_name}</span>
+                  {suggestion.reason === 'below_target' && (
+                    <span> — {t('assessmentStyle.adaptive.suggestionReason')}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-sub">{t('assessmentStyle.adaptive.suggestionsEmpty')}</p>
+          )}
+        </Card>
+      )}
     </div>
   )
 }
