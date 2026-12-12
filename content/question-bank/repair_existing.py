@@ -52,7 +52,7 @@ def main() -> int:
     settings = get_settings()
     _require_clone(settings)
     repairs = _load_repairs(
-        ROOT_DIR / "_content/expansion-20261024/specs/repairs.py"
+        ROOT_DIR / "content/question-bank/specs/repairs.py"
     )
     runner = SandboxRunner(settings)
     db = get_session_factory()()
@@ -187,7 +187,7 @@ def main() -> int:
         db.close()
 
     report["finished_at"] = datetime.now(timezone.utc).isoformat()
-    out = ROOT_DIR / "_content/expansion-20261024/evidence/repairs_report.json"
+    out = ROOT_DIR / "content/question-bank/evidence/repairs_report.json"
     out.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"Wrote {out}")
     return 0 if all(

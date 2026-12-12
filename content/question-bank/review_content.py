@@ -6,7 +6,7 @@ structural checks, detects near-duplicate prompts and emits a readable dump of
 every staged question so a subject reviewer can inspect the actual content.
 
 Usage (from the backend directory):
-    .venv/Scripts/python.exe ../_content/expansion-20261024/review_content.py
+    .venv/Scripts/python.exe ../content/question-bank/review_content.py
 """
 
 from __future__ import annotations
@@ -28,9 +28,9 @@ from app.services.sandbox_runner import SandboxRunner  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 CLONE_URL = "postgresql+psycopg://dbcas:clone_only_pw@127.0.0.1:5547/dbcas_clone"
-EVIDENCE = ROOT / "_content/expansion-20261024/evidence"
-MANIFEST = ROOT / "_content/expansion-20261024/generated/staging_manifest.json"
-PENDING = ROOT / "_content/expansion-20261024/generated/translations_vi_pending.json"
+EVIDENCE = ROOT / "content/question-bank/evidence"
+MANIFEST = ROOT / "content/question-bank/generated/staging_manifest.json"
+PENDING = ROOT / "content/question-bank/generated/translations_vi_pending.json"
 
 PLACEHOLDERS = re.compile(r"\b(TODO|TBD|FIXME|lorem ipsum)\b", re.I)
 NON_READ_ONLY = re.compile(
