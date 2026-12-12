@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import api, { apiMessage } from '../../api'
+import { CostCharts } from '../../components/CostCharts'
 import { useLocale } from '../../i18n'
 
 const COST_TEXT = {
   admin: { vi: 'Quản trị', en: 'Administration' },
   title: { vi: 'Quản lý chi phí & gói dịch vụ', en: 'Costs & Subscription Management' },
   intro: {
-    vi: 'Xem doanh thu, chi phí và trạng thái gói tài khoản.',
-    en: 'View revenue, costs and account plans.',
+    vi: 'Xem doanh thu, chi phí AI và trạng thái gói tài khoản.',
+    en: 'View revenue, AI costs and account plans.',
   },
+  monthLabel: { vi: 'Tháng báo cáo', en: 'Reporting month' },
   overview: { vi: 'Tổng quan', en: 'Overview' },
   accounts: { vi: 'Tổng tài khoản', en: 'Total accounts' },
   accountsHint: { vi: 'Từ API tài khoản Admin', en: 'From the Admin accounts API' },
@@ -18,17 +20,14 @@ const COST_TEXT = {
     en: 'Counted only if the API provides plan details',
   },
   freeAccounts: { vi: 'Tài khoản gói Free', en: 'Free accounts' },
-  freeHint: {
-    vi: 'Chỉ đếm khi API có thông tin gói',
-    en: 'Counted only if the API provides plan details',
-  },
-  unknownAccounts: { vi: 'Chưa có dữ liệu gói', en: 'No plan data' },
-  unknownHint: { vi: 'Không tự mặc định là Free', en: 'Not assumed to be Free' },
   reportError: {
     vi: 'Không tải được báo cáo thu chi.',
     en: 'Could not load the financial report.',
   },
-  unpriced: { vi: 'lượt gọi AI chưa tính được giá', en: 'AI calls without a price' },
+  unpriced: {
+    vi: 'lượt gọi AI lỗi hoặc thiếu token nên chưa tính được giá.',
+    en: 'AI calls failed or returned no token usage, so they are unpriced.',
+  },
   usersTitle: { vi: 'Danh sách người dùng & gói đang sử dụng', en: 'Users & Current Plans' },
   reload: { vi: 'Tải lại', en: 'Reload' },
   searchLabel: { vi: 'Tìm người dùng', en: 'Search users' },
@@ -112,6 +111,7 @@ export default function AdminCostsPage() {
   const { locale } = useLocale()
   const tx = (key) => COST_TEXT[key][locale === 'en' ? 'en' : 'vi']
   const [accounts, setAccounts] = useState([])
+  const [selectedMonth, setSelectedMonth] = useState(currentVietnamMonth)
   const [financialReport, setFinancialReport] = useState(null)
   const [financialError, setFinancialError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -136,27 +136,30 @@ export default function AdminCostsPage() {
     loadAccounts()
   }, [])
   useEffect(() => {
+    let cancelled = false
     async function loadFinancialReport() {
+      setFinancialError('')
       try {
         const response = await api.get('/admin/financial-report', {
-          params: { month: currentVietnamMonth() },
+          params: { month: selectedMonth },
         })
-
-        setFinancialReport(response.data)
-      } catch (error) {
-        setFinancialError(apiMessage(error))
+        if (!cancelled) setFinancialReport(response.data)
+      } catch (err) {
+        if (!cancelled) setFinancialError(apiMessage(err))
       }
     }
 
     loadFinancialReport()
-  }, [])
+    return () => {
+      cancelled = true
+    }
+  }, [selectedMonth])
 
   const summary = useMemo(() => {
     const plans = accounts.map(knownPlan)
     return {
       pro: plans.filter((p) => p === 'pro').length,
       free: plans.filter((p) => p === 'free').length,
-      unknown: plans.filter((p) => p === null).length,
     }
   }, [accounts])
 
@@ -164,20 +167,33 @@ export default function AdminCostsPage() {
     const q = query.trim().toLowerCase()
     const text = `${account.full_name || ''} ${account.email || ''}`.toLowerCase()
     const plan = knownPlan(account)
-    return (
-      (!q || text.includes(q)) &&
-      (filter === 'all' || (filter === 'unknown' ? !plan : plan === filter))
-    )
+    return (!q || text.includes(q)) && (filter === 'all' || plan === filter)
   })
+
+  const numFmt = new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'vi-VN')
+  const totalTokens =
+    Number(financialReport?.prompt_tokens || 0) + Number(financialReport?.completion_tokens || 0)
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-widest text-cyan-300">
-          Skill Analytics · {tx('admin')}
-        </p>
-        <h1 className="mt-2 text-3xl font-bold text-ink">{tx('title')}</h1>
-        <p className="mt-2 text-sm text-sub">{tx('intro')}</p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-widest text-cyan-300">
+            Skill Analytics · {tx('admin')}
+          </p>
+          <h1 className="mt-2 text-3xl font-bold text-ink">{tx('title')}</h1>
+          <p className="mt-2 text-sm text-sub">{tx('intro')}</p>
+        </div>
+        <label className="grid gap-1 text-xs font-medium text-sub">
+          {tx('monthLabel')}
+          <input
+            type="month"
+            aria-label={tx('monthLabel')}
+            value={selectedMonth}
+            onChange={(e) => e.target.value && setSelectedMonth(e.target.value)}
+            className={`${field} w-auto`}
+          />
+        </label>
       </div>
       {financialError && (
         <p role="alert" className="text-rose-300">
@@ -188,18 +204,32 @@ export default function AdminCostsPage() {
         <>
           <section className="grid gap-4 sm:grid-cols-3">
             {[
-              [locale === 'en' ? 'Revenue' : 'Doanh thu', financialReport.revenue],
               [
-                locale === 'en' ? 'Estimated AI cost' : 'Chi phí AI ước tính',
-                financialReport.ai_cost,
+                locale === 'en' ? 'Revenue' : 'Doanh thu',
+                financialReport.revenue,
+                locale === 'en'
+                  ? `${numFmt.format(financialReport.purchase_count || 0)} Pro purchases`
+                  : `${numFmt.format(financialReport.purchase_count || 0)} giao dịch gói Pro`,
               ],
-              [locale === 'en' ? 'Remaining' : 'Số dư còn lại', financialReport.balance],
-            ].map(([label, value]) => (
+              [
+                locale === 'en' ? 'AI cost' : 'Chi phí AI',
+                financialReport.ai_cost,
+                locale === 'en'
+                  ? `${numFmt.format(financialReport.ai_calls || 0)} calls · ${numFmt.format(totalTokens)} tokens`
+                  : `${numFmt.format(financialReport.ai_calls || 0)} lượt gọi · ${numFmt.format(totalTokens)} token`,
+              ],
+              [
+                locale === 'en' ? 'Remaining' : 'Số dư còn lại',
+                financialReport.balance,
+                locale === 'en' ? 'Revenue minus AI cost' : 'Doanh thu trừ chi phí AI',
+              ],
+            ].map(([label, value, hint]) => (
               <div className={panel} key={label}>
                 <p className="text-sm text-sub">{label}</p>
                 <p className="mt-2 text-3xl font-bold text-cyan-300">
                   {money(value, locale, financialReport.currency)}
                 </p>
+                <p className="mt-2 text-xs text-mute">{hint}</p>
               </div>
             ))}
           </section>
@@ -210,21 +240,22 @@ export default function AdminCostsPage() {
           </p>
           {financialReport.unpriced_ai_calls > 0 && (
             <p role="status" className="text-sm text-amber-300">
-              {financialReport.unpriced_ai_calls} {tx('unpriced')}.{' '}
-              {locale === 'en'
-                ? 'The AI total does not include these calls.'
-                : 'Tổng chi phí AI chưa gồm các lượt này.'}
+              {financialReport.unpriced_ai_calls} {tx('unpriced')}
             </p>
           )}
+          <CostCharts
+            daily={financialReport.daily || []}
+            byTask={financialReport.by_task || []}
+            currency={financialReport.currency}
+          />
         </>
       )}
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label={tx('overview')}>
+      <section className="grid gap-4 sm:grid-cols-3" aria-label={tx('overview')}>
         {[
           [tx('accounts'), loading || error ? '—' : accounts.length, tx('accountsHint')],
           [tx('proAccounts'), loading || error ? '—' : summary.pro, tx('proHint')],
           [tx('freeAccounts'), loading || error ? '—' : summary.free, tx('proHint')],
-          [tx('unknownAccounts'), loading || error ? '—' : summary.unknown, tx('unknownHint')],
         ].map(([label, value, hint]) => (
           <div className={panel} key={label}>
             <p className="text-sm text-sub">{label}</p>
@@ -264,7 +295,6 @@ export default function AdminCostsPage() {
             <option value="all">{tx('allPlans')}</option>
             <option value="pro">Pro</option>
             <option value="free">Free</option>
-            <option value="unknown">{tx('noData')}</option>
           </select>
         </div>
         {loading ? (
