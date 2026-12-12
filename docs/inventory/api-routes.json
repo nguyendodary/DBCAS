@@ -4,7 +4,7 @@
   "sources": {
     "backend/app/main.py": "c77cd26b20cfec4875eb3754de689b2fd2f4f5eb9354870df5e33405318c3ced",
     "backend/app/routers/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "backend/app/routers/admin.py": "0ff128f91ef96aae3a6cc93f4875a34d1b2d24697fa2721ff97a643d971a1f7d",
+    "backend/app/routers/admin.py": "65dad796a475584ebc8fcdc128250a7aa92f12d65727348df6bdd34213e70f5d",
     "backend/app/routers/assessments.py": "2efd3daba0ff36977e6066177e42d6494ca287345ddbb483f6da54b92f404941",
     "backend/app/routers/auth.py": "edb3a14eeeecb3e6e13eeb5fa8825ad1e2caed8d05fef21ed607b0302477fdc0",
     "backend/app/routers/concepts.py": "fa8bb144987a8a68316aaff4957a55928fb9f80f3102ec3dbe54679da77fad6f",
@@ -332,7 +332,7 @@
       "guards": [
         "AdminOnly"
       ],
-      "response_model": "dict[str, str | int | float]"
+      "response_model": "dict[str, Any]"
     },
     {
       "method": "GET",
