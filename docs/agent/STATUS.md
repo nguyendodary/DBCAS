@@ -44,6 +44,7 @@ Public demo: tag `demo-release-20261211` (see Current state above). A short chec
 
 ## Last done
 
+- Admin documents select overlap fix (2026-12-12): prevented the CLO, concept, and question-type selects from overflowing and overlapping in the grounded-generation form (`AdminDocumentsPage.jsx`).
 - Admin costs UI cleanup (2026-12-12): removed the unused Hosting cost card from `AdminCostsPage.jsx` (the API `/api/v1/admin/financial-report` remains unchanged).
 - Repository layout cleanup (2026-12-12): moved `_content/expansion-20261024/` to `content/question-bank/`, added `content/README.md`, and updated `.gitignore` and script path defaults under `content/question-bank/` (historical `docs/qa/**` and `docs/agent/freeze-logs/**` records left untouched).
 
