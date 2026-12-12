@@ -191,7 +191,11 @@ test('real provider: three attempts, automatic release, admin approval and overa
         })
         await admin.getByRole('button', { name: 'Chạy SQL kiểm tra', exact: true }).click()
         await expect(admin.getByText(/Thành công/)).toBeVisible()
-        const form = admin.locator('form').first()
+        await admin.getByRole('button', { name: 'Sửa điểm', exact: true }).first().click()
+        const form = admin
+          .locator('form')
+          .filter({ has: admin.getByRole('spinbutton') })
+          .first()
         await form.getByRole('spinbutton').fill('0.25')
         await form
           .getByLabel('Lý do điều chỉnh')
