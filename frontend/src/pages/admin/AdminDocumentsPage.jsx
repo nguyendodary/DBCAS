@@ -361,16 +361,16 @@ export default function AdminDocumentsPage() {
         <p className="mb-3 text-xs text-sub">{t('admin.documents.generationHelp')}</p>
         <form
           onSubmit={generate}
-          className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem_7rem_auto]"
+          className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(9.5rem,auto)_6rem_auto] lg:items-end"
         >
-          <label className="grid gap-1.5 text-xs font-medium text-sub">
+          <label className="grid min-w-0 gap-1.5 text-xs font-medium text-sub">
             {t('admin.documents.fieldClo')}
             <select
               required
               aria-label={t('admin.documents.fieldClo')}
               value={gen.clo_id}
               onChange={(event) => setGen({ ...gen, clo_id: event.target.value })}
-              className={selectCls}
+              className={`${selectCls} w-full min-w-0`}
             >
               <option value="">{t('admin.documents.selectClo')}</option>
               {clos.map((item) => (
@@ -380,14 +380,14 @@ export default function AdminDocumentsPage() {
               ))}
             </select>
           </label>
-          <label className="grid gap-1.5 text-xs font-medium text-sub">
+          <label className="grid min-w-0 gap-1.5 text-xs font-medium text-sub">
             {t('admin.documents.fieldConcept')}
             <select
               required
               aria-label={t('admin.documents.fieldConcept')}
               value={gen.concept_id}
               onChange={(event) => setGen({ ...gen, concept_id: event.target.value })}
-              className={selectCls}
+              className={`${selectCls} w-full min-w-0`}
             >
               <option value="">{t('admin.documents.selectConcept')}</option>
               {concepts.map((item) => (
@@ -397,12 +397,12 @@ export default function AdminDocumentsPage() {
               ))}
             </select>
           </label>
-          <label className="grid gap-1.5 text-xs font-medium text-sub">
+          <label className="grid min-w-0 gap-1.5 text-xs font-medium text-sub">
             {t('admin.documents.fieldQuestionType')}
             <select
               value={gen.question_type}
               onChange={(event) => setGen({ ...gen, question_type: event.target.value })}
-              className={selectCls}
+              className={`${selectCls} w-full min-w-0`}
             >
               {KINDS.map((kind) => (
                 <option key={kind} value={kind}>
@@ -411,7 +411,7 @@ export default function AdminDocumentsPage() {
               ))}
             </select>
           </label>
-          <label className="grid gap-1.5 text-xs font-medium text-sub">
+          <label className="grid min-w-0 gap-1.5 text-xs font-medium text-sub">
             {t('admin.documents.fieldCount')}
             <input
               type="number"
@@ -419,10 +419,14 @@ export default function AdminDocumentsPage() {
               max="3"
               value={gen.count}
               onChange={(event) => setGen({ ...gen, count: event.target.value })}
-              className={inputCls}
+              className={`${inputCls} min-w-0`}
             />
           </label>
-          <button type="submit" disabled={busy} className={btnPrimary}>
+          <button
+            type="submit"
+            disabled={busy}
+            className={`${btnPrimary} sm:col-span-2 lg:col-span-1`}
+          >
             {busy && <ActionSpinner />}
             {busy ? t('admin.documents.generating') : t('admin.documents.generate')}
           </button>
