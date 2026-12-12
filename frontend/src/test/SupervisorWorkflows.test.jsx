@@ -897,3 +897,81 @@ it('manages concept keywords and learning objectives in the existing curriculum 
     ),
   )
 })
+
+it('filters the grading queue, shows MCQ-only items directly, and toggles practice score editing', async () => {
+  const mcqOnly = {
+    session_id: 6,
+    learner_name: 'An Nguyen',
+    assessment_title: 'Luyện tập tự chọn',
+    release_status: 'provisional_ai',
+    result_release_policy: 'HUMAN_VERIFIED',
+    learner_defined: true,
+    revision: 1,
+    items: [
+      {
+        attempt_id: 58,
+        question_type: 'mcq',
+        prompt: 'Which join retains unmatched left rows?',
+        points: 1,
+        selected_option_id: 1,
+        options: [{ option_id: 1, option_text: 'LEFT JOIN', is_correct: true }],
+        rubrics: [],
+        automated_score: 0,
+        revision: 0,
+        grading_status: 'graded',
+        submitted_at: '2026-10-18T00:00:00Z',
+        review: null,
+      },
+    ],
+    evaluation: {
+      evaluation: {
+        summary: 'Summary review line',
+        strengths: ['Good SQL syntax'],
+        weaknesses: ['Review outer joins'],
+        suggestions: ['Practice JOIN drills'],
+        learning_path: ['Complete JOIN module'],
+        question_comments: [{ attempt_id: 58, comment: 'Selected wrong join type.' }],
+        concepts: [],
+      },
+      evaluator_fallback: true,
+    },
+    events: [
+      {
+        previous_status: 'auto_grading',
+        new_status: 'provisional_ai',
+        created_at: '2026-10-18T00:01:00Z',
+      },
+    ],
+  }
+  const second = {
+    ...pending,
+    session_id: 12,
+    learner_name: 'Binh Tran',
+    release_status: 'reviewed',
+  }
+  api.get.mockImplementation((path) =>
+    Promise.resolve({ data: path === '/admin/grading-reviews' ? [mcqOnly, second] : mcqOnly }),
+  )
+  render(
+    <MemoryRouter initialEntries={['/admin/grading']}>
+      <Routes>
+        <Route path="/admin/grading" element={<AdminGradingPage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText(t('ui.grading.selectPrompt'))).toBeVisible()
+  await userEvent.type(screen.getByPlaceholderText(t('ui.grading.searchPlaceholder')), 'An Nguyen')
+  expect(screen.queryByRole('button', { name: /Binh Tran/ })).not.toBeInTheDocument()
+  const rowBtn = screen.getByRole('button', { name: /An Nguyen.*#6/ })
+  await userEvent.click(rowBtn)
+  expect(await screen.findByText('Which join retains unmatched left rows?')).toBeVisible()
+  expect(screen.getByText(/Selected wrong join type\./)).toBeVisible()
+  expect(screen.getAllByText('Good SQL syntax')[0]).toBeVisible()
+  expect(screen.getByText(t('ui.grading.fallbackBanner'))).toBeVisible()
+  expect(screen.queryByText(t('ui.grading.fallbackRule'))).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('Approved score')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: t('ui.grading.editScore') }))
+  expect(screen.getByLabelText('Approved score')).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: t('ui.grading.cancelEdit') }))
+  expect(screen.queryByLabelText('Approved score')).not.toBeInTheDocument()
+})

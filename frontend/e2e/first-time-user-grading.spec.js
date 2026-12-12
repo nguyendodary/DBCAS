@@ -182,7 +182,11 @@ test('human verification: waiting, retry, unauthorized access, adjusted review a
     })
     await admin.getByRole('button', { name: 'Chạy SQL kiểm tra', exact: true }).click()
     await expect(admin.getByText(/Thành công · 1 dòng/)).toBeVisible()
-    const form = admin.locator('form').first()
+    await admin.getByRole('button', { name: 'Sửa điểm', exact: true }).first().click()
+    const form = admin
+      .locator('form')
+      .filter({ has: admin.getByRole('spinbutton') })
+      .first()
     await form.getByRole('spinbutton').fill('0.25')
     expect(await form.evaluate((element) => element.checkValidity())).toBe(false)
     await form.getByLabel('Lý do điều chỉnh').fill('Đối chiếu theo rubric và kết quả sandbox.')
