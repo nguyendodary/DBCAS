@@ -435,3 +435,48 @@ def test_wrong_dml_kind_is_rejected_and_falls_back_to_bank(
     assert log.is_fallback is True
     assert log.decision_detail["fallback_reason"] == "ValueError"
     assert "dml_kind_mismatch" in caplog.text
+
+
+def test_fallback_bank_widens_when_primary_concept_bank_is_exhausted(
+    db_session, sandbox_runner, monkeypatch
+):
+    from app.models import Question, QuestionConcept
+    from app.services import ai_adaptive
+
+    monkeypatch.setattr(ai_adaptive, "_prefetch_after", lambda *args, **kwargs: None)
+    _, learner, concepts = fixture(db_session)
+    primary = concepts[0]
+    other = concepts[1]
+    primary_ids = {
+        qid
+        for qid in db_session.scalars(
+            select(Question.question_id)
+            .join(QuestionConcept, QuestionConcept.question_id == Question.question_id)
+            .where(
+                QuestionConcept.concept_id == primary.concept_id,
+                Question.question_type == "mcq",
+                Question.source == "bank",
+                Question.status == "validated",
+            )
+        )
+    }
+    other_ids = {
+        qid
+        for qid in db_session.scalars(
+            select(Question.question_id)
+            .join(QuestionConcept, QuestionConcept.question_id == Question.question_id)
+            .where(
+                QuestionConcept.concept_id == other.concept_id,
+                Question.question_type == "mcq",
+                Question.source == "bank",
+                Question.status == "validated",
+            )
+        )
+    }
+    assert primary_ids and other_ids
+    fallback = ai_adaptive._fallback_bank(
+        db_session, primary.concept_id, "mcq", 3, "MEDIUM", used=primary_ids
+    )
+    assert fallback is not None
+    assert fallback["question"].question_id in (other_ids - primary_ids)
+    assert fallback["fallback_scope"] in ("related_concept", "bank_pool")
