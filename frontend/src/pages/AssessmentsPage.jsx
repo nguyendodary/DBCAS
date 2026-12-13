@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import api, { apiMessage } from '../api'
 import { Card, HeroBand, Icon, btnPrimary, btnGhost, inputCls } from '../components/ui'
 import heroPoster from '../assets/brand/nen1.jpg'
+import heroVideo from '../assets/brand/video1.mp4'
 import { ActionSpinner, EmptyState, ErrorState, Loading } from '../components/States'
 import AssessmentStylePicker from '../components/AssessmentStylePicker'
 import { FreeLimitNotice, PlanNotice, usePlan, useModeTwoAllowed } from '../plan'
@@ -214,7 +215,7 @@ export default function AssessmentsPage() {
         eyebrow={t('assessmentStyle.pageEyebrow')}
         title={t('assessmentStyle.pageTitle')}
         subtitle={t('assessmentStyle.pageSubtitle')}
-        // Still photo only: the assessment form stays free of motion.
+        videoSrc={heroVideo}
         videoPoster={heroPoster}
       />
       <div className="content-wrap mx-auto max-w-4xl space-y-6 py-8">

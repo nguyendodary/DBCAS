@@ -30,10 +30,13 @@ def _digest(value):
 
 
 def _payload(item, ids, translated=None):
+    translations = list(item.get("translations") or [])
+    if translated:
+        translations = [{"locale": "vi", **translated}, *translations]
     return QuestionUpsertRequest(**{**item,
         "concept_ids": [ids[c] for c in item["concept_codes"]],
         "required_concept_ids": [ids[c] for c in item.get("required_concept_codes", [])],
-        "translations": [{"locale": "vi", **translated}] if translated else []})
+        "translations": translations})
 
 
 def _normalized(payload):
@@ -206,3 +209,26 @@ def sync_bank(db, admin, *, packs=None, translations=None):
     registry.value = {"revision": revision, "questions": identities}
     db.flush()
     return {"added": added, "reviewed": reviewed, "preserved_edits": preserved}
+
+
+def main():
+    from sqlalchemy.orm import Session
+    from ..db import get_engine
+    from ..models import Account, Role
+
+    with Session(get_engine()) as db:
+        admin = db.scalar(
+            select(Account)
+            .join(Account.roles)
+            .where(Role.role_name == "Administrator", Account.status == "active")
+            .order_by(Account.account_id)
+        )
+        if admin is None:
+            raise RuntimeError("An active Administrator account is required to sync the curated bank")
+        result = sync_bank(db, admin)
+        db.commit()
+    print(json.dumps(result))
+
+
+if __name__ == "__main__":
+    main()

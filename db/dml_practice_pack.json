@@ -18,6 +18,13 @@
       ],
       "original_locale": "vi",
       "explanation": "Câu lệnh INSERT thêm đúng hai dòng vào bảng; trạng thái bảng sau khi chạy được so sánh với đáp án tham chiếu.",
+      "translations": [
+        {
+          "locale": "en",
+          "prompt": "Insert two rows (1, 'alpha') and (2, 'beta') into table dml_items. Use a single INSERT statement.",
+          "explanation": "The INSERT statement adds exactly two rows to the table; the resulting table state after execution is compared against the reference answer."
+        }
+      ],
       "tags": [
         "pg:pg-dml",
         "postgres",
@@ -101,6 +108,13 @@
       ],
       "original_locale": "vi",
       "explanation": "Câu lệnh UPDATE chỉ sửa đúng dòng id = 2; trạng thái bảng sau khi chạy được so sánh với đáp án tham chiếu.",
+      "translations": [
+        {
+          "locale": "en",
+          "prompt": "Update the name of the row with id = 2 to 'gamma' in table dml_items.",
+          "explanation": "The UPDATE statement modifies only the row with id = 2; the resulting table state after execution is compared against the reference answer."
+        }
+      ],
       "tags": [
         "pg:pg-dml",
         "postgres",
@@ -180,6 +194,13 @@
       ],
       "original_locale": "vi",
       "explanation": "Câu lệnh DELETE chỉ xóa đúng dòng id = 2; các dòng còn lại phải giữ nguyên trạng thái.",
+      "translations": [
+        {
+          "locale": "en",
+          "prompt": "Delete the row with id = 2 from table dml_items.",
+          "explanation": "The DELETE statement removes only the row with id = 2; all remaining rows must stay unchanged."
+        }
+      ],
       "tags": [
         "pg:pg-dml",
         "postgres",
@@ -254,6 +275,13 @@
       ],
       "original_locale": "vi",
       "explanation": "Bài tập tạo, sửa và xóa bảng tạm trong sandbox; trạng thái bảng tạm sau khi xóa là không tồn tại, còn bảng nền không đổi.",
+      "translations": [
+        {
+          "locale": "en",
+          "prompt": "Create temporary table dml_scratch(id int), add column label text, insert one row (1, 'x'), then drop the temporary table. Table dml_base must remain unchanged.",
+          "explanation": "Practises creating, altering, and dropping a temporary table in the sandbox; after the drop the temporary table must not exist while the base table stays unchanged."
+        }
+      ],
       "tags": [
         "pg:pg-alter",
         "postgres",

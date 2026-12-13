@@ -212,6 +212,37 @@ describe('RegisterPage', () => {
       '/api/v1/auth/oauth/google/start',
     )
   })
+
+  it('validates password length, byte limit, and confirmation before submitting', async () => {
+    renderApp('/register')
+    const user = userEvent.setup()
+
+    expect(screen.getByText('At least 8 characters.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/full name/i), 'New Learner')
+    await user.type(screen.getByLabelText(/email/i), 'new@x.dev')
+    await user.type(screen.getByLabelText(/^password$/i, { selector: 'input' }), 'short')
+    await user.type(screen.getByLabelText(/confirm password/i, { selector: 'input' }), 'short')
+    await user.click(screen.getByRole('button', { name: /register/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Password must be at least 8 characters.',
+    )
+
+    await user.clear(screen.getByLabelText(/^password$/i, { selector: 'input' }))
+    await user.clear(screen.getByLabelText(/confirm password/i, { selector: 'input' }))
+    await user.type(screen.getByLabelText(/^password$/i, { selector: 'input' }), 'S3cret-ok')
+    await user.type(screen.getByLabelText(/confirm password/i, { selector: 'input' }), 'S3cret-no')
+    await user.click(screen.getByRole('button', { name: /register/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Passwords do not match.')
+
+    await user.clear(screen.getByLabelText(/^password$/i, { selector: 'input' }))
+    await user.clear(screen.getByLabelText(/confirm password/i, { selector: 'input' }))
+    const oversized = 'A'.repeat(73)
+    await user.type(screen.getByLabelText(/^password$/i, { selector: 'input' }), oversized)
+    await user.type(screen.getByLabelText(/confirm password/i, { selector: 'input' }), oversized)
+    await user.click(screen.getByRole('button', { name: /register/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Password must be at most 72 bytes.')
+    expect(api.post).not.toHaveBeenCalled()
+  })
 })
 
 describe('ForgotPasswordPage', () => {

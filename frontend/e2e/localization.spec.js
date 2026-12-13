@@ -528,7 +528,6 @@ for (const locale of ['en', 'vi'])
       await switchLocale(page, otherLocale)
       await expect(page.locator(`input[value="${selectedOption}"]`)).toBeChecked()
       await switchLocale(page, locale)
-      await page.getByRole('button', { name: label(locale, 'exam.saveDraft'), exact: true }).click()
       await expect(page.getByText(label(locale, 'exam.draftSaved'), { exact: true })).toBeVisible()
       await checkBothThemes(page, locale, 'exam-mcq')
 
@@ -597,7 +596,6 @@ for (const locale of ['en', 'vi'])
         ).toBeVisible()
       }
       await checkBothThemes(page, locale, 'exam-sql')
-      await page.getByRole('button', { name: label(locale, 'exam.saveDraft'), exact: true }).click()
       await expect(page.getByText(label(locale, 'exam.draftSaved'), { exact: true })).toBeVisible()
       if (width === 390) {
         await page.emulateMedia({ colorScheme: 'dark' })

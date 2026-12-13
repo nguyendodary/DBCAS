@@ -206,8 +206,8 @@
     "/admin/accounts",
     "/admin/questions",
     "/admin/documents",
-    "/admin/system",
-    "/admin/costs"
+    "/admin/costs",
+    "/admin/system"
   ],
   "learner_nav": [
     "/dashboard",

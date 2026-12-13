@@ -26262,6 +26262,26 @@
               "title": "Seq No",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "display_locale",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "en",
+                    "vi"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Display Locale"
+            }
           }
         ],
         "responses": {
