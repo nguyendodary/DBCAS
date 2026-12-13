@@ -215,12 +215,8 @@ export function CompetencyConceptBars({ concepts }) {
           {
             label: t('charts.competency'),
             data: concepts.map((c) => Number(c.competency_pct)),
-            backgroundColor: concepts.map(
-              (_, index) => palette.barColors[index % palette.barColors.length],
-            ),
-            hoverBackgroundColor: concepts.map(
-              (_, index) => palette.barHoverColors[index % palette.barHoverColors.length],
-            ),
+            backgroundColor: palette.barColors[0],
+            hoverBackgroundColor: palette.barHoverColors[0],
             borderRadius: 6,
             borderSkipped: false,
           },
@@ -253,12 +249,8 @@ export function CompetencyBar({ categories = [] }) {
       {
         label: t('charts.meanConcept'),
         data: categories.map((c) => Number(c.mean_competency_pct)),
-        backgroundColor: categories.map(
-          (_, index) => palette.barColors[index % palette.barColors.length],
-        ),
-        hoverBackgroundColor: categories.map(
-          (_, index) => palette.barHoverColors[index % palette.barHoverColors.length],
-        ),
+        backgroundColor: palette.barColors[0],
+        hoverBackgroundColor: palette.barHoverColors[0],
         borderRadius: 2,
         borderSkipped: false,
         maxBarThickness: 22,
