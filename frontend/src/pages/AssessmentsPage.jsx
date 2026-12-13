@@ -106,7 +106,8 @@ export default function AssessmentsPage() {
   useEffect(() => {
     requestId.current = crypto.randomUUID()
     setPreview(null)
-  }, [selected, bands, mix])
+    setError(null)
+  }, [selected, bands, mix, style])
   // Mode 1 uses the reviewed bank; mode 2 uses live AI questions, one concept
   // and one starting band. Both use exactly one band.
   useEffect(() => {

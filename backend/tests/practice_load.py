@@ -172,7 +172,9 @@ async def run(args):
                                 {"question_id": question["question_id"], "sql": "SELECT 1"})
                             if index == 0:
                                 for phase, sql, expected_error in [
-                                    ("sql_timeout", "WITH RECURSIVE n AS (SELECT 1 AS x UNION ALL SELECT x+1 FROM n WHERE x<100000000) SELECT max(x) FROM n", "timeout"),
+                                    # Keep temp disk at 0 bytes: a 100M-row recursive CTE can spill past the
+                                    # sandbox's 192m tmpfs (disk_full) before statement_timeout fires.
+                                    ("sql_timeout", "SELECT count(*) FROM generate_series(1, 50000) a CROSS JOIN generate_series(1, 50000) b", "timeout"),
                                     ("sql_cell_limit", "SELECT repeat('x',20000)", "result_too_large"),
                                     ("sql_row_limit", "SELECT generate_series(1,2000)", "result_too_large"),
                                 ]:
