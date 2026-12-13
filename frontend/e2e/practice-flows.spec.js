@@ -219,16 +219,16 @@ test('Admin navigation has seven focused screens and no exam creation surface', 
     '/admin/accounts',
     '/admin/questions',
     '/admin/documents',
-    '/admin/system',
     '/admin/costs',
+    '/admin/system',
   ])
   for (const route of [
     '/admin/grading',
     '/admin/accounts',
     '/admin/questions',
     '/admin/documents',
-    '/admin/system',
     '/admin/costs',
+    '/admin/system',
   ]) {
     await page.goto(route)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
