@@ -279,7 +279,6 @@ export async function take(
       }
     } else await page.getByRole('textbox', { name: vi.essay.answer }).fill(text)
     if (refresh) {
-      await page.getByRole('button', { name: vi.exam.saveDraft, exact: true }).click()
       await expect(page.getByText(vi.exam.draftSaved, { exact: true })).toBeVisible()
       await page.reload()
       if (q.question_type === 'mcq') await expect(page.getByRole('radio').first()).toBeChecked()

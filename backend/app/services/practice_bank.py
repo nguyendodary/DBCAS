@@ -10,7 +10,7 @@ from ..models import Concept, ConceptDependency, Question, QuestionConcept, McqO
 from ..repositories import QuestionRepository
 from .practice_generation import template_candidates, type_targets, validated_template
 from .practice_selection import Candidate, Catalog, PreparedPlan, complete_batch, mixed_plan, recovered_plan, disclosure, select_bank_mix
-from .question_localization import translation_is_current
+from .question_localization import translation_is_current, upsert_question_translations
 from .question_validator import question_problems, fingerprint
 
 
@@ -127,6 +127,9 @@ def _persist(db, item, learner, origin):
     db.add_all([SqlTestDataset(question_id=q.question_id, **dataset) for dataset in item["_datasets"]])
     db.add_all([Rubric(question_id=q.question_id, **rubric) for rubric in item["rubrics"]])
     db.flush()
+    if item.get("_translations"):
+        db.expire(q, ["options", "rubrics", "translations"])
+        upsert_question_translations(db, q, item["_translations"])
     result = QuestionRepository(db).get_detail(q.question_id)
     if content_errors(result, bank=False):
         raise AppError(500, "generation_integrity", "Không thể lưu câu hỏi hợp lệ. Hãy thử lại.")

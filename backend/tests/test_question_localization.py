@@ -227,3 +227,23 @@ def test_session_display_and_evidence_keep_locale_answers_and_snapshot(client, d
     historical = Record(question_snapshot=legacy)
     assert question_view(historical, "vi").prompt == "Original prompt"
     assert historical.question_snapshot == legacy
+
+
+def test_vietnamese_corpus_packs_and_recipes_carry_complete_english_translations():
+    from app.services.practice_recipes import RECIPES
+    from app.validate_bank import load_corpus
+    from app.services.question_validator import bank_problems
+
+    for code, recipe in RECIPES.items():
+        assert recipe.context_en.strip(), f"{code} missing context_en"
+        assert recipe.explanation_en.strip(), f"{code} missing explanation_en"
+
+    packs, translations = load_corpus()
+    assert bank_problems(packs, translations) == {}
+    vi_packs = [p for p in packs if p.get("version") in ("dml-demo-v1", "case-v2")]
+    assert len(vi_packs) == 2
+    for pack in vi_packs:
+        for q in pack["questions"]:
+            assert q["original_locale"] == "vi"
+            en_rows = [t for t in q.get("translations", []) if t.get("locale") == "en"]
+            assert len(en_rows) == 1, f"{q['key']} missing English translation"

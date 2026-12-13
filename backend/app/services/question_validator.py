@@ -242,6 +242,9 @@ def execute_fixtures(runner, datasets, reference):
 
 
 def bank_problems(packs, translations, *, runner=None):
+    from types import SimpleNamespace
+    from .question_localization import translation_problems
+
     concepts = {c["concept_code"] for pack in packs for c in pack["concepts"]}
     keys, prompts, problems = set(), {}, {}
     for pack in packs:
@@ -259,6 +262,24 @@ def bank_problems(packs, translations, *, runner=None):
             if vi is None and item.get("original_locale", "en") != "vi":
                 found.append("Vietnamese translation required")
             found.extend(question_problems(item, known_concepts=concepts, vietnamese=vi, runner=runner))
+            inline_translations = item.get("translations") or []
+            if inline_translations:
+                record = SimpleNamespace(
+                    question_type=item.get("question_type"),
+                    original_locale=item.get("original_locale", "en"),
+                    prompt=item.get("prompt"),
+                    explanation=item.get("explanation"),
+                    options=[
+                        SimpleNamespace(option_label=o.get("option_label"), option_text=o.get("option_text"))
+                        for o in item.get("options", [])
+                    ],
+                    rubrics=[
+                        SimpleNamespace(level_name=r.get("level_name"), criteria=r.get("criteria"))
+                        for r in item.get("rubrics", [])
+                    ],
+                )
+                for row in inline_translations:
+                    found.extend(translation_problems(record, row))
             if found:
                 problems[key] = found
     return problems

@@ -249,6 +249,12 @@ describe('AssessmentsPage', () => {
     expect(await screen.findByText('The bank has no concepts yet')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument()
   })
+  it('mounts the looping hero video on the assessments setup page', async () => {
+    mockPractice()
+    const { container } = renderRoutes('/assessments', <AssessmentsPage />, '/assessments')
+    expect(await screen.findByRole('button', { name: /SELECT/ })).toBeInTheDocument()
+    expect(container.querySelector('video.hero-video')).toBeInTheDocument()
+  })
 })
 
 describe('HistoryPage', () => {

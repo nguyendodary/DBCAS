@@ -303,6 +303,7 @@ def validated_template(question, concepts):
     ids = concept_codes(concepts)
     item = wire_question(question, ids)
     item["_datasets"] = deepcopy(question.get("datasets", []))
+    item["_translations"] = deepcopy(question.get("translations", []))
     # The exact fixture/query has recorded double execution in template_pack;
     # apply the shared schema/content gate only to the chosen questions.
     if question_problems(canonical_generated(item, item["_datasets"]), known_concepts=set(ids.values())):

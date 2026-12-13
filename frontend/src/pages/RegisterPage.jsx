@@ -1,7 +1,7 @@
 import { t, useLocale, resolveMessage } from '../i18n'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useAuth } from '../auth'
+import { useAuth, passwordChoiceError } from '../auth'
 import { apiMessage } from '../api'
 import AuthShell from '../components/AuthShell'
 import OAuthButtons from '../components/OAuthButtons'
@@ -31,6 +31,11 @@ export default function RegisterPage() {
   async function onSubmit(e) {
     e.preventDefault()
     setError('')
+    const choiceError = passwordChoiceError(form.password, form.password_confirm)
+    if (choiceError) {
+      setError(choiceError)
+      return
+    }
     setBusy(true)
     try {
       await register(form.name, form.email, form.password, form.password_confirm)
@@ -100,6 +105,7 @@ export default function RegisterPage() {
             value={form.password}
             onChange={set('password')}
           />
+          <p className="mt-1 text-xs text-sub">{t('auth.resetPasswordHint')}</p>
         </div>
 
         <div>

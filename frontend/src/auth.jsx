@@ -122,6 +122,13 @@ export function AuthProvider({ children }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
+export function passwordChoiceError(password, passwordConfirm) {
+  if (password.length < 8) return message('auth.passwordTooShort')
+  if (new TextEncoder().encode(password).length > 72) return message('auth.passwordTooLong')
+  if (password !== passwordConfirm) return message('auth.passwordMismatch')
+  return ''
+}
+
 export function useAuth() {
   return useContext(AuthContext)
 }
