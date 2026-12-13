@@ -2,6 +2,7 @@ import { t, useLocale, resolveMessage } from '../i18n'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import api, { apiMessage } from '../api'
+import { passwordChoiceError } from '../auth'
 import AuthShell from '../components/AuthShell'
 import PasswordInput from '../components/PasswordInput'
 import { ActionSpinner } from '../components/States'
@@ -25,12 +26,9 @@ export default function ResetPasswordPage() {
   async function onSubmit(e) {
     e.preventDefault()
     setError('')
-    if (form.password.length < 8) {
-      setError(t('auth.passwordTooShort'))
-      return
-    }
-    if (form.password !== form.password_confirm) {
-      setError(t('auth.passwordMismatch'))
+    const choiceError = passwordChoiceError(form.password, form.password_confirm)
+    if (choiceError) {
+      setError(choiceError)
       return
     }
     setBusy(true)

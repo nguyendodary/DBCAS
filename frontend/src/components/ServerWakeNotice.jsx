@@ -2,21 +2,53 @@ import { useEffect, useState } from 'react'
 import api, { SERVER_SLOW_EVENT } from '../api'
 import { t, useLocale } from '../i18n'
 
+const WAKE_RETRY_MS = 4000
+const MAX_WAKE_ATTEMPTS = 35
+
+function isColdStartError(err) {
+  const status = err?.response?.status
+  return !err?.response || status === 502 || status === 504
+}
+
 // Explains a cold start of the free demo host instead of a silent spinner.
-// Loading the app also sends one cheap ping so the API starts waking up while
-// the visitor is still on the landing or sign-in page.
+// Loading the app also sends a lightweight ping so the API starts waking up
+// while the visitor is still on the landing or sign-in page, and keeps the
+// banner visible until the host answers.
 export default function ServerWakeNotice() {
   useLocale()
   const [slow, setSlow] = useState(false)
+  const [waking, setWaking] = useState(false)
   useEffect(() => {
+    let cancelled = false
+    let timerId = null
+    let failed = false
     const onSlow = (event) => setSlow(Boolean(event.detail))
     window.addEventListener(SERVER_SLOW_EVENT, onSlow)
-    api.get('/ping').catch(() => {
-      /* The page that needs data shows its own error state. */
-    })
-    return () => window.removeEventListener(SERVER_SLOW_EVENT, onSlow)
+    const wakePing = (attempt = 0) => {
+      api
+        .get('/ping')
+        .then(() => {
+          if (!cancelled && failed) setWaking(false)
+        })
+        .catch((err) => {
+          if (cancelled) return
+          if (isColdStartError(err) && attempt < MAX_WAKE_ATTEMPTS) {
+            failed = true
+            setWaking(true)
+            timerId = setTimeout(() => wakePing(attempt + 1), WAKE_RETRY_MS)
+          } else if (failed) {
+            setWaking(false)
+          }
+        })
+    }
+    wakePing()
+    return () => {
+      cancelled = true
+      clearTimeout(timerId)
+      window.removeEventListener(SERVER_SLOW_EVENT, onSlow)
+    }
   }, [])
-  if (!slow) return null
+  if (!slow && !waking) return null
   return (
     <div
       role="status"

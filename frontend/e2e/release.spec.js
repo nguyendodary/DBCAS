@@ -1009,7 +1009,7 @@ test('normal motion stays bounded and keyboard focus remains visible', async ({
   await register(page, 'media')
   await verifyVideo('dashboard')
   await page.goto('/assessments')
-  await expect(page.locator('video')).toHaveCount(0)
+  await verifyVideo('assessments')
   await checkBothThemes(page, 'assessments')
 
   const touchContext = await browser.newContext({
