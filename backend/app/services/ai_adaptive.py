@@ -16,12 +16,13 @@ import threading
 import time
 from types import SimpleNamespace
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 
 from ..config import get_settings
 from ..errors import AppError
 from ..models import (
     Concept,
+    ConceptDependency,
     Question,
     QuestionConcept,
     SessionQuestionPlan,
@@ -309,36 +310,77 @@ def _generate_one(db, concept, kind, level, band, locale, llm, runner, session_i
     return item
 
 
-def _fallback_bank(db, concept_id, kind, level, band, used):
-    low, high = _band_bounds(band)
-    repo = QuestionRepository(db)
-    base = (
-        select(Question)
-        .join(QuestionConcept, QuestionConcept.question_id == Question.question_id)
-        .where(
-            Question.status == "validated",
-            Question.source == "bank",
-            Question.question_type == kind,
-            QuestionConcept.concept_id == concept_id,
-            QuestionConcept.confirmed.is_(True),
-            Question.question_id.not_in(used or {0}),
-            runnable_in_sandbox(),
-        )
-    )
-    rows = list(db.scalars(base))
+def _pick_fallback_row(rows, low, high, level):
     if not rows:
         return None
     exact = [row for row in rows if low <= row.difficulty_level <= high]
+    return min(exact or rows, key=lambda row: (abs(row.difficulty_level - level), row.question_id))
 
-    def distance(row):
-        candidate = row.difficulty_level if exact else row.difficulty_level
-        return abs(candidate - level), row.question_id
 
-    row = min(exact or rows, key=distance)
-    loaded = repo.get_detail(row.question_id)
-    if loaded is None:
-        return None
-    return {"question": loaded, "origin": "bank", "fallback_reason": "ai_unavailable"}
+def _related_concept_ids(db, concept_id):
+    concept = db.get(Concept, concept_id)
+    if concept is None:
+        return set()
+    related = set(
+        db.scalars(
+            select(Concept.concept_id).where(
+                Concept.subject_area == concept.subject_area,
+                Concept.concept_id != concept_id,
+            )
+        )
+    )
+    for edge in db.scalars(
+        select(ConceptDependency).where(
+            (ConceptDependency.concept_id == concept_id)
+            | (ConceptDependency.prerequisite_concept_id == concept_id)
+        )
+    ):
+        related.add(edge.concept_id)
+        related.add(edge.prerequisite_concept_id)
+    related.discard(concept_id)
+    return related
+
+
+def _fallback_bank(db, concept_id, kind, level, band, used):
+    """Find an unused validated bank item, widening smoothly when one concept runs dry."""
+    low, high = _band_bounds(band)
+    repo = QuestionRepository(db)
+    base_filters = (
+        Question.status == "validated",
+        Question.source == "bank",
+        Question.question_type == kind,
+        Question.question_id.not_in(used or {0}),
+        runnable_in_sandbox(),
+    )
+
+    def query_scope(concept_ids=None):
+        tag_filter = [
+            QuestionConcept.question_id == Question.question_id,
+            QuestionConcept.confirmed.is_(True),
+        ]
+        if concept_ids is not None:
+            if not concept_ids:
+                return []
+            tag_filter.append(QuestionConcept.concept_id.in_(concept_ids))
+        return list(db.scalars(select(Question).where(*base_filters, exists().where(*tag_filter))))
+
+    scopes = [
+        ("exact_concept", {concept_id}),
+        ("related_concept", _related_concept_ids(db, concept_id)),
+        ("bank_pool", None),
+    ]
+    for scope_name, concept_ids in scopes:
+        row = _pick_fallback_row(query_scope(concept_ids), low, high, level)
+        if row is not None:
+            loaded = repo.get_detail(row.question_id)
+            if loaded is not None:
+                return {
+                    "question": loaded,
+                    "origin": "bank",
+                    "fallback_reason": "ai_unavailable",
+                    "fallback_scope": scope_name,
+                }
+    return None
 
 
 def _staging_question(db, item, concept, learner_id, locale):
@@ -497,6 +539,7 @@ def _serve(repo, session, attempts, llm, runner, *, seq_no=None):
                      getattr(exc, "excerpt", None) or str(exc)[:120])
             item = None
     origin = "ai" if item and item.get("_origin") == "ai" else "bank"
+    fallback_scope = None
     if origin == "ai":
         question, question_snapshot = _staging_question(
             repo.db, item, concept, session.learner_id, session.locale or "vi",
@@ -507,6 +550,7 @@ def _serve(repo, session, attempts, llm, runner, *, seq_no=None):
         if item is None:
             raise AppError(503, "ai_practice_unavailable",
                            "No AI or reviewed bank question is available for this selection.")
+        fallback_scope = item.get("fallback_scope")
         question = item["question"]
         question_snapshot = capture_question(repo, question)
         question_snapshot["source"] = "bank"
@@ -520,6 +564,7 @@ def _serve(repo, session, attempts, llm, runner, *, seq_no=None):
         "seq_no": seq,
         "is_fallback": origin != "ai",
         "fallback_reason": fallback_reason,
+        "fallback_scope": fallback_scope,
         "selected_concept_ids": [concept.concept_id],
     }
     attempt = _persist(repo, session, question, question_snapshot, seq, decision)
