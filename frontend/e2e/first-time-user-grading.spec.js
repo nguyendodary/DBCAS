@@ -31,7 +31,6 @@ test('practice: learner source selection, resume, help, bilingual draft and sand
   const state = await start(page, 'bank', 3)
   await page.getByRole('radio').first().check()
   const option = await page.getByRole('radio').first().inputValue()
-  await page.getByRole('button', { name: vi.exam.saveDraft, exact: true }).click()
   await expect(page.getByText(vi.exam.draftSaved, { exact: true })).toBeVisible()
   await page.getByRole('button', { name: vi.help.label, exact: true }).click()
   await expect(page.getByRole('dialog')).toBeVisible()

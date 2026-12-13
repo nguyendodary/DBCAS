@@ -160,13 +160,15 @@ def paper_metadata(db, session_id, learner) -> PaperMetadata:
     )
 
 
-def paper_question(db, session_id, seq_no, learner) -> PaperQuestionView:
+def paper_question(
+    db, session_id, seq_no, learner, *, display_locale: str | None = None
+) -> PaperQuestionView:
     """Sanitized content for one seq; records first_opened_at on first open."""
     repo, session = _fixed_session(db, session_id, learner)
     _active(repo, session)
     attempt = _attempt(repo, session, seq_no)
     question = _snapshot(repo, attempt)
-    view = question_view(attempt, session.locale or "en")
+    view = question_view(attempt, display_locale or session.locale or "en")
     now, remaining = _clock(repo, session)
     options = [
         PaperOption(option_id=o.option_id, option_label=o.option_label,

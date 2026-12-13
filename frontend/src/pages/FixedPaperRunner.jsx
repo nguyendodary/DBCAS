@@ -35,7 +35,7 @@ const codeOf = (error) => error?.response?.data?.error?.code
 const isExpired = (error) => codeOf(error) === 'session_expired'
 
 export default function FixedPaperRunner({ sessionId, initialState }) {
-  useLocale()
+  const { locale } = useLocale()
   const navigate = useNavigate()
   const [paper, setPaper] = useState(null)
   const [question, setQuestion] = useState(null)
@@ -53,12 +53,17 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
   const [runResult, setRunResult] = useState(null)
   const [running, setRunning] = useState(false)
   const [retry, setRetry] = useState(0)
+  const [displayError, setDisplayError] = useState(false)
+  const [displayRetry, setDisplayRetry] = useState(0)
 
   const clock = useRef(null)
   const expired = useRef(false)
   const submittingRef = useRef(false)
   const navigationToken = useRef(0)
   const currentSeqRef = useRef(null)
+  const sessionLocale = initialState?.locale || 'en'
+  const localeRef = useRef(locale)
+  localeRef.current = locale
 
   const tabLeave = useTabLeaveGuard({
     sessionId,
@@ -152,16 +157,22 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
       }
       try {
         if (token !== navigationToken.current) return
-        const { data } = await api.get(`/sessions/${sessionId}/paper/${seq}`)
+        const activeLocale = localeRef.current
+        const url = `/sessions/${sessionId}/paper/${seq}`
+        const { data } =
+          activeLocale === sessionLocale
+            ? await api.get(url)
+            : await api.get(url, { params: { display_locale: activeLocale } })
         if (token !== navigationToken.current) return
         currentSeqRef.current = seq
         setCurrentSeq(seq)
-        setQuestion(data)
+        setQuestion({ ...data, _displayLocale: activeLocale })
         hydrate(data)
         setFlagState({ flagged: data.flagged, revision: data.flag_revision ?? 0 })
         setFlagError(null)
         setFlagNotice(null)
         setRunResult(null)
+        setDisplayError(false)
         patchQuestion(seq, {
           opened: true,
           flagged: data.flagged,
@@ -176,7 +187,7 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
         setError(apiMessage(cause, message('paper.loadError')))
       }
     },
-    [sessionId, flushDraft, hydrate, patchQuestion, acceptClock, leaveOnExpiry],
+    [sessionId, sessionLocale, flushDraft, hydrate, patchQuestion, acceptClock, leaveOnExpiry],
   )
 
   // Resume: paper metadata supplies last_opened_seq and the authoritative
@@ -220,6 +231,39 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
   useEffect(() => {
     if (saveError?.translationKey === 'errors.session_expired') leaveOnExpiry()
   }, [saveError, leaveOnExpiry])
+
+  const activeSeq = question?.seq_no
+  const shownLocale = question?._displayLocale || sessionLocale
+  useEffect(() => {
+    setDisplayError(false)
+    if (!activeSeq || locale === shownLocale) return undefined
+    let active = true
+    api
+      .get(`/sessions/${sessionId}/paper/${activeSeq}`, {
+        params: { display_locale: locale },
+      })
+      .then(({ data }) => {
+        if (!active || currentSeqRef.current !== activeSeq) return
+        setQuestion((previous) =>
+          previous?.seq_no === activeSeq
+            ? {
+                ...previous,
+                content_locale: data.content_locale,
+                prompt: data.prompt,
+                options: data.options,
+                schema_sql: data.schema_sql,
+                _displayLocale: locale,
+              }
+            : previous,
+        )
+      })
+      .catch(() => {
+        if (active) setDisplayError(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [sessionId, activeSeq, shownLocale, locale, displayRetry])
 
   useEffect(() => {
     const onVisible = () => {
@@ -488,7 +532,7 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
             </div>
             <button
               type="button"
-              className="finish-button"
+              className="submit-button finish-button"
               disabled={submitting || ended}
               onClick={requestFinish}
             >
@@ -507,7 +551,6 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
             onJump={openSeq}
             disabled={submitting}
           />
-          <p className="sidebar-note">{t('exam.sectionNote')}</p>
         </aside>
 
         <section className="question-panel" aria-labelledby="paper-question-number">
@@ -588,6 +631,18 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
           <div
             className={`question-content${question.question_type === 'sql' ? ' sql-brief' : ''}`}
           >
+            {displayError && (
+              <p role="status" className="text-xs text-amber-300">
+                {t('authoring.languageLoadError')}{' '}
+                <button
+                  type="button"
+                  className="underline"
+                  onClick={() => setDisplayRetry((value) => value + 1)}
+                >
+                  {t('common.retry')}
+                </button>
+              </p>
+            )}
             <QuestionPrompt
               className={question.question_type === 'sql' ? 'sql-prompt' : ''}
               lang={question.content_locale || 'en'}
@@ -763,15 +818,6 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
               >
                 <Icon name="arrowLeft" className="icon" />
                 {t('paper.previous')}
-              </button>
-              <button
-                type="button"
-                className="action-button"
-                disabled={saveStatus === 'saving' || submitting}
-                onClick={() => flushDraft().catch(() => {})}
-              >
-                <Icon name="save" className="icon" />
-                {t('exam.saveDraft')}
               </button>
               <button
                 type="button"

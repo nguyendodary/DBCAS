@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import api, { SERVER_SLOW_EVENT } from '../api'
+import api, { SERVER_SLOW_EVENT, apiMessage } from '../api'
+import { resolveMessage } from '../i18n'
 
 const original = api.defaults.adapter
 
@@ -95,4 +96,28 @@ it('clears the cold-start notice when the last request fails without an answer',
   } finally {
     notices.stop()
   }
+})
+
+it('explains gateway 502/504 and timeout errors while starting, and network errors when awake', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2032-01-01T00:00:00Z'))
+  expect(resolveMessage(apiMessage({ response: { status: 502 }, isAxiosError: true }))).toContain(
+    'demo server is still starting up',
+  )
+  expect(resolveMessage(apiMessage({ code: 'ECONNABORTED', isAxiosError: true }))).toContain(
+    'demo server is still starting up',
+  )
+
+  api.defaults.adapter = async (config) => ({
+    status: 200,
+    data: {},
+    headers: {},
+    config,
+    statusText: '',
+  })
+  await api.get('/ping')
+
+  expect(resolveMessage(apiMessage({ response: { status: 504 }, isAxiosError: true }))).toContain(
+    'Cannot connect to DBCAS',
+  )
 })

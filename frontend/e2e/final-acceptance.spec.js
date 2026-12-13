@@ -187,7 +187,6 @@ test('final acceptance: single, multiple and comprehensive skills, resume, retri
         const option = original.options.find((o) => o.is_correct)
         if (count === 3 && i === 2) {
           await page.locator(`input[value="${option.option_id}"]`).locator('..').click()
-          await page.getByRole('button', { name: 'Save draft', exact: true }).click()
           await expect
             .poll(
               async () =>

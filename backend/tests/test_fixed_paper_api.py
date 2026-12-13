@@ -281,3 +281,42 @@ def test_legacy_sessions_are_unaffected(client, db_session):
 
     finished = complete(client, db_session, learner, state)
     assert finished["status"] == "completed"
+
+
+def test_paper_question_respects_display_locale_and_preserves_draft_and_open_time(client, db_session):
+    _, learner, concepts = fixture(db_session)
+    start_resp = client.post(
+        "/api/v1/practice/start",
+        headers={**headers(learner), "Accept-Language": "vi"},
+        json=_fixed_payload(concepts),
+    )
+    assert start_resp.status_code == 200, start_resp.text
+    sid = start_resp.json()["session_id"]
+    auth = headers(learner)
+    meta = _meta(client, sid, auth)
+    mcq_seq = _seq_of_type(meta, "mcq")
+
+    opened_vi = client.get(f"/api/v1/sessions/{sid}/paper/{mcq_seq}", headers=auth)
+    assert opened_vi.status_code == 200
+    body_vi = opened_vi.json()
+    assert body_vi["content_locale"] == "vi"
+    assert "Yêu cầu nghiệp vụ:" in body_vi["prompt"]
+
+    snapshot = _attempt(db_session, sid, mcq_seq).question_snapshot
+    saved = _save(client, sid, auth, mcq_seq, 1, _answer(snapshot, correct=True))
+    assert saved.status_code == 200
+
+    switched_en = client.get(
+        f"/api/v1/sessions/{sid}/paper/{mcq_seq}",
+        params={"display_locale": "en"},
+        headers=auth,
+    )
+    assert switched_en.status_code == 200
+    body_en = switched_en.json()
+    assert body_en["content_locale"] == "en"
+    assert "Business requirement:" in body_en["prompt"]
+    assert "Yêu cầu nghiệp vụ:" not in body_en["prompt"]
+    assert body_en["first_opened_at"] == body_vi["first_opened_at"]
+    assert body_en["draft_revision"] == 1
+    assert body_en["answered"] is True
+    assert [o["option_id"] for o in body_en["options"]] == [o["option_id"] for o in body_vi["options"]]

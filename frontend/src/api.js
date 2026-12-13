@@ -87,7 +87,8 @@ let slow = false
 let lastAnswerAt = 0
 
 function mayBeAsleep() {
-  return !lastAnswerAt || Date.now() - lastAnswerAt > AWAKE_MS
+  const now = Date.now()
+  return !lastAnswerAt || now < lastAnswerAt || now - lastAnswerAt > AWAKE_MS
 }
 
 function announceSlow(value) {
@@ -98,6 +99,9 @@ function announceSlow(value) {
 }
 
 function requestStarted(config) {
+  // Cold starts on the free demo host take ~1-2 minutes; give sign-in/up more headroom.
+  if (config.timeout === 60_000 && /^\/auth\/(login|register)$/.test(config.url || ''))
+    config.timeout = 90_000
   openRequests += 1
   if (!slowTimer) slowTimer = setTimeout(() => announceSlow(mayBeAsleep()), SLOW_MS)
   return config
@@ -168,6 +172,11 @@ export function apiMessage(err, fallback) {
   const code = err?.response?.data?.error?.code
   if (typeof code === 'string' && Object.hasOwn(resources.en.translation.errors, code))
     return message(`errors.${code}`)
+  const status = err?.response?.status
+  if (!code && [502, 504].includes(status))
+    return message(mayBeAsleep() ? 'errors.server_starting' : 'errors.network')
+  if (!err?.response && err?.code === 'ECONNABORTED' && (err?.isAxiosError ?? true))
+    return message(mayBeAsleep() ? 'errors.server_starting' : 'errors.network')
   if (!err?.response && (err?.isAxiosError || err?.code === 'ERR_NETWORK'))
     return message('errors.network')
   // Never echo arbitrary provider/proxy/server exception text to the UI.

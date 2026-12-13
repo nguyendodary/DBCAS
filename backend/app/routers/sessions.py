@@ -136,9 +136,17 @@ def report_paper_tab_leave(session_id: int, payload: PaperTabLeaveRequest,
 
 
 @router.get("/{session_id}/paper/{seq_no}", response_model=PaperQuestionView)
-def get_paper_question(session_id: int, seq_no: int, learner: Account = LearnerOnly, db: Session = Depends(get_db)):
+def get_paper_question(
+    session_id: int,
+    seq_no: int,
+    learner: Account = LearnerOnly,
+    db: Session = Depends(get_db),
+    display_locale: Literal["en", "vi"] | None = None,
+):
     """FIXED only: sanitized question and saved draft; records the first open."""
-    return fixed_paper.paper_question(db, session_id, seq_no, learner)
+    return fixed_paper.paper_question(
+        db, session_id, seq_no, learner, display_locale=display_locale
+    )
 
 
 @router.put("/{session_id}/paper/{seq_no}/draft", response_model=PaperDraftResult)
