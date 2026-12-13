@@ -556,7 +556,7 @@ export default function DashboardPage() {
                           <h4>
                             {g.priority}. {g.concept_name}
                           </h4>
-                          <span className={`lp-badge ${g.ready ? 'cyan' : 'rose'}`}>
+                          <span className="lp-badge rose">
                             {t('guidance.shortfall', { value: number(g.shortfall) })}
                           </span>
                           <p>{guidanceReason(g)}</p>

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { vi } from 'vitest'
@@ -229,9 +229,9 @@ describe('DashboardPage', () => {
     // target benchmark shown as the second dataset.
     expect(chart.datasets[0].data).toEqual([0, 100])
     expect(chart.datasets[1].data).toEqual([60, 60])
-    expect(chart.datasets[0].backgroundColor).toHaveLength(2)
-    expect(new Set(chart.datasets[0].backgroundColor).size).toBe(2)
+    expect(chart.datasets[0].backgroundColor).toMatch(/^rgba\(/)
     expect(chart.datasets[1].backgroundColor).toMatch(/^rgba\(/)
+    expect(chart.datasets[0].backgroundColor).not.toBe(chart.datasets[1].backgroundColor)
     expect(screen.getAllByTestId('bar')).toHaveLength(2)
     expect(screen.getByText('0.00%')).toBeInTheDocument()
     expect(screen.getByText('100.00%')).toBeInTheDocument()
@@ -454,6 +454,7 @@ describe('DashboardPage', () => {
     const data = JSON.parse(screen.getAllByTestId('bar')[1].dataset.payload)
     expect(data.labels).toEqual(['API category'])
     expect(data.datasets[0].data).toEqual([37.25])
+    expect(typeof data.datasets[0].backgroundColor).toBe('string')
     expect(data.datasets[1].data).toEqual([null])
   })
 
@@ -472,5 +473,9 @@ describe('DashboardPage', () => {
     await screen.findByText('Next to study')
     expect(screen.getByText('Next to study').parentElement).toHaveTextContent('Highest priority')
     expect(screen.getByText('Prerequisite preparation needed')).toBeInTheDocument()
+    const roadmap = screen.getByRole('region', { name: 'What to study next' })
+    const badges = within(roadmap).getAllByText(/pts below target/)
+    expect(badges).toHaveLength(2)
+    badges.forEach((badge) => expect(badge).toHaveClass('lp-badge', 'rose'))
   })
 })
