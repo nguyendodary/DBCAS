@@ -22,6 +22,15 @@ CASES = (
     ("giá trị đúng ngưỡng và mảng rỗng", [19.99, 20, 20.01, 49.99, 50, None], ["a", "A", "ab", "b", "b", "rates"]),
     ("thứ tự đầu vào và các giá trị hòa", [30, 10, 30, None, 10, -10], ["beta", "alpha", "beta", None, "rate", "rates"]),
 )
+CASE_LABELS_EN = (
+    "comparison boundaries and missing values",
+    "negative rounding and whitespace",
+    "duplicate rows, labels and groups",
+    "Unicode and quoted identifiers",
+    "groups missing amounts and JSON keys",
+    "exact threshold values and empty arrays",
+    "input ordering and tied values",
+)
 
 # Seven different group cardinalities make the worked results distinct even
 # for rules that only inspect a flag, key or supplied operational snapshot.
@@ -152,6 +161,66 @@ def _rubric(feature):
                 (0, 1.01, 2.51, 4.01), (1, 2.5, 4, 5), criteria)]
 
 
+def _rubric_en(feature):
+    criteria = (
+        "Does not explain the rule accurately or fails to derive results consistent with the data.",
+        f"Identifies part of the {feature} rule, but the output or edge-case handling contains significant errors.",
+        "Applies the rule correctly for most results, missing an explanation of one step or a NULL/boundary case.",
+        f"Accurately explains the {feature} rule, step-by-step query evaluation, main and edge results, and any snapshot assumptions.",
+    )
+    return {
+        name: {"label": name, "criteria": text}
+        for name, text in zip(("Incomplete", "Partial", "Mostly Complete", "Complete"), criteria)
+    }
+
+
+def _english_translation(code, recipe, band, variant, query, datasets, main, edge, kind, options):
+    scope_en = (
+        "Keep each row and return id, grp, value ordered by id ascending."
+        if band == "EASY"
+        else "Group by grp and value, count frequency with COUNT(*), and order by grp then value COLLATE C NULLS LAST."
+        if band == "MEDIUM"
+        else "Group by grp, value to count frequency, compute DENSE_RANK by frequency descending within each grp, "
+             "and return grp, value, frequency, frequency_rank ordered by grp, frequency descending, value COLLATE C NULLS LAST."
+    )
+    transform_en = f"Business requirement: {recipe.context_en}. Rule: {recipe.explanation_en}"
+    data_en = f"Fixed PostgreSQL data ({CASE_LABELS_EN[variant]}):\n{datasets[0]['setup_sql']}"
+    sample_en = (
+        f"{recipe.explanation_en}\nThe per-row expression is {recipe.expression}. {scope_en}\n"
+        f"Query:\n{query}\nMain result: {_grid(main)}\n"
+        f"Edge data: {datasets[1]['setup_sql']}\nEdge result: {_grid(edge)}. "
+        "If GROUP BY is present, NULL values in value still form a group and COUNT(*) includes NULL rows. "
+        "Row order is governed by ORDER BY and does not depend on INSERT order."
+    )
+    if kind == "mcq":
+        prompt_en = (
+            f"{transform_en}\n{data_en}\nWhich result table does the following query return?\n{query}\n"
+            "Choose the complete matching table, including NULLs and duplicate counts."
+        )
+    elif kind == "sql":
+        prompt_en = (
+            f"{transform_en}\n{data_en}\n"
+            f"Write a read-only SELECT that computes value as ({recipe.expression})::text. "
+            f"{scope_en} Do not modify data or read server catalogs."
+        )
+    else:
+        prompt_en = (
+            f"{transform_en}\n{data_en}\nAnalyze the query:\n{query}\n"
+            "Explain the rule, step-by-step evaluation, complete output, and NULL/boundary handling. "
+            f"Compare against the edge dataset:\n{datasets[1]['setup_sql']}\n"
+            "State model assumptions when the question uses a snapshot."
+        )
+    translation = {"locale": "en", "prompt": prompt_en, "explanation": sample_en}
+    if kind == "mcq":
+        translation["option_texts"] = {
+            o["option_label"]: o["option_text"].replace('"giá trị khác"', '"other value"')
+            for o in options
+        }
+    elif kind == "essay":
+        translation["rubrics"] = _rubric_en(code)
+    return translation
+
+
 @lru_cache(maxsize=1)
 def template_pack():
     results = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
@@ -193,6 +262,11 @@ def template_pack():
                 q["options"] = _choices(main, (variant + list(DIFFICULTY_LEVELS).index(band)) % 4)
             else:
                 q.update(reference_answer=sample, rubrics=_rubric(code))
+            q["translations"] = [
+                _english_translation(
+                    code, recipe, band, variant, query, datasets, main, edge, kind, q.get("options", ())
+                )
+            ]
             questions.append(q)
     return {"version": "case-v2", "concepts": [], "clos": [], "dependencies": {}, "assessments": [], "questions": questions}
 

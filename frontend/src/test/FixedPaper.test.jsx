@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import api from '../api'
+import { setLocale } from '../i18n'
 import ExamPage from '../pages/ExamPage'
 
 vi.mock('../api', async (importOriginal) => ({
@@ -123,9 +124,10 @@ beforeEach(() => {
   })
 })
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  await act(() => setLocale('en'))
 })
 
 it('renders every question state in the palette and jumps freely by seq', async () => {
@@ -394,4 +396,66 @@ it('routes to results when a draft save loses the race against expiry', async ()
   fireEvent.click(screen.getByRole('radio', { name: 'A: First option' }))
   await waitFor(() => expect(screen.getByText('RESULTS MARKER')).toBeInTheDocument())
   expect(api.post).toHaveBeenCalledWith('/sessions/42/paper/submit', {})
+})
+
+it('refetches localized question content on language switch without discarding draft or flag', async () => {
+  api.get.mockImplementation((url, config) => {
+    if (url === '/sessions/42') return Promise.resolve({ data: state({ locale: 'en' }) })
+    if (url === '/sessions/42/paper') return Promise.resolve({ data: metadata() })
+    if (url === '/sessions/42/paper/1') {
+      const display = config?.params?.display_locale || 'en'
+      return Promise.resolve({
+        data:
+          display === 'vi'
+            ? question(1, {
+                content_locale: 'vi',
+                prompt: 'Câu hỏi tiếng Việt 1',
+                options: [
+                  { option_id: 10, option_label: 'A', option_text: 'Lựa chọn đầu tiên' },
+                  { option_id: 11, option_label: 'B', option_text: 'Lựa chọn thứ hai' },
+                ],
+              })
+            : question(1),
+      })
+    }
+    return Promise.reject(new Error(`Unexpected GET ${url}`))
+  })
+  mount()
+  await userEvent.click(await screen.findByRole('radio', { name: 'A: First option' }))
+  await act(() => setLocale('vi'))
+  expect(await screen.findByText('Câu hỏi tiếng Việt 1')).toBeInTheDocument()
+  expect(api.get).toHaveBeenCalledWith('/sessions/42/paper/1', {
+    params: { display_locale: 'vi' },
+  })
+  expect(screen.getByRole('radio', { name: 'A: Lựa chọn đầu tiên' })).toBeChecked()
+  await act(() => setLocale('en'))
+  expect(await screen.findByText('Question text 1')).toBeInTheDocument()
+  expect(screen.getByRole('radio', { name: 'A: First option' })).toBeChecked()
+})
+
+it('keeps the active question and draft when a display-locale reload fails and retries', async () => {
+  let failVi = true
+  api.get.mockImplementation((url, config) => {
+    if (url === '/sessions/42') return Promise.resolve({ data: state({ locale: 'en' }) })
+    if (url === '/sessions/42/paper') return Promise.resolve({ data: metadata() })
+    if (url === '/sessions/42/paper/1') {
+      if (config?.params?.display_locale === 'vi') {
+        if (failVi) return Promise.reject(new Error('offline'))
+        return Promise.resolve({
+          data: question(1, { content_locale: 'vi', prompt: 'Bản dịch tiếng Việt' }),
+        })
+      }
+      return Promise.resolve({ data: question(1) })
+    }
+    return Promise.reject(new Error(`Unexpected GET ${url}`))
+  })
+  mount()
+  await userEvent.click(await screen.findByRole('radio', { name: 'A: First option' }))
+  await act(() => setLocale('vi'))
+  expect(await screen.findByText(/Không tải được ngôn ngữ đã chọn/)).toBeInTheDocument()
+  expect(screen.getByText('Question text 1')).toBeInTheDocument()
+  expect(screen.getByRole('radio', { name: 'A: First option' })).toBeChecked()
+  failVi = false
+  await userEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
+  expect(await screen.findByText('Bản dịch tiếng Việt')).toBeInTheDocument()
 })
