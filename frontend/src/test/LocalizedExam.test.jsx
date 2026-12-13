@@ -63,12 +63,14 @@ it('keeps the selected MCQ and authoritative timer when requesting reviewed cont
   expect(screen.getByText('Original question')).toBeInTheDocument()
   expect(screen.getByLabelText('Thời gian còn lại')).toHaveTextContent(/59:5\d|60:00/)
   expect(api.get).toHaveBeenCalledTimes(2)
-  await userEvent.click(screen.getByRole('button', { name: 'Lưu bản nháp' }))
-  expect(api.put).toHaveBeenCalledWith('/sessions/42/draft', {
-    question_id: 1,
-    selected_option_id: 11,
-    revision: 1,
-  })
+  expect(screen.queryByRole('button', { name: 'Lưu bản nháp' })).not.toBeInTheDocument()
+  await waitFor(() =>
+    expect(api.put).toHaveBeenCalledWith('/sessions/42/draft', {
+      question_id: 1,
+      selected_option_id: 11,
+      revision: 1,
+    }),
+  )
   expect(api.post).not.toHaveBeenCalled()
 })
 it.each(['sql', 'essay'])('retains the unsaved %s text across language switches', async (type) => {
@@ -83,12 +85,14 @@ it.each(['sql', 'essay'])('retains the unsaved %s text across language switches'
   expect(screen.getByRole('textbox')).toBe(editor)
   expect(editor).toHaveValue(answer)
   expect(screen.getByRole('button', { name: 'Nộp câu này' })).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Lưu bản nháp' }))
-  expect(api.put).toHaveBeenCalledWith('/sessions/42/draft', {
-    question_id: 1,
-    revision: 1,
-    [type === 'sql' ? 'sql_answer' : 'essay_answer']: answer,
-  })
+  expect(screen.queryByRole('button', { name: 'Lưu bản nháp' })).not.toBeInTheDocument()
+  await waitFor(() =>
+    expect(api.put).toHaveBeenCalledWith('/sessions/42/draft', {
+      question_id: 1,
+      revision: 1,
+      [type === 'sql' ? 'sql_answer' : 'essay_answer']: answer,
+    }),
+  )
   expect(api.get).toHaveBeenCalledTimes(2)
 })
 it('keeps Vietnamese fallback question text and answer state when the UI switches to English', async () => {

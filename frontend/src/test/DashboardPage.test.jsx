@@ -206,10 +206,8 @@ describe('DashboardPage', () => {
     await waitFor(conceptChartData)
     expect(view.container.querySelector('.hero-stat-value .cyan')).toHaveTextContent('59%')
     expect(screen.getByText('Selected assessment score')).toBeVisible()
-    expect(screen.getAllByRole('link', { name: 'Start an assessment' })[0]).toHaveAttribute(
-      'href',
-      '/assessments',
-    )
+    expect(screen.queryByRole('link', { name: 'Start an assessment' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Cumulative competency' })).not.toBeInTheDocument()
   })
 
   it('shows a loading state while sessions are fetched', () => {

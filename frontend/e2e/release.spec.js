@@ -243,7 +243,6 @@ test('learner completes bank practice, drafts, recovery and evidence', async ({
       await page.getByLabel('Your answer', { exact: true }).fill(key.reference_answer)
       await checkBothThemes(page, 'exam-essay')
     }
-    await page.getByRole('button', { name: 'Save draft', exact: true }).click()
     await expect(page.getByText('Draft saved', { exact: true })).toBeVisible()
     if (index === 0 || q.question_type !== 'mcq') {
       await page.reload()
@@ -379,7 +378,6 @@ test('server timeout submits the saved draft once and refresh shows final state'
   await expect(page).toHaveURL(/\/exam\/\d+$/)
   const sid = Number(page.url().split('/').at(-1))
   await page.getByRole('radio').first().locator('..').click()
-  await page.getByRole('button', { name: 'Save draft', exact: true }).click()
   await expect(page.getByText('Draft saved', { exact: true })).toBeVisible()
   await request(page, `/__test/sessions/${sid}/deadline?seconds=2`, { method: 'POST' })
   await page.reload()
@@ -1051,26 +1049,26 @@ test('exam action controls are never painted faded while they stay enabled', asy
   await beginPractice(page, 'bank', 13)
   await expect(page).toHaveURL(/\/exam\/\d+$/)
   const sid = Number(page.url().split('/').at(-1))
-  const saveDraft = page.locator('.right-actions .action-button').nth(1)
-  await expect(saveDraft).toBeVisible()
+  const actionButton = page.locator('.right-actions .reset-button')
+  await expect(actionButton).toBeVisible()
 
-  // Draft autosave disables this button while the PUT is in flight and enables
-  // it again afterwards. Hold that real request so the in-flight state is
+  // Submitting disables action controls while the POST is in flight and enables
+  // them again afterwards. Hold that real request so the in-flight state is
   // deterministic, then release it and sample every frame of the return to
   // enabled. WCAG 2.2 SC 1.4.3 applies to controls the learner can still
   // operate, so an enabled button must never be painted semi-transparent.
-  let releaseDraft
-  const draftGate = new Promise((resolve) => {
-    releaseDraft = resolve
+  let releaseSubmit
+  const submitGate = new Promise((resolve) => {
+    releaseSubmit = resolve
   })
-  const draftRoute = '**/api/v1/sessions/*/draft'
-  await page.route(draftRoute, async (route) => {
-    await draftGate
+  const submitRoute = '**/api/v1/sessions/*/submit'
+  await page.route(submitRoute, async (route) => {
+    await submitGate
     await route.continue()
   })
   try {
     await page.evaluate(() => {
-      const node = document.querySelectorAll('.right-actions .action-button')[1]
+      const node = document.querySelector('.right-actions .reset-button')
       window.__actionSamples = []
       const sample = () => {
         const css = getComputedStyle(node)
@@ -1093,16 +1091,18 @@ test('exam action controls are never painted faded while they stay enabled', asy
       await page.getByLabel('Your query', { exact: true }).fill('SELECT 1 AS value')
     else await page.locator('#essay-answer').fill('Draft contrast probe answer.')
 
-    await expect(saveDraft, 'the draft save disables while the PUT is in flight').toBeDisabled()
+    await expect(page.locator('.save-status')).toHaveText('Draft saved')
+    await page.getByRole('button', { name: 'Submit answer & continue', exact: true }).click()
+
+    await expect(actionButton, 'the reset button disables while submit is in flight').toBeDisabled()
     expect(
-      await saveDraft.evaluate((node) => Number(getComputedStyle(node).opacity)),
+      await actionButton.evaluate((node) => Number(getComputedStyle(node).opacity)),
       'disabled actions stay visually distinct',
     ).toBeLessThan(1)
 
-    releaseDraft()
-    await expect(page.locator('.save-status')).toHaveText('Draft saved')
+    releaseSubmit()
     await expect
-      .poll(() => saveDraft.evaluate((node) => Number(getComputedStyle(node).opacity)))
+      .poll(() => actionButton.evaluate((node) => Number(getComputedStyle(node).opacity)))
       .toBe(1)
     await page.evaluate(() => cancelAnimationFrame(window.__actionFrame))
     const samples = await page.evaluate(() => window.__actionSamples)
@@ -1122,7 +1122,7 @@ test('exam action controls are never painted faded while they stay enabled', asy
       'enabled action text contrast',
     ).toBeGreaterThanOrEqual(4.5)
   } finally {
-    releaseDraft()
-    await page.unroute(draftRoute)
+    releaseSubmit()
+    await page.unroute(submitRoute)
   }
 })

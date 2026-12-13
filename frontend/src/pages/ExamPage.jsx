@@ -606,8 +606,6 @@ function ExamWorkspace({ sessionId, initialState }) {
               <strong className="section-points">{t(`exam.type_${type}`)}</strong>
             </div>
           ))}
-
-          <p className="sidebar-note">{t('exam.sectionNote')}</p>
         </aside>
 
         <section
@@ -1002,15 +1000,6 @@ function ExamWorkspace({ sessionId, initialState }) {
                     >
                       <Icon name="reset" className="icon" />
                       {t('exam.resetAnswer')}
-                    </button>
-                    <button
-                      type="button"
-                      className="action-button"
-                      disabled={saveStatus === 'saving' || submitting || finishing}
-                      onClick={() => flushDraft().catch(() => {})}
-                    >
-                      <Icon name="save" className="icon" />
-                      {t('exam.saveDraft')}
                     </button>
                     {q.question_type !== 'sql' && (
                       <button

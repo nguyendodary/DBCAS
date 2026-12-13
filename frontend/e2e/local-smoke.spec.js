@@ -108,7 +108,7 @@ test('local Admin and Learner complete grading, publication and competency with 
         const answer = key.options.find((option) => option.is_correct)
         await learner.locator(`input[type=radio][value="${answer.option_id}"]`).check()
         if (index === 0) {
-          await learner.getByRole('button', { name: text.exam.saveDraft, exact: true }).click()
+          await expect(learner.locator('.save-status')).toHaveText(text.exam.draftSaved)
           await expect
             .poll(
               async () =>

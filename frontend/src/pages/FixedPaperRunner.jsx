@@ -488,7 +488,7 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
             </div>
             <button
               type="button"
-              className="finish-button"
+              className="submit-button finish-button"
               disabled={submitting || ended}
               onClick={requestFinish}
             >
@@ -507,7 +507,6 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
             onJump={openSeq}
             disabled={submitting}
           />
-          <p className="sidebar-note">{t('exam.sectionNote')}</p>
         </aside>
 
         <section className="question-panel" aria-labelledby="paper-question-number">
@@ -763,15 +762,6 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
               >
                 <Icon name="arrowLeft" className="icon" />
                 {t('paper.previous')}
-              </button>
-              <button
-                type="button"
-                className="action-button"
-                disabled={saveStatus === 'saving' || submitting}
-                onClick={() => flushDraft().catch(() => {})}
-              >
-                <Icon name="save" className="icon" />
-                {t('exam.saveDraft')}
               </button>
               <button
                 type="button"

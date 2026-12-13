@@ -158,6 +158,14 @@ it('renders every question state in the palette and jumps freely by seq', async 
   expect(screen.getByText('Question text 3')).toBeInTheDocument()
   expect(api.get).toHaveBeenCalledWith('/sessions/42/paper/3')
   expect(screen.queryByRole('button', { name: 'Submit answer & continue' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument()
+  expect(
+    screen.queryByText('Only saved answers are included in the submission.'),
+  ).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Submit final answers' })).toHaveClass(
+    'submit-button',
+    'finish-button',
+  )
 })
 
 it('toggles a flag with its revision and mirrors it in the palette', async () => {
