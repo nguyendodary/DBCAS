@@ -99,8 +99,11 @@ function announceSlow(value) {
 }
 
 function requestStarted(config) {
-  // Cold starts on the free demo host take ~1-2 minutes; give sign-in/up more headroom.
-  if (config.timeout === 60_000 && /^\/auth\/(login|register)$/.test(config.url || ''))
+  // Cold starts on the free demo host take ~1-2 minutes; give auth and OAuth more headroom.
+  if (
+    config.timeout === 60_000 &&
+    /^\/auth\/(login|register|oauth\/(providers|complete))$/.test(config.url || '')
+  )
     config.timeout = 90_000
   openRequests += 1
   if (!slowTimer) slowTimer = setTimeout(() => announceSlow(mayBeAsleep()), SLOW_MS)

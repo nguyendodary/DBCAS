@@ -62,6 +62,21 @@ services:
         sync: false
       - key: EVALUATION_LLM_TIMEOUT_SECONDS
         value: '45'
+      # Social sign-in (Google + GitHub OAuth 2.0). Secrets stay in the Render
+      # dashboard (sync: false); callbacks resolve through the static site
+      # /api/* rewrite so OAuth state and handoff cookies remain same-site.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        value: https://dbcas-demo.onrender.com/api/v1/auth/oauth/google/callback
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_REDIRECT_URI
+        value: https://dbcas-demo.onrender.com/api/v1/auth/oauth/github/callback
   - type: web
     name: dbcas-demo
     runtime: static

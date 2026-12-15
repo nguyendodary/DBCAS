@@ -15,6 +15,7 @@ servers, no public demo passwords, no Mailpit). Production remains on HOLD
 | App database | Neon Free, PostgreSQL 17, AWS Singapore | Persistent; `DATABASE_URL` is entered in the Render dashboard only |
 | Password-reset mail | Optional SMTP relay on port 2525 | Render free blocks outbound 25/465/587. With no `SMTP_HOST` the reset endpoint answers 503 (`password_reset_unavailable`); it never pretends a mail was sent |
 | AI provider | OpenAI-compatible endpoint from `render.yaml` (`LLM_BASE_URL`, `LLM_MODEL`) | `LLM_API_KEY` is set only in the Render dashboard; without it the API uses the deterministic template/rules fallbacks, as in the local demo |
+| Social sign-in | Google + GitHub OAuth 2.0 | `GOOGLE_CLIENT_ID`/`SECRET` and `GITHUB_CLIENT_ID`/`SECRET` are set in the Render dashboard; callbacks in `render.yaml` target `https://dbcas-demo.onrender.com/api/v1/auth/oauth/{provider}/callback` |
 | Free/Pro | `FREE_PRO_ENABLED: 'true'` on `deploy/render-free` | Plans and the AI cost report need migrations 090-092 on Neon; payment is simulated |
 
 Verified locally at the Render free limits (`--memory 512m --cpus 0.1`):

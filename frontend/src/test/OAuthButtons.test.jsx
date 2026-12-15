@@ -69,3 +69,19 @@ it('shows safe controls during loading and after unavailable or incomplete metad
   )
   expect(screen.queryByRole('link')).not.toBeInTheDocument()
 })
+
+it('refreshes OAuth providers automatically after cold-start recovery', async () => {
+  await setLocale('en')
+  api.get.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({
+    data: { providers: ['google', 'github'].map((name) => ({ name, configured: true })) },
+  })
+  render(<OAuthButtons />)
+  const googleBtn = await screen.findByRole('button', { name: 'Continue with Google' })
+  await userEvent.click(googleBtn)
+  expect(screen.getByRole('status')).toHaveTextContent('Google sign-in is not configured.')
+
+  act(() => window.dispatchEvent(new CustomEvent('dbcas:server-awake')))
+  const googleLink = await screen.findByRole('link', { name: 'Continue with Google' })
+  expect(googleLink).toHaveAttribute('href', '/api/v1/auth/oauth/google/start')
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+})
