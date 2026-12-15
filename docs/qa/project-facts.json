@@ -195,6 +195,7 @@
     "/history",
     "/history/:sessionId",
     "/login",
+    "/privacy-policy",
     "/register",
     "/reset-password",
     "/settings",

@@ -283,8 +283,11 @@ export default function LandingPage() {
             </div>
           </section>
         </main>
-        <footer className="mx-auto w-full max-w-[1200px] border-t border-edge py-8 text-center text-sm text-mute">
-          {t('landing.footer', { year: new Date().getFullYear() })}
+        <footer className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-edge py-8 text-center text-sm text-mute">
+          <span>{t('landing.footer', { year: new Date().getFullYear() })}</span>
+          <Link to="/privacy-policy" className="text-cyan-300 underline-offset-4 hover:underline">
+            {t('landing.privacyPolicy')}
+          </Link>
         </footer>
       </div>
     </div>
