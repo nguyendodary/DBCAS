@@ -227,25 +227,46 @@ def select_bank_mix(candidates, concepts, band, targets, *, seed="0"):
         )
 
     picks, used_ids, used_families, used_signatures = [], set(), set(), set()
+    concept_counts = Counter()
     for kind in QUESTION_TYPES:
         need = required.get(kind, 0)
         if not need:
             continue
-        ordered = sorted(
-            by_kind.get(kind, ()),
-            key=lambda candidate: sha256(f"{seed}:{candidate.identity}".encode()).digest(),
-        )
-        for candidate in ordered:
-            if need == 0:
+        tie_keys = {
+            candidate.identity: sha256(f"{seed}:{candidate.identity}".encode()).digest()
+            for candidate in by_kind.get(kind, ())
+        }
+        scoped_map = {
+            candidate.identity: tuple(candidate.concepts & concepts)
+            for candidate in by_kind.get(kind, ())
+        }
+        remaining = list(by_kind.get(kind, ()))
+        while need > 0:
+            eligible = [
+                candidate for candidate in remaining
+                if candidate.identity not in used_ids
+                and (candidate.family if candidate.family is not None else candidate.identity) not in used_families
+                and candidate.signature not in used_signatures
+            ]
+            if not eligible:
                 break
+            candidate = min(
+                eligible,
+                key=lambda item: (
+                    min((concept_counts[cid] for cid in scoped_map[item.identity]), default=0),
+                    sum(concept_counts[cid] for cid in scoped_map[item.identity]),
+                    -sum(1 for cid in scoped_map[item.identity] if concept_counts[cid] == 0),
+                    tie_keys[item.identity],
+                ),
+            )
             family = candidate.family if candidate.family is not None else candidate.identity
-            if (candidate.identity in used_ids or family in used_families
-                    or candidate.signature in used_signatures):
-                continue
             picks.append(Pick(candidate, 0, 0))
             used_ids.add(candidate.identity)
             used_families.add(family)
             used_signatures.add(candidate.signature)
+            for cid in scoped_map[candidate.identity]:
+                concept_counts[cid] += 1
+            remaining = eligible
             need -= 1
         if need:
             selected_by_kind = Counter(pick.candidate.kind for pick in picks)

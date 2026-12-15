@@ -21,7 +21,7 @@ from .practice_config import (
 from .practice_generation import (  # noqa: F401 - public re-exports used by test/QA harnesses
     GeneratedQuestion, ai_type_targets, generate_entries, levels, template_questions, validate_generated,
 )
-from .practice_bank import assemble
+from .practice_bank import assemble, available_concept_ids
 from .personalized_assessment import serve_planned
 
 
@@ -190,28 +190,38 @@ def get_preview_throttle() -> PracticePreviewThrottle:
     return _preview_throttle
 
 
-def _coverage(concepts, covered_ids):
+def _coverage(concepts, covered_ids, *, available_ids=None, locale=None):
+    from .taxonomy_localization import localize_concept_name
+
     def ref(concept):
+        name = (
+            localize_concept_name(concept.concept_code, concept.concept_name, locale)
+            if locale is not None
+            else concept.concept_name
+        )
         return PracticeConceptRef(concept_id=concept.concept_id,
                                   concept_code=concept.concept_code,
-                                  concept_name=concept.concept_name)
+                                  concept_name=name)
+    available = set(covered_ids) if available_ids is None else (set(covered_ids) | set(available_ids))
     covered = [ref(c) for c in concepts if c.concept_id in covered_ids]
-    uncovered = [ref(c) for c in concepts if c.concept_id not in covered_ids]
+    uncovered = [ref(c) for c in concepts if c.concept_id not in available]
     return covered, uncovered
 
 
-def _coverage_notice(uncovered):
+def _coverage_notice(uncovered, locale="vi"):
     if not uncovered:
         return None
     names = ", ".join(c.concept_name for c in uncovered[:8])
     suffix = "" if len(uncovered) <= 8 else f" (+{len(uncovered) - 8})"
+    if str(locale or "").lower().startswith("en"):
+        return f"No suitable bank questions found for: {names}{suffix}. You can still start the assessment."
     return f"Một số khái niệm chưa có câu hỏi phù hợp: {names}{suffix}. Bài vẫn có thể bắt đầu."
 
 
-def preview(db, learner, payload):
+def preview(db, learner, payload, *, locale="en"):
     """Deterministic, read-only coverage preview; never calls an LLM."""
     from ..config import get_settings
-    from .practice_bank import preview_plan
+    from .practice_bank import available_concept_ids, available_concept_ids_for_snapshot, preview_plan
     get_preview_throttle().check(learner.account_id, get_settings())
     request_id = str(payload.request_id)
     binding = db.get(SessionStartRequest, (learner.account_id, request_id))
@@ -222,7 +232,7 @@ def preview(db, learner, payload):
             Concept.concept_id.in_(snapshot.get("selected_concept_ids", []))
         ).order_by(Concept.concept_id)))
         if snapshot.get("runner_mode") == "adaptive":
-            covered, uncovered = _coverage(concepts, set(snapshot.get("selected_concept_ids", [])))
+            covered, uncovered = _coverage(concepts, set(snapshot.get("selected_concept_ids", [])), locale=locale)
             count = snapshot.get("max_questions", 0)
             return PracticePreviewResult(
                 can_start=True, question_count=count, type_counts={"mcq": count},
@@ -230,12 +240,13 @@ def preview(db, learner, payload):
             )
         covered_ids = {c["concept_id"] for item in snapshot.get("question_plan", [])
                        for c in item.get("concepts", [])}
-        covered, uncovered = _coverage(concepts, covered_ids)
+        available_ids = covered_ids | available_concept_ids_for_snapshot(db, snapshot)
+        covered, uncovered = _coverage(concepts, covered_ids, available_ids=available_ids, locale=locale)
         return PracticePreviewResult(
             can_start=True, question_count=len(snapshot.get("question_ids", [])),
             type_counts=Counter(item.get("question_type") for item in snapshot.get("question_plan", [])),
             covered_concepts=covered, uncovered_concepts=uncovered,
-            notice=_coverage_notice(uncovered),
+            notice=_coverage_notice(uncovered, locale=locale),
         )
     concepts = list(db.scalars(select(Concept).where(
         Concept.concept_id.in_(payload.concept_ids)
@@ -256,7 +267,7 @@ def preview(db, learner, payload):
             # Live generation can always attempt a question; a slow or
             # rejected response falls back to the reviewed bank during the
             # session, so preview never needs an inventory size check.
-            covered, uncovered = _coverage(concepts, {concepts[0].concept_id})
+            covered, uncovered = _coverage(concepts, {concepts[0].concept_id}, available_ids=set(payload.concept_ids), locale=locale)
             mix = payload.question_mix.model_dump() if payload.question_mix else {"mcq": payload.question_count}
             return PracticePreviewResult(
                 can_start=True, question_count=payload.question_count,
@@ -266,7 +277,7 @@ def preview(db, learner, payload):
         from .continuous_adaptive import build_inventory
         inventory = build_inventory(db, concepts[0], payload.difficulties[0])
         count = min(payload.question_count, len(inventory))
-        covered, uncovered = _coverage(concepts, {concepts[0].concept_id})
+        covered, uncovered = _coverage(concepts, {concepts[0].concept_id}, available_ids=set(payload.concept_ids) if count else set(), locale=locale)
         return PracticePreviewResult(
             can_start=True, question_count=count, type_counts={"mcq": count},
             covered_concepts=covered, uncovered_concepts=uncovered, notice=None,
@@ -275,12 +286,13 @@ def preview(db, learner, payload):
     # stay fail-closed because nothing can extend them.
     concepts, picks = preview_plan(db, learner, payload, require_full=payload.source != "ai")
     covered_ids = {cid for pick in picks for cid in pick.candidate.concepts}
-    covered, uncovered = _coverage(concepts, covered_ids)
+    available_ids = available_concept_ids(db, payload, covered_ids=covered_ids)
+    covered, uncovered = _coverage(concepts, covered_ids, available_ids=available_ids, locale=locale)
     return PracticePreviewResult(
         can_start=True, question_count=len(picks),
         type_counts=Counter(pick.candidate.kind for pick in picks),
         covered_concepts=covered, uncovered_concepts=uncovered,
-        notice=_coverage_notice(uncovered),
+        notice=_coverage_notice(uncovered, locale=locale),
     )
 
 
@@ -319,8 +331,9 @@ def start(db, learner, payload, runner=None, llm=None, *, locale="vi"):
                  if payload.source == "ai" else [])
     questions, picks, notice = assemble(db, learner, payload, generated)
     covered_ids = {tag.concept_id for question in questions for tag in question.concept_tags if tag.confirmed}
-    _, uncovered = _coverage(concepts, covered_ids)
-    coverage_notice = _coverage_notice(uncovered)
+    available_ids = available_concept_ids(db, payload, covered_ids=covered_ids)
+    _, uncovered = _coverage(concepts, covered_ids, available_ids=available_ids)
+    coverage_notice = _coverage_notice(uncovered, locale=locale)
     fallback = payload.source == "ai" and any(p.candidate.origin != "ai" for p in picks)
     bank_mixed = payload.source == "ai" and any(p.candidate.origin == "bank" for p in picks)
     template_fallback = any(p.candidate.origin == "template" for p in picks)
