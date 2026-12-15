@@ -1,6 +1,7 @@
 import { t, useLocale } from '../i18n'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import api from '../api'
+import { SERVER_AWAKE_EVENT } from './ServerWakeNotice'
 
 // Official brand marks (SVG paths) — the same logos the prototype pages
 // used; they render locally, no asset files needed.
@@ -51,23 +52,38 @@ export default function OAuthButtons({
   useLocale()
   const [configured, setConfigured] = useState(null) // name -> bool | null while loading
   const [notice, setNotice] = useState(null)
+  const failedLoadRef = useRef(false)
 
   useEffect(() => {
     let cancelled = false
-    api
-      .get('/auth/oauth/providers')
-      .then((r) => {
-        if (cancelled) return
-        const map = {}
-        for (const p of r.data?.providers || []) map[p.name] = p.configured
-        setConfigured(map)
-      })
-      .catch(() => {
-        // Email sign-in remains available if the optional provider check fails.
-        if (!cancelled) setConfigured({})
-      })
+    const fetchProviders = () => {
+      api
+        .get('/auth/oauth/providers')
+        .then((r) => {
+          if (cancelled) return
+          failedLoadRef.current = false
+          const map = {}
+          for (const p of r.data?.providers || []) map[p.name] = p.configured
+          setConfigured(map)
+          setNotice(null)
+        })
+        .catch(() => {
+          // Email sign-in remains available if the optional provider check fails;
+          // if the host was waking up, retry automatically once SERVER_AWAKE_EVENT fires.
+          if (!cancelled) {
+            failedLoadRef.current = true
+            setConfigured({})
+          }
+        })
+    }
+    const onAwake = () => {
+      if (failedLoadRef.current) fetchProviders()
+    }
+    fetchProviders()
+    window.addEventListener(SERVER_AWAKE_EVENT, onAwake)
     return () => {
       cancelled = true
+      window.removeEventListener(SERVER_AWAKE_EVENT, onAwake)
     }
   }, [])
 
