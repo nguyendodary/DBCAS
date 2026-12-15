@@ -3947,6 +3947,10 @@
   color: #cbd5e1;
 }
 
+:root[data-theme='light'] .landing-container > footer a {
+  color: #67e8f9;
+}
+
 /* The landing hero stays a dark photo surface in light mode. Set only the
    image: the `background` shorthand would reset background-clip and paint
    the gradient as a solid block over the transparent title text. */

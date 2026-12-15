@@ -1439,7 +1439,8 @@
     "ctaSignIn": "Đăng nhập để làm bài",
     "pillarTag1": "PHẦN 1 · NỀN TẢNG",
     "pillarTag2": "PHẦN 2 · THỰC HÀNH",
-    "pillarTag3": "PHẦN 3 · PHÂN TÍCH"
+    "pillarTag3": "PHẦN 3 · PHÂN TÍCH",
+    "privacyPolicy": "Chính sách quyền riêng tư"
   },
   "settings": {
     "title": "Cài đặt",
@@ -2150,5 +2151,46 @@
     "test": "Bài kiểm tra tự chọn",
     "practice": "Luyện tập tự chọn",
     "adaptive": "Bài thích ứng tự chọn"
+  },
+  "privacy": {
+    "title": "Chính sách quyền riêng tư",
+    "subtitle": "Cách DBCAS xử lý dữ liệu tài khoản và đăng nhập qua Google / GitHub.",
+    "lastUpdated": "Cập nhật lần cuối: 15/12/2026",
+    "backHome": "Về trang chủ",
+    "signIn": "Đăng nhập",
+    "sections": [
+      {
+        "heading": "1. Giới thiệu",
+        "body": "DBCAS (AI-Assisted Database Competency Assessment and Skill Gap Analysis) là nền tảng đánh giá năng lực cơ sở dữ liệu theo từng khái niệm do nhóm đồ án Capstone C1SE.70 (Trường Quốc tế, Đại học Duy Tân) phát triển nhằm giúp người học luyện tập SQL/CSDL và xác định các khái niệm còn yếu."
+      },
+      {
+        "heading": "2. Thông tin chúng tôi thu thập",
+        "body": "Khi đăng ký hoặc đăng nhập, DBCAS thu thập họ tên hiển thị, địa chỉ email, trạng thái xác minh email, mã định danh từ nhà cung cấp (khi đăng nhập qua Google hoặc GitHub) cùng dữ liệu quá trình học tập (bài làm, điểm số và hồ sơ năng lực theo khái niệm)."
+      },
+      {
+        "heading": "3. Phạm vi sử dụng Google OAuth",
+        "body": "DBCAS chỉ sử dụng Google Sign-In để xác thực và tạo tài khoản người dùng. Ứng dụng chỉ yêu cầu các quyền cơ bản (openid, email, profile) để đọc mã định danh tài khoản (sub), email đã xác minh và tên hiển thị. DBCAS không thu thập ảnh đại diện Google và không truy cập Google Drive, Gmail, Lịch, Danh bạ hay bất kỳ dữ liệu Google nào khác. Access token của Google chỉ dùng một lần ở backend để đọc thông tin hồ sơ cơ bản, không lưu vào cơ sở dữ liệu và không trả về trình duyệt."
+      },
+      {
+        "heading": "4. Mục đích sử dụng dữ liệu",
+        "body": "Dữ liệu chỉ được dùng để xác thực phiên đăng nhập DBCAS, liên kết đăng nhập mạng xã hội với tài khoản người học, chấm điểm câu hỏi trắc nghiệm/SQL/tự luận, tính mức độ thành thạo theo khái niệm và gợi ý nội dung cần ôn tập."
+      },
+      {
+        "heading": "5. Lưu trữ và bảo mật dữ liệu",
+        "body": "Thông tin tài khoản và lịch sử đánh giá được lưu trong PostgreSQL. Mật khẩu nội bộ được băm bằng bcrypt; cookie trạng thái và chuyển giao OAuth sử dụng thuộc tính HttpOnly, SameSite=Lax và Secure trên HTTPS. Truy vấn SQL của người học chạy trong PostgreSQL sandbox cô lập và luôn tự động hoàn tác (rollback) các lệnh ghi."
+      },
+      {
+        "heading": "6. Chia sẻ dữ liệu và xử lý AI",
+        "body": "DBCAS không bán hoặc chia sẻ thông tin cá nhân cho bên thứ ba phục vụ quảng cáo. Khi sử dụng tính năng AI để chấm tự luận hoặc gợi ý học tập, chỉ nội dung bài làm cần thiết được gửi tới dịch vụ LLM đã cấu hình sau khi chạy bộ lọc ẩn thông tin định danh tự động."
+      },
+      {
+        "heading": "7. Lưu giữ và yêu cầu xóa dữ liệu",
+        "body": "Dữ liệu tài khoản và kết quả đánh giá được lưu trong thời gian vận hành hệ thống demo. Giao diện Cài đặt hiện chưa hỗ trợ nút tự xóa tài khoản; để yêu cầu chỉnh sửa hoặc xóa dữ liệu cá nhân, vui lòng liên hệ nhóm phát triển qua email bên dưới."
+      },
+      {
+        "heading": "8. Thông tin liên hệ",
+        "body": "Mọi câu hỏi về quyền riêng tư hoặc yêu cầu xóa dữ liệu, vui lòng liên hệ Trưởng nhóm Nguyễn Ngọc Anh Thư (01258319907anhthu@gmail.com) hoặc hỗ trợ kỹ thuật (nguyenquocdodary@gmail.com) — Trường Quốc tế, Đại học Duy Tân."
+      }
+    ]
   }
 }

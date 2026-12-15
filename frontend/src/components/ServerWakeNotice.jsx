@@ -4,6 +4,7 @@ import { t, useLocale } from '../i18n'
 
 const WAKE_RETRY_MS = 4000
 const MAX_WAKE_ATTEMPTS = 35
+export const SERVER_AWAKE_EVENT = 'dbcas:server-awake'
 
 function isColdStartError(err) {
   const status = err?.response?.status
@@ -28,7 +29,11 @@ export default function ServerWakeNotice() {
       api
         .get('/ping')
         .then(() => {
-          if (!cancelled && failed) setWaking(false)
+          if (!cancelled && failed) {
+            setWaking(false)
+            if (typeof window.dispatchEvent === 'function')
+              window.dispatchEvent(new CustomEvent(SERVER_AWAKE_EVENT))
+          }
         })
         .catch((err) => {
           if (cancelled) return
