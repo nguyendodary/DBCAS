@@ -143,6 +143,10 @@ class Settings(BaseSettings):
     smtp_starttls: bool = False
     smtp_ssl: bool = False
     smtp_timeout_seconds: float = Field(default=10, ge=1, le=60)
+    # Optional HTTPS mail relay (for example a Google Apps Script web app
+    # when outbound SMTP ports are blocked or no custom domain is owned).
+    mail_webhook_url: str = ""
+    mail_webhook_secret: str = Field(default="", repr=False)
     password_reset_token_ttl_minutes: int = Field(default=15, ge=1, le=120)
     # Every request counts against the window (not only failures).
     password_reset_rate_limit_attempts: int = Field(default=5, ge=1)
@@ -245,6 +249,33 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _validate_mail_webhook(self):
+        url = self.mail_webhook_url.strip()
+        self.mail_webhook_url = url
+        self.mail_webhook_secret = self.mail_webhook_secret.strip()
+        if not url:
+            return self
+        try:
+            endpoint = urlsplit(url)
+            valid = (
+                endpoint.scheme in ("http", "https")
+                and bool(endpoint.hostname)
+                and endpoint.username is None
+                and endpoint.password is None
+                and not endpoint.query
+                and not endpoint.fragment
+            )
+        except ValueError:
+            valid = False
+        if not valid:
+            raise ValueError(
+                "MAIL_WEBHOOK_URL must be an HTTP(S) URL without credentials, query or fragment"
+            )
+        if self.deployment_mode != "development" and endpoint.scheme != "https":
+            raise ValueError("Staging/production requires an HTTPS MAIL_WEBHOOK_URL")
+        return self
+
+    @model_validator(mode="after")
     def _deployment_safety(self):
         # Report key names only: configuration errors must never disclose values.
         if self.sandbox_writable and self.sandbox_mode != "ephemeral":
@@ -253,7 +284,7 @@ class Settings(BaseSettings):
             )
         if self.deployment_mode == "development":
             return self
-        for key in ('jwt_secret', 'smtp_password', 'google_client_secret', 'github_client_secret', 'llm_api_key'):
+        for key in ('jwt_secret', 'smtp_password', 'mail_webhook_secret', 'google_client_secret', 'github_client_secret', 'llm_api_key'):
             value = getattr(self, key)
             if value and is_demo_credential(value):
                 raise ValueError(f"Unsafe {key.upper()}: known demo credentials are forbidden outside development")

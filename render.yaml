@@ -43,6 +43,12 @@ services:
         sync: false
       - key: SMTP_STARTTLS
         value: 'true'
+      # Alternative HTTPS mail webhook (for example Google Apps Script web app)
+      # when no custom domain is owned for SMTP DMARC alignment.
+      - key: MAIL_WEBHOOK_URL
+        sync: false
+      - key: MAIL_WEBHOOK_SECRET
+        sync: false
       # AI #2 (learner analysis and essay scoring) through any OpenAI-compatible
       # endpoint. Paste LLM_API_KEY in the Render dashboard; without it the API
       # starts normally and falls back to rule-based feedback.
