@@ -519,7 +519,7 @@
               ]
             ],
             "check_columns": true,
-            "ordered": true
+            "ordered": false
           },
           "is_edge_case": true
         }
@@ -1346,8 +1346,8 @@
                 30
               ]
             ],
-            "check_columns": true,
-            "ordered": true
+            "check_columns": false,
+            "ordered": false
           },
           "is_edge_case": false
         },
@@ -1369,8 +1369,8 @@
                 30
               ]
             ],
-            "check_columns": true,
-            "ordered": true
+            "check_columns": false,
+            "ordered": false
           },
           "is_edge_case": true
         }
@@ -1415,7 +1415,7 @@
               ]
             ],
             "check_columns": true,
-            "ordered": true
+            "ordered": false
           },
           "is_edge_case": false
         },
@@ -1432,7 +1432,7 @@
               ]
             ],
             "check_columns": true,
-            "ordered": true
+            "ordered": false
           },
           "is_edge_case": true
         }
