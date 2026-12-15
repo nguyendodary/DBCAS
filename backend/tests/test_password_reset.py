@@ -6,13 +6,16 @@ gate verifies actual Mailpit delivery.
 """
 
 import hashlib
+import json
 import logging
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import select, update
 
 from app.config import Settings, get_settings
@@ -421,3 +424,136 @@ def test_mailer_builds_bilingual_plain_text(monkeypatch):
     assert "15" in body
     assert "password reset" in body
     assert "đặt lại mật khẩu" in body
+
+
+_REAL_HTTPX_CLIENT = httpx.Client
+
+
+def _patch_webhook_transport(monkeypatch, handler):
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(
+        mail_module.httpx,
+        "Client",
+        lambda **kwargs: _REAL_HTTPX_CLIENT(
+            transport=transport,
+            timeout=kwargs.get("timeout", 10),
+            follow_redirects=kwargs.get("follow_redirects", False),
+        ),
+    )
+
+
+def test_mail_webhook_follows_apps_script_redirect_and_delivers(
+    client, db_session, monkeypatch
+):
+    requests_seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/macros/s/demo/exec":
+            assert request.method == "POST"
+            requests_seen.append(json.loads(request.content.decode("utf-8")))
+            return httpx.Response(
+                302,
+                headers={"Location": "https://script.googleusercontent.com/macros/echo"},
+            )
+        assert request.method == "GET"
+        assert str(request.url) == "https://script.googleusercontent.com/macros/echo"
+        return httpx.Response(200, json={"ok": True})
+
+    _patch_webhook_transport(monkeypatch, handler)
+    settings = Settings(
+        _env_file=None,
+        mail_webhook_url="https://script.google.com/macros/s/demo/exec",
+        mail_webhook_secret="top-webhook-secret",
+    )
+    mailer = Mailer(settings)
+    assert mailer.configured is True
+
+    app.dependency_overrides[auth_router.get_mailer] = lambda: mailer
+    try:
+        assert _register(client).status_code == 201
+        res = _request(client)
+    finally:
+        app.dependency_overrides.pop(auth_router.get_mailer, None)
+
+    assert res.status_code == 202
+    assert len(requests_seen) == 2
+    assert requests_seen[0] == {"action": "ping", "secret": "top-webhook-secret"}
+    send_payload = requests_seen[1]
+    assert send_payload["action"] == "send"
+    assert send_payload["secret"] == "top-webhook-secret"
+    assert send_payload["to"] == KNOWN
+    assert "Đặt lại mật khẩu" in send_payload["subject"]
+    assert "/reset-password?token=" in send_payload["text"]
+    assert db_session.scalar(select(PasswordResetToken)) is not None
+
+
+def test_mail_webhook_rejects_html_login_or_error_json_without_leaking_secrets(
+    client, db_session, caplog, monkeypatch
+):
+    def bad_handler(request: httpx.Request) -> httpx.Response:
+        # Simulates an Apps Script deployed as "Only myself" (HTML redirect/page)
+        return httpx.Response(200, text="<html>Sign in</html>")
+
+    _patch_webhook_transport(monkeypatch, bad_handler)
+    settings = Settings(
+        _env_file=None,
+        mail_webhook_url="https://script.google.com/macros/s/demo/exec",
+        mail_webhook_secret="top-webhook-secret",
+    )
+    mailer = Mailer(settings)
+    app.dependency_overrides[auth_router.get_mailer] = lambda: mailer
+    try:
+        assert _register(client).status_code == 201
+        with caplog.at_level(logging.WARNING):
+            res = _request(client)
+    finally:
+        app.dependency_overrides.pop(auth_router.get_mailer, None)
+
+    assert res.status_code == 503
+    assert res.json()["error"]["code"] == "password_reset_unavailable"
+    assert db_session.scalar(select(PasswordResetToken)) is None
+
+    def failing_send_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"ok": False, "error": "unauthorized"})
+
+    _patch_webhook_transport(monkeypatch, failing_send_handler)
+    with caplog.at_level(logging.WARNING):
+        ok = mailer.send_password_reset(
+            KNOWN,
+            "https://dbcas-demo.onrender.com/reset-password?token=secret-tok",
+            15,
+        )
+    assert ok is False
+    assert "Password reset email delivery failed: ValueError" in caplog.text
+    assert "top-webhook-secret" not in caplog.text
+    assert "secret-tok" not in caplog.text
+    assert KNOWN not in caplog.text
+
+
+def test_mail_webhook_settings_validation_in_staging():
+    base = dict(
+        _env_file=None,
+        deployment_mode="staging",
+        jwt_secret="PrivateReleaseKey-" + "x" * 40,
+        database_url="postgresql://app:PrivateDatabaseCredential123!@app-db:5432/dbcas",
+        sandbox_url="postgresql://learner:PrivateLearnerCredential123!@executor:5432/postgres",
+        sandbox_admin_url="postgresql://admin:PrivateSandboxCredential123!@executor:5432/postgres",
+        frontend_url="https://practice.example.edu",
+        cors_origins=["https://practice.example.edu"],
+    )
+    with pytest.raises(ValidationError, match="HTTPS MAIL_WEBHOOK_URL"):
+        Settings(**base, mail_webhook_url="http://relay.example.edu/send")
+    with pytest.raises(ValidationError, match="MAIL_WEBHOOK_URL"):
+        Settings(**base, mail_webhook_url="https://relay.example.edu/send?secret=abc")
+    with pytest.raises(ValidationError, match="MAIL_WEBHOOK_SECRET"):
+        Settings(
+            **base,
+            mail_webhook_url="https://script.google.com/macros/s/demo/exec",
+            mail_webhook_secret="change_me_jwt_secret",
+        )
+    valid = Settings(
+        **base,
+        mail_webhook_url="https://script.google.com/macros/s/demo/exec",
+        mail_webhook_secret="PrivateWebhookSecret-1234567890",
+    )
+    assert Mailer(valid).configured is True
