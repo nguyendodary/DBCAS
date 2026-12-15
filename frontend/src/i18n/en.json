@@ -1439,7 +1439,8 @@
     "ctaSignIn": "Sign in to start",
     "pillarTag1": "PART 1 • FOUNDATIONS",
     "pillarTag2": "PART 2 • HANDS-ON",
-    "pillarTag3": "PART 3 • DEEP DIVE"
+    "pillarTag3": "PART 3 • DEEP DIVE",
+    "privacyPolicy": "Privacy Policy"
   },
   "settings": {
     "title": "Settings",
@@ -2150,5 +2151,46 @@
     "test": "Custom test",
     "practice": "Custom practice",
     "adaptive": "Custom adaptive session"
+  },
+  "privacy": {
+    "title": "Privacy Policy",
+    "subtitle": "How DBCAS handles account data and Google / GitHub sign-in.",
+    "lastUpdated": "Last updated: December 15, 2026",
+    "backHome": "Back to home",
+    "signIn": "Sign in",
+    "sections": [
+      {
+        "heading": "1. Introduction",
+        "body": "DBCAS (AI-Assisted Database Competency Assessment and Skill Gap Analysis) is an educational assessment platform developed by Capstone Project Team C1SE.70 at International School, Duy Tan University. It helps learners practice database skills and identify concept-level skill gaps."
+      },
+      {
+        "heading": "2. Information We Collect",
+        "body": "When you register or sign in, DBCAS collects your display name, email address, email verification status, provider account identifier (for Google or GitHub sign-in), and your assessment activity (submitted answers, scores, and concept-level competency profiles)."
+      },
+      {
+        "heading": "3. Google OAuth Usage",
+        "body": "DBCAS uses Google Sign-In strictly for user authentication and account creation. It requests only the standard OpenID Connect scopes (openid, email, profile) to read your Google account identifier (sub), verified email address, and display name. DBCAS does not collect your profile photo and does not access Google Drive, Gmail, Calendar, Contacts, or any other Google user data. The Google OAuth access token is used once on the backend server to read your userinfo profile and is never stored in the database or exposed to the browser."
+      },
+      {
+        "heading": "4. How We Use Information",
+        "body": "Your information is used solely to authenticate your DBCAS session, link your social sign-in to your learner account, grade MCQ, SQL, and essay submissions, compute concept-level competency profiles, and recommend topics to review next."
+      },
+      {
+        "heading": "5. Data Storage and Security",
+        "body": "Account records and assessment histories are stored in PostgreSQL. Local passwords are hashed using bcrypt, and session handoff/state cookies use HttpOnly, SameSite=Lax, and HTTPS Secure attributes. Learner SQL queries execute inside an isolated PostgreSQL sandbox where write statements are automatically rolled back."
+      },
+      {
+        "heading": "6. Data Sharing and AI Processing",
+        "body": "DBCAS does not sell, rent, or share personal information with third parties for advertising or marketing. For essay grading and study-guidance generation, only relevant assessment text is sent to the configured OpenAI-compatible LLM provider after applying automated best-effort identifier redaction."
+      },
+      {
+        "heading": "7. Data Retention and Deletion",
+        "body": "Account and assessment records are retained while the demo environment is active. Self-service account deletion is not yet available in Settings; to request modification or deletion of your personal data, please contact the project team using the email below."
+      },
+      {
+        "heading": "8. Contact Information",
+        "body": "For privacy questions or data deletion requests, contact Team Leader Nguyen Ngoc Anh Thu at 01258319907anhthu@gmail.com or Technical Support at nguyenquocdodary@gmail.com (International School, Duy Tan University)."
+      }
+    ]
   }
 }
