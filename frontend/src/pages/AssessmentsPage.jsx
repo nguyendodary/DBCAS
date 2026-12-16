@@ -74,26 +74,49 @@ export default function AssessmentsPage() {
   const requestId = useRef(crypto.randomUUID())
   const guard = useRef(false)
   const navigate = useNavigate()
+  const lastRequested = useRef(null)
+  const localeRef = useRef(locale)
+  localeRef.current = locale
+  const loadedLocale = useRef(null)
+  const applyOptions = useCallback(
+    (optionsData) => {
+      setOptions(optionsData)
+      const available = new Set(optionsData.concepts.map((c) => c.concept_id))
+      if (lastRequested.current !== requestedConcepts) {
+        lastRequested.current = requestedConcepts
+        setSelected(parseConceptIds(requestedConcepts).filter((id) => available.has(id)))
+        return
+      }
+      setSelected((previous) => {
+        const next = previous.filter((id) => available.has(id))
+        return next.length === previous.length ? previous : next
+      })
+    },
+    [requestedConcepts],
+  )
+  const validateOptions = useCallback((oData) => {
+    if (!Array.isArray(oData?.concepts)) throw new Error('Invalid practice options response')
+    const limits = oData.question_count
+    if (
+      !limits ||
+      ![limits.min, limits.default, limits.max].every(Number.isInteger) ||
+      limits.min > limits.default ||
+      limits.default > limits.max ||
+      !Array.isArray(limits.presets)
+    )
+      throw new Error('Invalid question count configuration')
+  }, [])
   const load = useCallback(() => {
     setError(null)
     let canceled = false
+    const activeLocale = localeRef.current
     Promise.all([api.get('/practice/options'), api.get('/sessions')])
       .then(([o, s]) => {
         if (canceled) return
-        if (!Array.isArray(o.data?.concepts) || !Array.isArray(s.data))
-          throw new Error('Invalid practice options response')
-        const limits = o.data.question_count
-        if (
-          !limits ||
-          ![limits.min, limits.default, limits.max].every(Number.isInteger) ||
-          limits.min > limits.default ||
-          limits.default > limits.max ||
-          !Array.isArray(limits.presets)
-        )
-          throw new Error('Invalid question count configuration')
-        setOptions(o.data)
-        const available = new Set(o.data.concepts.map((c) => c.concept_id))
-        setSelected(parseConceptIds(requestedConcepts).filter((id) => available.has(id)))
+        validateOptions(o.data)
+        if (!Array.isArray(s.data)) throw new Error('Invalid sessions response')
+        loadedLocale.current = activeLocale
+        applyOptions(o.data)
         setActive(s.data.find((item) => item.status === 'in_progress') || null)
       })
       .catch((e) => {
@@ -102,8 +125,26 @@ export default function AssessmentsPage() {
     return () => {
       canceled = true
     }
-  }, [requestedConcepts])
+  }, [applyOptions, validateOptions])
   useEffect(load, [load])
+  useEffect(() => {
+    if (loadedLocale.current === null || loadedLocale.current === locale) return
+    let canceled = false
+    api
+      .get('/practice/options')
+      .then((o) => {
+        if (canceled) return
+        validateOptions(o.data)
+        loadedLocale.current = locale
+        applyOptions(o.data)
+      })
+      .catch(() => {
+        /* Keep existing options visible if background localization refresh fails. */
+      })
+    return () => {
+      canceled = true
+    }
+  }, [locale, applyOptions, validateOptions])
   useEffect(() => {
     requestId.current = crypto.randomUUID()
     setPreview(null)
@@ -198,6 +239,9 @@ export default function AssessmentsPage() {
       setBusy(false)
     }
   }
+  const optionNamesById = new Map(
+    (options?.concepts || []).map((c) => [c.concept_id, c.concept_name]),
+  )
   const selectedConcepts =
     options?.concepts.filter((concept) => selected.includes(concept.concept_id)) || []
   const allConceptsSelected =
@@ -240,7 +284,7 @@ export default function AssessmentsPage() {
             <p className="text-sub">{t('ui.assessments.previewBody')}</p>
             <ul className="list-disc space-y-1 pl-5 text-sub">
               {preview.data.uncovered_concepts.map((c) => (
-                <li key={c.concept_id}>{c.concept_name}</li>
+                <li key={c.concept_id}>{optionNamesById.get(c.concept_id) || c.concept_name}</li>
               ))}
             </ul>
             {error && <ErrorState message={error} />}

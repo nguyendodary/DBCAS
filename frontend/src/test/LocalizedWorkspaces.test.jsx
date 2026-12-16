@@ -72,7 +72,9 @@ it('keeps the Vietnamese practice setup and real resume route when locale change
   await act(() => setLocale('vi'))
   expect(screen.getByRole('heading', { name: 'Tạo bài đánh giá', level: 1 })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Tiếp tục bài làm' })).toHaveAttribute('href', '/exam/9')
-  expect(api.get).toHaveBeenCalledTimes(2)
+  // /practice/options reloads for the new Accept-Language while /sessions is kept.
+  expect(api.get).toHaveBeenCalledTimes(3)
+  expect(api.get.mock.calls.filter(([url]) => url === '/sessions')).toHaveLength(1)
 })
 it('localizes history results without changing concept content or evidence links', async () => {
   api.get.mockResolvedValue({
@@ -325,4 +327,78 @@ it('localizes native validation while preserving constraints and clearing correc
   expect(input.validationMessage).toBe('Nhập địa chỉ email hợp lệ.')
   fireEvent.input(input, { target: { value: 'valid@test.dev' } })
   expect(input.checkValidity()).toBe(true)
+})
+it('refreshes assessment concept and CLO labels immediately on VI <-> EN without losing selection or settings', async () => {
+  const optionsByLocale = {
+    vi: {
+      question_count: { min: 1, default: 5, max: 13, presets: [5, 10, 13] },
+      concepts: [
+        {
+          concept_id: 1,
+          concept_name: 'Chuẩn hóa cơ sở dữ liệu',
+          subject_area: 'Thiết kế cơ sở dữ liệu',
+          clos: [{ clo_id: 10, clo_code: 'BENCH-DESIGN', title: 'Thiết kế lược đồ CSDL' }],
+        },
+        {
+          concept_id: 2,
+          concept_name: 'Nhật ký WAL (Write-Ahead Log)',
+          subject_area: 'Quản trị PostgreSQL',
+          clos: [{ clo_id: 11, clo_code: 'PGX-ADMIN', title: 'Cấu hình và bảo trì PostgreSQL' }],
+        },
+      ],
+    },
+    en: {
+      question_count: { min: 1, default: 5, max: 13, presets: [5, 10, 13] },
+      concepts: [
+        {
+          concept_id: 1,
+          concept_name: 'Normalization',
+          subject_area: 'Database Design',
+          clos: [{ clo_id: 10, clo_code: 'BENCH-DESIGN', title: 'Design database schemas' }],
+        },
+        {
+          concept_id: 2,
+          concept_name: 'Write-ahead log',
+          subject_area: 'PostgreSQL Administration',
+          clos: [{ clo_id: 11, clo_code: 'PGX-ADMIN', title: 'Configure and maintain PostgreSQL' }],
+        },
+      ],
+    },
+  }
+  await act(() => setLocale('vi'))
+  api.get.mockImplementation((url) =>
+    Promise.resolve({ data: url === '/practice/options' ? optionsByLocale[i18n.language] : [] }),
+  )
+  render(
+    <MemoryRouter>
+      <AssessmentsPage />
+    </MemoryRouter>,
+  )
+  const normVi = await screen.findByRole('button', { name: 'Chuẩn hóa cơ sở dữ liệu' })
+  await userEvent.click(normVi)
+  await userEvent.click(screen.getByRole('button', { name: 'Khó' }))
+  const mcqInput = screen.getByRole('spinbutton', { name: 'Trắc nghiệm' })
+  fireEvent.change(mcqInput, { target: { value: '5' } })
+  expect(normVi).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByText(/Thiết kế lược đồ CSDL/)).toBeInTheDocument()
+
+  // Switch VI -> EN without reload: labels update and selections/config remain intact.
+  await act(() => setLocale('en'))
+  const normEn = await screen.findByRole('button', { name: 'Normalization' })
+  expect(normEn).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('button', { name: 'Write-ahead log' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  )
+  expect(screen.getByText(/Design database schemas/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Hard' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('spinbutton', { name: 'MCQ' })).toHaveValue(5)
+
+  // Switch EN -> VI without reload: Vietnamese labels return and state stays preserved.
+  await act(() => setLocale('vi'))
+  const normViAgain = await screen.findByRole('button', { name: 'Chuẩn hóa cơ sở dữ liệu' })
+  expect(normViAgain).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByText(/Thiết kế lược đồ CSDL/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Khó' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('spinbutton', { name: 'Trắc nghiệm' })).toHaveValue(5)
 })

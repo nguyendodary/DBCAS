@@ -65,20 +65,58 @@ def digest(value):
 FEEDBACK_LANGUAGE = {"vi": "tiếng Việt", "en": "tiếng Anh (English)"}
 
 
+def _attempt_counts(data):
+    """Derive authoritative attempt question counts from explicit fields or items."""
+    if not isinstance(data, dict) or data.get("mode") != "attempt" or not isinstance(data.get("items"), list):
+        return None
+    items = data["items"]
+    total = data.get("question_count")
+    if not isinstance(total, int) or isinstance(total, bool):
+        total = len(items)
+    essay = data.get("essay_count")
+    if not isinstance(essay, int) or isinstance(essay, bool):
+        essay = sum(1 for item in items if isinstance(item, dict) and item.get("type") == "essay")
+    auto_graded = data.get("auto_graded_count")
+    if not isinstance(auto_graded, int) or isinstance(auto_graded, bool):
+        auto_graded = max(0, total - essay)
+    return total, auto_graded, essay
+
+
 def template_prompt(data, concept_context=(), locale="vi"):
     schema = Evaluation.model_json_schema()
     is_en = str(locale or "").lower().startswith("en")
     language = FEEDBACK_LANGUAGE["en" if is_en else "vi"]
-    locale_rules = (
-        "Mọi câu văn nhận xét bằng chữ trong JSON phải viết hoàn toàn bằng tiếng Anh tự nhiên (English), "
-        "chỉ giữ nguyên từ khóa SQL/PostgreSQL và định danh kỹ thuật như SELECT, JOIN, WHERE, GROUP BY, HAVING, WAL, MVCC, EXPLAIN. "
-        "Tổng số câu hỏi của bài đúng bằng độ dài danh sách items (tính cả câu tự chấm và câu tự luận có score=null); "
-        "khi nêu tổng số câu của bài, luôn nêu đủ toàn bộ số câu trong items, tuyệt đối không nhầm phần tự chấm là cả bài."
+    counts = _attempt_counts(data)
+    if counts is not None:
+        total_q, auto_q, essay_q = counts
+        count_rule = (
+            f"Tổng số câu hỏi chính thức của bài là đúng {total_q} câu "
+            f"({auto_q} câu tự chấm và {essay_q} câu tự luận, đánh số Question 1 đến Question {total_q}); "
+            f"khi nêu tổng số câu của bài, bắt buộc ghi đúng {total_q}, tuyệt đối không tự suy đoán hay đếm nhầm sang số khác."
+            if is_en
+            else f"Tổng số câu hỏi chính thức của bài là đúng {total_q} câu "
+            f"({auto_q} câu tự chấm và {essay_q} câu tự luận, đánh số Câu 1 đến Câu {total_q}); "
+            f"khi nêu tổng số câu của bài, bắt buộc ghi đúng {total_q}, tuyệt đối không tự suy đoán hay đếm nhầm sang số khác."
+        )
+    else:
+        count_rule = (
+            "Tổng số câu hỏi của bài đúng bằng độ dài danh sách items (tính cả câu tự chấm và câu tự luận có score=null); "
+            "khi nêu tổng số câu của bài, luôn nêu đủ toàn bộ số câu trong items, tuyệt đối không nhầm phần tự chấm là cả bài."
+        )
+    question_label_rule = (
+        "Khi nhắc tới một câu, bắt buộc gọi bằng tiếng Anh là 'Question n' theo thứ tự trong items, bắt đầu từ 1 "
+        "(tuyệt đối không viết 'Câu n' hay nhãn tiếng Việt trong văn bản tiếng Anh); không ghi attempt_id, "
         if is_en
-        else "Mọi câu văn nhận xét bằng chữ trong JSON phải viết hoàn toàn bằng tiếng Việt tự nhiên, "
-        "giữ nguyên từ khóa SQL/PostgreSQL và định danh kỹ thuật như SELECT, JOIN, WHERE, GROUP BY, HAVING, WAL, MVCC, EXPLAIN. "
-        "Tổng số câu hỏi của bài đúng bằng độ dài danh sách items (tính cả câu tự chấm và câu tự luận có score=null); "
-        "khi nêu tổng số câu của bài, luôn nêu đủ toàn bộ số câu trong items, tuyệt đối không nhầm phần tự chấm là cả bài."
+        else "Khi nhắc tới một câu, gọi là 'Câu n' theo thứ tự trong items, bắt đầu từ 1; không ghi attempt_id, "
+    )
+    locale_rules = (
+        f"Mọi câu văn nhận xét bằng chữ trong JSON phải viết hoàn toàn bằng tiếng Anh tự nhiên (English), "
+        f"chỉ giữ nguyên từ khóa SQL/PostgreSQL và định danh kỹ thuật như SELECT, JOIN, WHERE, GROUP BY, HAVING, WAL, MVCC, EXPLAIN. "
+        f"{count_rule}"
+        if is_en
+        else f"Mọi câu văn nhận xét bằng chữ trong JSON phải viết hoàn toàn bằng tiếng Việt tự nhiên, "
+        f"giữ nguyên từ khóa SQL/PostgreSQL và định danh kỹ thuật như SELECT, JOIN, WHERE, GROUP BY, HAVING, WAL, MVCC, EXPLAIN. "
+        f"{count_rule}"
     )
     return (
         "## BỐI CẢNH\nBạn là AI #2, giảng viên đánh giá năng lực cơ sở dữ liệu. "
@@ -96,7 +134,7 @@ def template_prompt(data, concept_context=(), locale="vi"):
         "Tự luận có score=null bắt buộc có essay_score_proposal từ 0 đến points. "
         "Không bịa dữ liệu, không thay điểm đã chấm, không tiết lộ danh tính hay khóa API. "
         "Chỉ nêu xu hướng khi có ít nhất hai bài; gợi ý học theo CLO/chủ đề/độ khó có bằng chứng. "
-        "Khi nhắc tới một câu, gọi là 'Câu n' theo thứ tự trong items, bắt đầu từ 1; không ghi attempt_id, "
+        f"{question_label_rule}"
         "question_id, id phương án hay mã nội bộ khác trong văn bản. "
         "Điểm essay_score_proposal là điểm được ghi nhận cho câu tự luận; không viết rằng câu đó chưa chấm, "
         f"chờ xác nhận hay tổng điểm chưa chốt. {locale_rules}"

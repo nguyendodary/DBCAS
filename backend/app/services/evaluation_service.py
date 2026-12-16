@@ -202,8 +202,19 @@ def data_for(db, learner_id, session_id=None, *, locale=None):
     # Keep aggregate evidence from every attempt, with bounded chart detail.
     history_hash = digest(history)
     compact_history = [history[0], *history[-499:]] if len(history) > 500 else history
+    attempt_counts = {}
+    if session_id:
+        total_q = len(items)
+        essay_q = sum(1 for item in items if item.get("type") == "essay")
+        graded_q = sum(1 for item in items if item.get("score") is not None)
+        attempt_counts = {
+            "question_count": total_q,
+            "auto_graded_count": total_q - essay_q,
+            "essay_count": essay_q,
+            "graded_count": graded_q,
+        }
     data = dict(version=VERSION, mode="attempt" if session_id else "overall", locale=active_locale,
-                attempt_count=len(selected), score=score,
+                attempt_count=len(selected), **attempt_counts, score=score,
                 history=compact_history, history_hash=history_hash, dimensions=dimensions, items=items[-80:],
                 recurring_weaknesses=[{"concept": key, "attempts": len(value)} for key, value in sorted(recurring.items()) if len(value) >= 2],
                 evidence_hash=digest(fingerprints), details_truncated=len(items) > 80 or len(history) > 500)
