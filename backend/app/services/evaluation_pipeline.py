@@ -187,11 +187,13 @@ def prompt_view(data):
     view["dimensions"] = {dimension: [row for row in rows if Decimal(str(row["possible"])) > 0]
                           for dimension, rows in view.get("dimensions", {}).items()}
     total_questions = len(view.get("items", []))
-    auto_graded_count = total_questions - len(pending)
     essay_count = sum(1 for item in view.get("items", []) if item.get("type") == "essay")
+    auto_graded_count = total_questions - essay_count
+    graded_count = total_questions - len(pending)
     view["question_count"] = total_questions
     view["auto_graded_count"] = auto_graded_count
     view["essay_count"] = essay_count
+    view["graded_count"] = graded_count
     active_locale = feedback_locale(view.get("locale"))
     if active_locale == "en":
         note = (
@@ -270,6 +272,35 @@ def rule_evaluation(data, concept_context=(), locale="vi"):
     return validate_evaluation(result, data, concept_context)
 
 
+_EN_QUESTION_LABEL_RE = re.compile(r"\b[Cc]âu(?:\s+hỏi)?\s+(\d+)\b")
+
+
+def _normalize_question_labels(evaluation, locale):
+    """Ensure English AI narratives never leak Vietnamese 'Câu n' labels."""
+    if feedback_locale(locale) != "en" or not isinstance(evaluation, dict):
+        return evaluation
+
+    def _fix(text, max_len):
+        if not isinstance(text, str):
+            return text
+        updated = _EN_QUESTION_LABEL_RE.sub(r"Question \1", text)
+        return updated[:max_len] if len(updated) > max_len else updated
+
+    result = deepcopy(evaluation)
+    result["summary"] = _fix(result.get("summary"), 3000)
+    if result.get("trend") is not None:
+        result["trend"] = _fix(result["trend"], 2000)
+    for field in ("strengths", "weaknesses", "suggestions", "learning_path"):
+        result[field] = [_fix(text, 2000) for text in result.get(field, [])]
+    for item in result.get("question_comments", []):
+        item["comment"] = _fix(item.get("comment"), 2000)
+    for concept in result.get("concepts", []):
+        for key in ("strength", "weakness", "recommendation"):
+            if concept.get(key) is not None:
+                concept[key] = _fix(concept[key], 2000)
+    return result
+
+
 def evaluate(data, llm=None, *, settings=None, force_fallback=False, concept_context=(), locale="vi"):
     data = sanitize_data(data)  # prompt data, prompt hash and wire content stay identical
     prompt = build_prompt(prompt_view(data), concept_context=concept_context, locale=locale)
@@ -291,9 +322,10 @@ def evaluate(data, llm=None, *, settings=None, force_fallback=False, concept_con
                 [ChatMessage("system", system_msg),
                  ChatMessage("user", prompt.prompt)],
                 json_schema={"name": "evaluation", "strict": True, "schema": Evaluation.model_json_schema()},
-                validator=lambda value: validate_evaluation(value, data, concept_context), max_tokens=8000,
+                validator=lambda value: validate_evaluation(_normalize_question_labels(value, locale), data, concept_context),
+                max_tokens=8000,
                 sanitize_messages=False)  # data was sanitized before build; hash must match the wire prompt
-            result = validate_evaluation(result, data, concept_context)
+            result = validate_evaluation(_normalize_question_labels(result, locale), data, concept_context)
             fallback, status, reason = False, "ok", None
         elif force_fallback:
             result, reason = rule_evaluation(data, concept_context, locale), "forced"
