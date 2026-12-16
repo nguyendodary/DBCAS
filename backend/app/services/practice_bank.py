@@ -9,7 +9,7 @@ from ..errors import AppError
 from ..models import Concept, ConceptDependency, Question, QuestionConcept, McqOption, Rubric, SqlTestDataset
 from ..repositories import QuestionRepository
 from .practice_generation import template_candidates, type_targets, validated_template
-from .practice_selection import Candidate, Catalog, PreparedPlan, complete_batch, mixed_plan, recovered_plan, disclosure, select_bank_mix
+from .practice_selection import Candidate, Catalog, PreparedPlan, complete_batch, difficulty_band, mixed_plan, recovered_plan, disclosure, select_bank_mix
 from .question_localization import translation_is_current, upsert_question_translations
 from .question_validator import question_problems, fingerprint
 
@@ -257,3 +257,54 @@ def assemble(db, learner, payload, generated=()):
     assert len(questions) == payload.question_count
     assert len({q.question_id for q in questions}) == payload.question_count
     return questions, picks, disclosure(picks, source=payload.source)
+
+
+def available_concept_ids(db, payload, *, covered_ids=()):
+    """Selected concepts with >= 1 eligible question under the requested config."""
+    selected = set(payload.concept_ids)
+    if not selected:
+        return set()
+    candidates = bank_catalog(db)
+    allowed_bands = set(payload.difficulties)
+    if payload.question_mix is not None:
+        targets = {kind for kind, count in payload.question_mix.model_dump().items() if count}
+        allowed_bands = {payload.difficulties[0]}
+    else:
+        targets = None
+    available = {
+        cid
+        for candidate in candidates
+        if (targets is None or candidate.kind in targets)
+        and difficulty_band(candidate.level) in allowed_bands
+        for cid in (candidate.concepts & selected)
+    }
+    return available | (set(covered_ids) & selected)
+
+
+def available_concept_ids_for_snapshot(db, snapshot):
+    """Eligible bank concepts for a stored session snapshot's selection rules."""
+    if not isinstance(snapshot, dict):
+        return set()
+    selection = snapshot.get("selection") or {}
+    selected = set(snapshot.get("selected_concept_ids") or selection.get("concept_ids") or ())
+    if not selected:
+        return set()
+    difficulties = selection.get("difficulties") or [
+        part.strip() for part in str(snapshot.get("difficulty") or "").split(",") if part.strip()
+    ]
+    allowed_bands = set(difficulties) or {"EASY", "MEDIUM", "HARD"}
+    mix = snapshot.get("question_mix") or selection.get("question_mix")
+    if isinstance(mix, dict):
+        targets = {kind for kind, count in mix.items() if count}
+        if difficulties:
+            allowed_bands = {difficulties[0]}
+    else:
+        targets = None
+    candidates = bank_catalog(db)
+    return {
+        cid
+        for candidate in candidates
+        if (targets is None or candidate.kind in targets)
+        and difficulty_band(candidate.level) in allowed_bands
+        for cid in (candidate.concepts & selected)
+    }

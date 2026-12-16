@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { vi, beforeEach, afterEach, it, expect } from 'vitest'
 import api from '../api'
+import { setLocale } from '../i18n'
 import EvaluationPage from '../pages/EvaluationPage'
 import AssessmentsPage from '../pages/AssessmentsPage'
 import AdminSystemPage from '../pages/admin/AdminSystemPage'
@@ -299,4 +300,58 @@ it('shows the mandatory review workflow and AI status without a release toggle',
   expect(
     screen.getByText(/Mode 2 sessions and review requests go to the administrator/),
   ).toBeInTheDocument()
+})
+it('renders only covered concepts in the learner summary and reloads evaluation when locale changes', async () => {
+  api.get.mockImplementation((url) => {
+    if (url === '/sessions/7') {
+      return Promise.resolve({ data: { session_id: 7, status: 'completed' } })
+    }
+    return Promise.resolve({
+      data: {
+        ...ready,
+        concept_results: [
+          {
+            concept_id: 1,
+            concept_name: 'SELECT',
+            competency_pct: 100,
+            target_pct: 70,
+            below_target: false,
+            covered: true,
+            strength: 'Good SELECT mastery',
+            weakness: null,
+            recommendation: null,
+          },
+          {
+            concept_id: 2,
+            concept_name: 'MVCC model',
+            competency_pct: null,
+            target_pct: 70,
+            below_target: false,
+            covered: false,
+            strength: null,
+            weakness: 'No question yet.',
+            recommendation: 'Add questions',
+          },
+        ],
+      },
+    })
+  })
+  renderEvaluation()
+  expect(await screen.findByText('SELECT')).toBeInTheDocument()
+  expect(screen.queryByText('MVCC model')).not.toBeInTheDocument()
+  expect(screen.queryByText(/No question yet\./)).not.toBeInTheDocument()
+
+  const beforeCalls = api.get.mock.calls.filter(([url]) =>
+    url.startsWith('/evaluations/attempts/'),
+  ).length
+  await act(async () => {
+    setLocale('vi')
+  })
+  const afterCalls = api.get.mock.calls.filter(([url]) =>
+    url.startsWith('/evaluations/attempts/'),
+  ).length
+  expect(afterCalls).toBe(beforeCalls + 1)
+  await act(async () => {
+    setLocale('en')
+  })
 })

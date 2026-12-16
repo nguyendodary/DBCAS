@@ -44,7 +44,7 @@ class PracticeOptions(BaseModel):
     question_count: CountOptions
 
 
-def _confirmed_clos(db: Session) -> dict[int, list[dict]]:
+def _confirmed_clos(db: Session, *, locale: str = "en") -> dict[int, list[dict]]:
     """Learner-visible CLO labels for each confirmed concept link.
 
     CLO titles are curriculum metadata; only active outcomes with confirmed
@@ -52,6 +52,7 @@ def _confirmed_clos(db: Session) -> dict[int, list[dict]]:
     """
     from sqlalchemy import select
     from ..models import CloConcept, CourseLearningOutcome
+    from ..services.taxonomy_localization import localize_clo_title
     rows = db.execute(
         select(
             CloConcept.concept_id,
@@ -69,28 +70,41 @@ def _confirmed_clos(db: Session) -> dict[int, list[dict]]:
     grouped: dict[int, list[dict]] = {}
     for concept_id, clo_id, clo_code, title in rows:
         grouped.setdefault(concept_id, []).append(
-            {"clo_id": clo_id, "clo_code": clo_code, "title": title}
+            {"clo_id": clo_id, "clo_code": clo_code,
+             "title": localize_clo_title(clo_code, title, locale)}
         )
     return grouped
 
 
+def _request_locale(request: Request) -> str | None:
+    from ..services.question_localization import normalize_locale
+    raw = request.headers.get("accept-language")
+    return normalize_locale(raw) if raw else None
+
+
 @router.get("/practice/options", response_model=PracticeOptions)
-def practice_options(_: Account = LearnerOnly, db: Session = Depends(get_db)):
+def practice_options(request: Request, _: Account = LearnerOnly, db: Session = Depends(get_db)):
     from sqlalchemy import select
     from ..models import Concept
     from ..services.practice_config import public_config
-    clos = _confirmed_clos(db)
-    return {"concepts": [{"concept_id": c.concept_id, "concept_name": c.concept_name,
-                          "subject_area": c.subject_area,
+    from ..services.question_localization import normalize_locale
+    from ..services.taxonomy_localization import localize_concept_name, localize_subject_area
+    locale = normalize_locale(request.headers.get("accept-language"))
+    clos = _confirmed_clos(db, locale=locale)
+    return {"concepts": [{"concept_id": c.concept_id,
+                          "concept_name": localize_concept_name(c.concept_code, c.concept_name, locale),
+                          "subject_area": localize_subject_area(c.subject_area, locale),
                           "clos": clos.get(c.concept_id, [])}
                          for c in db.scalars(select(Concept).order_by(Concept.subject_area, Concept.concept_name))],
             "question_count": public_config()}
 
 
 @router.post("/practice/preview", response_model=practice_service.PracticePreviewResult)
-def preview_practice(payload: practice_service.PracticeStart, learner: Account = LearnerOnly,
-                     db: Session = Depends(get_db)):
-    return practice_service.preview(db, learner, payload)
+def preview_practice(payload: practice_service.PracticeStart, request: Request,
+                     learner: Account = LearnerOnly, db: Session = Depends(get_db)):
+    from ..services.question_localization import normalize_locale
+    locale = normalize_locale(request.headers.get("accept-language"))
+    return practice_service.preview(db, learner, payload, locale=locale)
 
 
 @router.post("/practice/start", response_model=SessionStateResult)
@@ -104,23 +118,25 @@ def start_practice(payload: practice_service.PracticeStart, request: Request, le
 
 
 @router.get("/evaluations/overall", response_model=EvaluationView | AwaitingApproval)
-def overall_evaluation(learner: Account = LearnerOnly, db: Session = Depends(get_db)):
-    return evaluation_service.view(db, learner.account_id)
+def overall_evaluation(request: Request, learner: Account = LearnerOnly, db: Session = Depends(get_db)):
+    return evaluation_service.view(db, learner.account_id, locale=_request_locale(request))
 
 
 @router.post("/evaluations/overall/retry", response_model=EvaluationView | AwaitingApproval)
-def retry_overall(learner: Account = LearnerOnly, db: Session = Depends(get_db)):
-    return evaluation_service.view(db, learner.account_id, retry=True)
+def retry_overall(request: Request, learner: Account = LearnerOnly, db: Session = Depends(get_db)):
+    return evaluation_service.view(db, learner.account_id, retry=True, locale=_request_locale(request))
 
 
 @router.get("/evaluations/attempts/{session_id}", response_model=EvaluationView | AwaitingApproval)
-def attempt_evaluation(session_id: int, learner: Account = LearnerOnly, db: Session = Depends(get_db)):
-    return evaluation_service.view(db, learner.account_id, session_id)
+def attempt_evaluation(session_id: int, request: Request, learner: Account = LearnerOnly,
+                       db: Session = Depends(get_db)):
+    return evaluation_service.view(db, learner.account_id, session_id, locale=_request_locale(request))
 
 
 @router.post("/evaluations/attempts/{session_id}/retry", response_model=EvaluationView | AwaitingApproval)
-def retry_attempt(session_id: int, learner: Account = LearnerOnly, db: Session = Depends(get_db)):
-    return evaluation_service.view(db, learner.account_id, session_id, retry=True)
+def retry_attempt(session_id: int, request: Request, learner: Account = LearnerOnly,
+                  db: Session = Depends(get_db)):
+    return evaluation_service.view(db, learner.account_id, session_id, retry=True, locale=_request_locale(request))
 
 
 @router.get("/admin/system", response_model=SystemStatus)

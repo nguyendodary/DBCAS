@@ -74,7 +74,8 @@ export function EvaluationContent({ data, overall = false }) {
   useLocale()
   const [recommendationDismissed, setRecommendationDismissed] = useState(false)
   const evaluation = data.result?.evaluation
-  const weakConcepts = weakPracticeConcepts(data.concept_results)
+  const assessedConcepts = (data.concept_results || []).filter((c) => c.covered !== false)
+  const weakConcepts = weakPracticeConcepts(assessedConcepts)
   const questionResults = Object.fromEntries(
     (data.question_results || []).map((item) => [item.attempt_id, item]),
   )
@@ -181,11 +182,11 @@ export function EvaluationContent({ data, overall = false }) {
           </ul>
         </Card>
       )}
-      {data.concept_results?.length > 0 && (
+      {assessedConcepts.length > 0 && (
         <Card className="p-5">
           <h2 className="text-lg font-semibold">{t('ui.evaluation.conceptTitle')}</h2>
           <ul className="mt-4 space-y-4">
-            {data.concept_results.map((c) => (
+            {assessedConcepts.map((c) => (
               <li key={c.concept_id} className="border-b border-edge pb-4 last:border-0">
                 <p className="font-semibold text-ink">
                   {c.concept_name || `#${c.concept_id}`}
@@ -199,9 +200,6 @@ export function EvaluationContent({ data, overall = false }) {
                     </span>
                   )}
                 </p>
-                {!c.covered && (
-                  <p className="mt-1 text-sm text-amber-300">{t('ui.evaluation.noQuestion')}</p>
-                )}
                 {c.strength && (
                   <p className="mt-1 text-sm text-emerald-300">
                     {t('ui.evaluation.strength', { value: c.strength })}
@@ -292,6 +290,7 @@ export function EvaluationContent({ data, overall = false }) {
 }
 
 export default function EvaluationPage({ overall = false }) {
+  const { locale } = useLocale()
   const { sessionId } = useParams()
   const [data, setData] = useState(null)
   const [sessionResult, setSessionResult] = useState(null)
@@ -357,7 +356,7 @@ export default function EvaluationPage({ overall = false }) {
       clearTimeout(timer)
       sequence.current += 1
     }
-  }, [path, reload])
+  }, [path, reload, locale])
   // The evaluation endpoint does not carry the result kind. Session state does,
   // so read it here to decide between an official score and estimated ability.
   useEffect(() => {
