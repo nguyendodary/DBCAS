@@ -136,6 +136,7 @@ def _state(
     session: AssessmentSession,
     assessment: Assessment = None,
     display_locale: str | None = None,
+    title_locale: str | None = None,
 ) -> SessionStateResult:
     from .result_version import version_meta
     assessment = assessment_view(session, repo)
@@ -161,10 +162,13 @@ def _state(
     if started_at.tzinfo is None:
         started_at = started_at.replace(tzinfo=timezone.utc)
     finalized = session.status != "in_progress"
+    from .question_localization import normalize_locale
+    from .taxonomy_localization import localize_session_title
+    active_title_locale = normalize_locale(display_locale or title_locale or session.locale or "en")
     return SessionStateResult(
         session_id=session.session_id,
         assessment_id=session.assessment_id,
-        assessment_title=assessment.title,
+        assessment_title=localize_session_title(assessment.title, active_title_locale, session=session),
         purpose=session.purpose,
         question_source=(session.config_snapshot or {}).get("source"),
         generation_fallback=(session.config_snapshot or {}).get("generation_fallback", False),
@@ -615,7 +619,11 @@ def _serve(
 
 
 def get_state(
-    db: Session, session_id: int, learner: Account, display_locale: str | None = None
+    db: Session,
+    session_id: int,
+    learner: Account,
+    display_locale: str | None = None,
+    title_locale: str | None = None,
 ) -> SessionStateResult:
     """Current session state — flips an elapsed session to timed_out."""
     repo = AssessmentRepository(db)
@@ -623,7 +631,7 @@ def get_state(
     if session is None or session.learner_id != learner.account_id:
         raise AppError(404, "session_not_found", "Assessment session not found")
     _maybe_timeout(session, db)
-    return _state(repo, session, display_locale=display_locale)
+    return _state(repo, session, display_locale=display_locale, title_locale=title_locale)
 
 
 def served_questions(db: Session, session_id: int, learner: Account, display_locale=None):

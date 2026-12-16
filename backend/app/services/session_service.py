@@ -15,16 +15,18 @@ from .competency_service import _aggregate, concept_items
 from .grading_review import is_published
 
 
-def list_learner_sessions(db: Session, learner: Account) -> list[SessionSummary]:
+def list_learner_sessions(db: Session, learner: Account, *, locale: str | None = None) -> list[SessionSummary]:
     """UC18 — the learner's sessions, newest first, with attempt counts."""
-    return sessions_for_learner_id(db, learner.account_id)
+    return sessions_for_learner_id(db, learner.account_id, locale=locale)
 
 
-def sessions_for_learner_id(db: Session, learner_id: int) -> list[SessionSummary]:
+def sessions_for_learner_id(db: Session, learner_id: int, *, locale: str | None = None) -> list[SessionSummary]:
     """Shared by the learner endpoint and the admin drill-down."""
     from .adaptive_engine import progress
     from .continuous_adaptive import estimate
+    from .question_localization import normalize_locale
     from .result_version import version_meta
+    from .taxonomy_localization import localize_session_title
     repo = AssessmentRepository(db)
     sessions = repo.sessions_for_learner(learner_id)
     grouped = defaultdict(list)
@@ -49,11 +51,13 @@ def sessions_for_learner_id(db: Session, learner_id: int) -> list[SessionSummary
                 Decimal("0.01"), rounding=ROUND_HALF_UP)
         else:
             overall = None
+        raw_title = (s.config_snapshot or {}).get("title", s.assessment.title if s.assessment else "")
+        active_locale = normalize_locale(locale or s.locale or "en")
         items.append(
             SessionSummary(
                 session_id=s.session_id,
                 assessment_id=s.assessment_id,
-                assessment_title=(s.config_snapshot or {}).get("title", s.assessment.title if s.assessment else ""),
+                assessment_title=localize_session_title(raw_title, active_locale, session=s),
                 status=s.status,
                 purpose=s.purpose,
                 locale=s.locale or "en",

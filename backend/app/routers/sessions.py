@@ -1,7 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from ..db import get_db
@@ -183,17 +183,25 @@ def submit_and_advance(session_id: int, payload: SubmitAnswerRequest, learner: A
     return SubmissionResult(answer=answer, state=adaptive_engine.get_state(db, session_id, learner))
 
 
+def _request_locale(request: Request) -> str | None:
+    from ..services.question_localization import normalize_locale
+    raw = request.headers.get("accept-language")
+    return normalize_locale(raw) if raw else None
+
+
 @router.get("", response_model=list[SessionSummary])
 def list_sessions(
+    request: Request,
     learner: Account = LearnerOnly,
     db: Session = Depends(get_db),
 ):
     """UC18 — the learner's own sessions, newest first (history/pickers)."""
-    return session_service.list_learner_sessions(db, learner)
+    return session_service.list_learner_sessions(db, learner, locale=_request_locale(request))
 
 
 @router.get("/{session_id}", response_model=SessionStateResult)
 def get_session_state(
+    request: Request,
     session_id: int,
     learner: Account = LearnerOnly,
     db: Session = Depends(get_db),
@@ -202,7 +210,13 @@ def get_session_state(
     """UC12 — live session state: status, countdown, progress, and the
     currently served (unanswered) question, sanitized for the exam UI.
     An elapsed in-progress session is flipped to timed_out."""
-    return adaptive_engine.get_state(db, session_id, learner, display_locale=display_locale)
+    return adaptive_engine.get_state(
+        db,
+        session_id,
+        learner,
+        display_locale=display_locale,
+        title_locale=_request_locale(request),
+    )
 
 
 @router.get("/{session_id}/questions", response_model=list[ServedQuestion])

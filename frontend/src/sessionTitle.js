@@ -5,7 +5,15 @@ import { t } from './i18n'
 // session's real kind; titles of named assessments are shown as stored.
 // "Luyện tập AI thích ứng" is the snapshot title of a Mode 2 (AI adaptive)
 // session; without it here the English interface showed it in Vietnamese.
-const GENERIC_TITLES = new Set(['Luyện tập tự chọn', 'Custom practice', 'Luyện tập AI thích ứng'])
+const GENERIC_TITLES = new Set([
+  'Luyện tập tự chọn',
+  'Custom practice',
+  'Bài kiểm tra tự chọn',
+  'Custom test',
+  'Luyện tập AI thích ứng',
+  'Bài thích ứng tự chọn',
+  'Custom adaptive session',
+])
 
 export function sessionKind(session, fallback = 'practice') {
   if (!session) return fallback

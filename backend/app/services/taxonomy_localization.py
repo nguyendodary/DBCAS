@@ -159,3 +159,58 @@ def localize_clo_title(
     if clo_code and clo_code in CLO_TITLE_VI:
         return CLO_TITLE_VI[clo_code]
     return fallback_title
+
+
+_GENERIC_SESSION_TITLES = {
+    "Luyện tập tự chọn",
+    "Custom practice",
+    "Bài kiểm tra tự chọn",
+    "Custom test",
+    "Luyện tập AI thích ứng",
+    "Bài thích ứng tự chọn",
+    "Custom adaptive session",
+}
+
+_SESSION_TITLE_BY_KIND = {
+    "vi": {
+        "practice": "Luyện tập tự chọn",
+        "test": "Bài kiểm tra tự chọn",
+        "adaptive": "Bài thích ứng tự chọn",
+    },
+    "en": {
+        "practice": "Custom practice",
+        "test": "Custom test",
+        "adaptive": "Custom adaptive session",
+    },
+}
+
+
+def localize_session_title(
+    raw_title: str | None,
+    locale: str | None = "vi",
+    *,
+    session=None,
+) -> str:
+    """Localize generic learner-defined session titles while preserving custom ones."""
+    title = str(raw_title or "")
+    trimmed = title.strip()
+    if trimmed not in _GENERIC_SESSION_TITLES:
+        return title
+    snapshot = getattr(session, "config_snapshot", None) or {}
+    runner_mode = snapshot.get("runner_mode")
+    result_kind = snapshot.get("result_kind")
+    assembly_mode = snapshot.get("assembly_mode")
+    purpose = getattr(session, "purpose", None)
+    if (
+        runner_mode in ("adaptive", "ai_adaptive")
+        or result_kind == "estimated_ability"
+        or assembly_mode == "ADAPTIVE"
+        or trimmed in ("Luyện tập AI thích ứng", "Bài thích ứng tự chọn", "Custom adaptive session")
+    ):
+        kind = "adaptive"
+    elif purpose == "TEST" or runner_mode == "fixed" or trimmed in ("Bài kiểm tra tự chọn", "Custom test"):
+        kind = "test"
+    else:
+        kind = "practice"
+    active = normalize_locale(locale)
+    return _SESSION_TITLE_BY_KIND["vi" if active == "vi" else "en"][kind]
