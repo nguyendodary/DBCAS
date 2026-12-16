@@ -10,6 +10,7 @@ import AdaptiveResult from '../components/AdaptiveResult'
 import ReviewRequestCard from '../components/ReviewRequestCard'
 import AnalysisWait from '../components/AnalysisWait'
 import { isAdaptiveResult } from '../assessmentStyle'
+import { sessionTitle } from '../sessionTitle'
 import { t, useLocale } from '../i18n'
 
 const MAX_POLL_DURATION_MS = 5 * 60 * 1000
@@ -373,7 +374,7 @@ export default function EvaluationPage({ overall = false }) {
     return () => {
       active = false
     }
-  }, [overall, sessionId])
+  }, [overall, sessionId, locale])
   async function retry() {
     if (busy) return
     setBusy(true)
@@ -411,7 +412,12 @@ export default function EvaluationPage({ overall = false }) {
       <div className="content-wrap mx-auto max-w-5xl space-y-5 py-8">
         {!overall && (
           <header className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-3xl font-bold">{t('ui.evaluation.titleAttempt')}</h1>
+            <div>
+              <h1 className="text-3xl font-bold">{t('ui.evaluation.titleAttempt')}</h1>
+              {sessionResult?.assessment_title && (
+                <p className="mt-1 text-sm text-sub">{sessionTitle(sessionResult)}</p>
+              )}
+            </div>
             <Link className={btnGhost} to={`/history/${sessionId}`}>
               {t('ui.evaluation.viewSubmission')}
             </Link>

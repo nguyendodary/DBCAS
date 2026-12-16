@@ -814,3 +814,114 @@ def test_authoritative_question_counts_stay_accurate_across_mixes_and_essay_grad
     assert vi_ready["status"] == "ready"
     assert vi_ready["result"]["evaluation"]["summary"].startswith(f"Đã đánh giá {total_count} câu")
 
+
+def test_session_title_localization_and_active_only_served_questions_validation(client, db_session):
+    from app.services.ai_adaptive import create as create_adaptive_session
+    from app.services.adaptive_engine import finish_session
+
+    admin = _make_account(db_session, "title-admin@test.dev", "Administrator")
+    learner = _make_account(db_session, "title-learner@test.dev", "Learner")
+    c1 = _seed_concept(db_session, "SQL-JOIN", "JOIN", "SQL Querying")
+    _seed_bank_question(db_session, admin, c1, "mcq", "join-q1", diff=1)
+    _seed_bank_question(db_session, admin, c1, "mcq", "join-q2", diff=2)
+    db_session.commit()
+
+    # Mode 2 session stores generic Vietnamese snapshot title regardless of session start locale,
+    # and must localize dynamically via Accept-Language / display_locale on GET /sessions/{id} and GET /sessions.
+    from app.services.practice_service import PracticeStart
+    adaptive_payload = PracticeStart(
+        concept_ids=[c1.concept_id],
+        difficulties=["EASY"],
+        source="ai",
+        assessment_style="ADAPTIVE",
+        question_count=3,
+        question_mix={"mcq": 3, "sql": 0, "essay": 0},
+        request_id=uuid4(),
+    )
+    adaptive = create_adaptive_session(
+        db_session,
+        learner,
+        adaptive_payload,
+        [c1],
+        {"eligible": 2},
+        adaptive_payload.request_id,
+        locale="vi",
+    )
+    db_session.commit()
+
+    # Active session still allows GET /sessions/{id}/questions (200 OK).
+    q_active = client.get(f"/api/v1/sessions/{adaptive.session_id}/questions", headers=headers(learner))
+    assert q_active.status_code == 200
+
+    # End the session -> backend still strictly rejects GET /sessions/{id}/questions with 409.
+    finish_session(db_session, adaptive.session_id, learner)
+    db_session.commit()
+    q_ended = client.get(f"/api/v1/sessions/{adaptive.session_id}/questions", headers=headers(learner))
+    assert q_ended.status_code == 409
+
+    # GET /sessions/{id} localizes generic Mode 2 title based on Accept-Language and display_locale.
+    en_state = client.get(
+        f"/api/v1/sessions/{adaptive.session_id}",
+        headers={**headers(learner), "Accept-Language": "en"},
+    )
+    assert en_state.status_code == 200
+    assert en_state.json()["assessment_title"] == "Custom adaptive session"
+
+    vi_state = client.get(
+        f"/api/v1/sessions/{adaptive.session_id}",
+        headers={**headers(learner), "Accept-Language": "vi"},
+    )
+    assert vi_state.status_code == 200
+    assert vi_state.json()["assessment_title"] == "Bài thích ứng tự chọn"
+
+    explicit_en = client.get(
+        f"/api/v1/sessions/{adaptive.session_id}",
+        params={"display_locale": "en"},
+        headers={**headers(learner), "Accept-Language": "vi"},
+    )
+    assert explicit_en.status_code == 200
+    assert explicit_en.json()["assessment_title"] == "Custom adaptive session"
+
+    # Custom/user-defined titles are preserved verbatim in both locales.
+    custom = AssessmentSession(
+        assessment_id=None,
+        learner_id=learner.account_id,
+        status="completed",
+        locale="vi",
+        purpose="TEST",
+        result_release_policy="HUMAN_VERIFIED",
+        release_status="published",
+        started_at=datetime.now(timezone.utc),
+        expires_at=datetime.now(timezone.utc),
+        config_snapshot={
+            "version": 1,
+            "learner_defined": True,
+            "title": "PostgreSQL Midterm Custom",
+            "max_questions": 3,
+            "target_mcq": 3,
+            "target_sql": 0,
+            "target_essay": 0,
+            "concepts": [],
+            "runner_mode": "ai_adaptive",
+            "result_kind": "estimated_ability",
+        },
+    )
+    db_session.add(custom)
+    db_session.commit()
+
+    assert client.get(
+        f"/api/v1/sessions/{custom.session_id}",
+        headers={**headers(learner), "Accept-Language": "en"},
+    ).json()["assessment_title"] == "PostgreSQL Midterm Custom"
+    assert client.get(
+        f"/api/v1/sessions/{custom.session_id}",
+        headers={**headers(learner), "Accept-Language": "vi"},
+    ).json()["assessment_title"] == "PostgreSQL Midterm Custom"
+
+    # GET /sessions list also localizes generic titles while preserving custom ones.
+    listed_en = client.get("/api/v1/sessions", headers={**headers(learner), "Accept-Language": "en"}).json()
+    by_id_en = {item["session_id"]: item["assessment_title"] for item in listed_en}
+    assert by_id_en[adaptive.session_id] == "Custom adaptive session"
+    assert by_id_en[custom.session_id] == "PostgreSQL Midterm Custom"
+
+

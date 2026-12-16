@@ -165,9 +165,87 @@ it('stays with the current answer when its draft cannot be saved before navigati
     'The draft could not be saved. Retry before leaving this page.',
   )
   expect(screen.getByRole('textbox')).toHaveValue('SELECT 1;')
-  expect(api.get.mock.calls.filter(([url]) => url === '/sessions/42/questions')).toHaveLength(
+  expect(api.get.mock.calls.filter(([url]) => '/sessions/42/questions' === url)).toHaveLength(
     questionListRequests,
   )
+})
+
+it('does not request /sessions/:id/questions after submitting the final Mode 2 answer completes the session', async () => {
+  const mode2State = {
+    ...state,
+    session_id: 34,
+    assessment_id: null,
+    assembly_mode: 'PRACTICE',
+    runner_mode: 'ai_adaptive',
+    assessment_title: 'Custom adaptive session',
+    max_questions: 3,
+    served_count: 3,
+    answered_count: 2,
+    current_question: {
+      ...current,
+      seq_no: 3,
+      question_id: 3,
+      question_type: 'essay',
+      prompt: 'Explain LEFT JOIN.',
+    },
+  }
+  api.get.mockImplementation((url) =>
+    Promise.resolve({ data: url.endsWith('/questions') ? [previous, current] : mode2State }),
+  )
+  api.post.mockResolvedValue({
+    data: {
+      answer: { submitted_at: '2026-12-16T04:15:00Z', grading_status: 'pending' },
+      state: { ...mode2State, status: 'completed', answered_count: 3, current_question: null },
+    },
+  })
+
+  await act(async () =>
+    render(
+      <MemoryRouter initialEntries={['/exam/34']}>
+        <Routes>
+          <Route path="/exam/:sessionId" element={<ExamPage />} />
+          <Route path="/evaluations/:sessionId" element={<div>EVALUATION TARGET</div>} />
+        </Routes>
+      </MemoryRouter>,
+    ),
+  )
+  const callsWhileActive = api.get.mock.calls.filter(
+    ([url]) => url === '/sessions/34/questions',
+  ).length
+  expect(callsWhileActive).toBe(1)
+
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Detailed essay answer.' } })
+  await userEvent.click(screen.getByRole('button', { name: 'Submit answer & continue' }))
+  await screen.findByText('EVALUATION TARGET')
+
+  expect(api.get.mock.calls.filter(([url]) => url === '/sessions/34/questions')).toHaveLength(
+    callsWhileActive,
+  )
+})
+
+it('redirects immediately without calling /sessions/:id/questions when opening an already completed session', async () => {
+  const endedState = {
+    ...state,
+    session_id: 34,
+    assessment_id: null,
+    assembly_mode: 'PRACTICE',
+    runner_mode: 'ai_adaptive',
+    status: 'completed',
+    current_question: null,
+  }
+  api.get.mockResolvedValue({ data: endedState })
+  await act(async () =>
+    render(
+      <MemoryRouter initialEntries={['/exam/34']}>
+        <Routes>
+          <Route path="/exam/:sessionId" element={<ExamPage />} />
+          <Route path="/evaluations/:sessionId" element={<div>EVALUATION TARGET</div>} />
+        </Routes>
+      </MemoryRouter>,
+    ),
+  )
+  await screen.findByText('EVALUATION TARGET')
+  expect(api.get.mock.calls.filter(([url]) => url === '/sessions/34/questions')).toHaveLength(0)
 })
 
 it('keeps the latest navigation choice when a slower draft save completes afterward', async () => {
@@ -193,7 +271,85 @@ it('keeps the latest navigation choice when a slower draft save completes afterw
   })
   expect(screen.getByRole('textbox')).toHaveValue('SELECT employee_id FROM employee;')
   expect(screen.queryByText('Saved SQL question')).not.toBeInTheDocument()
-  expect(api.get.mock.calls.filter(([url]) => url === '/sessions/42/questions')).toHaveLength(
+  expect(api.get.mock.calls.filter(([url]) => '/sessions/42/questions' === url)).toHaveLength(
     questionListRequests,
   )
+})
+
+it('does not request /sessions/:id/questions after submitting the final Mode 2 answer completes the session', async () => {
+  const mode2State = {
+    ...state,
+    session_id: 34,
+    assessment_id: null,
+    assembly_mode: 'PRACTICE',
+    runner_mode: 'ai_adaptive',
+    assessment_title: 'Custom adaptive session',
+    max_questions: 3,
+    served_count: 3,
+    answered_count: 2,
+    current_question: {
+      ...current,
+      seq_no: 3,
+      question_id: 3,
+      question_type: 'essay',
+      prompt: 'Explain LEFT JOIN.',
+    },
+  }
+  api.get.mockImplementation((url) =>
+    Promise.resolve({ data: url.endsWith('/questions') ? [previous, current] : mode2State }),
+  )
+  api.post.mockResolvedValue({
+    data: {
+      answer: { submitted_at: '2026-12-16T04:15:00Z', grading_status: 'pending' },
+      state: { ...mode2State, status: 'completed', answered_count: 3, current_question: null },
+    },
+  })
+
+  await act(async () =>
+    render(
+      <MemoryRouter initialEntries={['/exam/34']}>
+        <Routes>
+          <Route path="/exam/:sessionId" element={<ExamPage />} />
+          <Route path="/evaluations/:sessionId" element={<div>EVALUATION TARGET</div>} />
+        </Routes>
+      </MemoryRouter>,
+    ),
+  )
+  const callsWhileActive = api.get.mock.calls.filter(
+    ([url]) => url === '/sessions/34/questions',
+  ).length
+  expect(callsWhileActive).toBe(1)
+
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Detailed essay answer.' } })
+  await userEvent.click(screen.getByRole('button', { name: 'Submit answer & continue' }))
+  await screen.findByText('EVALUATION TARGET')
+
+  expect(api.get.mock.calls.filter(([url]) => url === '/sessions/34/questions')).toHaveLength(
+    callsWhileActive,
+  )
+})
+
+it('redirects immediately without calling /sessions/:id/questions when opening an already completed session', async () => {
+  const endedState = {
+    ...state,
+    session_id: 34,
+    assessment_id: null,
+    assembly_mode: 'PRACTICE',
+    runner_mode: 'ai_adaptive',
+    status: 'completed',
+    current_question: null,
+  }
+  api.get.mockResolvedValue({ data: endedState })
+  await act(async () =>
+    render(
+      <MemoryRouter initialEntries={['/exam/34']}>
+        <Routes>
+          <Route path="/exam/:sessionId" element={<ExamPage />} />
+          <Route path="/evaluations/:sessionId" element={<div>EVALUATION TARGET</div>} />
+        </Routes>
+      </MemoryRouter>,
+    ),
+  )
+  await screen.findByText('EVALUATION TARGET')
+  expect(api.get.mock.calls.filter(([url]) => url === '/sessions/34/questions')).toHaveLength(0)
 })
