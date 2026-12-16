@@ -10,7 +10,7 @@
     "backend/app/routers/concepts.py": "fa8bb144987a8a68316aaff4957a55928fb9f80f3102ec3dbe54679da77fad6f",
     "backend/app/routers/oauth.py": "5e9c973b2c4935efd95049615a1962da0d0747cbf18c37bce74e48bf1f75472a",
     "backend/app/routers/plan.py": "808a6888d0b965d59a81d1be4a907217cbddb2c3ecb9252628483f3bb1324866",
-    "backend/app/routers/practice.py": "38f713cf88aef86cba0b95e47fe2dbec22eb695dcdbf08e38172b7aefb86509a",
+    "backend/app/routers/practice.py": "d1cec048f4148cec46c8a8ce8a6a9299943dd09b89f928684fdacfe370482930",
     "backend/app/routers/sessions.py": "6e1b7f5fe8cf3701c97f91f37e22d164af67c2b904d49849d77a18ab516cfca9"
   },
   "count": 120,
@@ -64,7 +64,7 @@
       "path": "/api/v1/admin/accounts/{account_id}/reset-password",
       "router": "practice.py",
       "handler": "reset_account_password",
-      "line": 143,
+      "line": 159,
       "guards": [
         "AdminOnly"
       ],
@@ -394,7 +394,7 @@
       "path": "/api/v1/admin/grading-reviews/{session_id}/run-sql",
       "router": "practice.py",
       "handler": "verify_sql",
-      "line": 165,
+      "line": 181,
       "guards": [
         "AdminOnly"
       ],
@@ -768,7 +768,7 @@
       "path": "/api/v1/admin/system",
       "router": "practice.py",
       "handler": "system_status",
-      "line": 127,
+      "line": 143,
       "guards": [
         "AdminOnly"
       ],
@@ -924,7 +924,7 @@
       "path": "/api/v1/evaluations/attempts/{session_id}",
       "router": "practice.py",
       "handler": "attempt_evaluation",
-      "line": 117,
+      "line": 131,
       "guards": [
         "LearnerOnly"
       ],
@@ -935,7 +935,7 @@
       "path": "/api/v1/evaluations/attempts/{session_id}/retry",
       "router": "practice.py",
       "handler": "retry_attempt",
-      "line": 122,
+      "line": 137,
       "guards": [
         "LearnerOnly"
       ],
@@ -946,7 +946,7 @@
       "path": "/api/v1/evaluations/overall",
       "router": "practice.py",
       "handler": "overall_evaluation",
-      "line": 107,
+      "line": 121,
       "guards": [
         "LearnerOnly"
       ],
@@ -957,7 +957,7 @@
       "path": "/api/v1/evaluations/overall/retry",
       "router": "practice.py",
       "handler": "retry_overall",
-      "line": 112,
+      "line": 126,
       "guards": [
         "LearnerOnly"
       ],
@@ -988,7 +988,7 @@
       "path": "/api/v1/practice/options",
       "router": "practice.py",
       "handler": "practice_options",
-      "line": 78,
+      "line": 86,
       "guards": [
         "LearnerOnly"
       ],
@@ -999,7 +999,7 @@
       "path": "/api/v1/practice/preview",
       "router": "practice.py",
       "handler": "preview_practice",
-      "line": 91,
+      "line": 103,
       "guards": [
         "LearnerOnly"
       ],
@@ -1010,7 +1010,7 @@
       "path": "/api/v1/practice/start",
       "router": "practice.py",
       "handler": "start_practice",
-      "line": 97,
+      "line": 111,
       "guards": [
         "LearnerOnly"
       ],

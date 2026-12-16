@@ -186,11 +186,35 @@ def prompt_view(data):
                     remove(row, Decimal(str(item["points"])))
     view["dimensions"] = {dimension: [row for row in rows if Decimal(str(row["possible"])) > 0]
                           for dimension, rows in view.get("dimensions", {}).items()}
+    total_questions = len(view.get("items", []))
+    auto_graded_count = total_questions - len(pending)
+    essay_count = sum(1 for item in view.get("items", []) if item.get("type") == "essay")
+    view["question_count"] = total_questions
+    view["auto_graded_count"] = auto_graded_count
+    view["essay_count"] = essay_count
+    active_locale = feedback_locale(view.get("locale"))
+    if active_locale == "en":
+        note = (
+            f"This assessment has {total_questions} questions total ({auto_graded_count} auto-graded + "
+            f"{len(pending)} essay question(s) with score=null). score, history and dimensions currently "
+            f"reflect only the {auto_graded_count} auto-graded questions. essay_score_proposal is recorded "
+            f"as the essay score: always state {total_questions} total questions and add essay_score_proposal "
+            "to earned and the essay points to possible."
+        )
+    else:
+        note = (
+            f"Bài đánh giá có tổng cộng {total_questions} câu ({auto_graded_count} câu tự chấm + "
+            f"{len(pending)} câu tự luận có score=null). score, history và dimensions chưa gồm câu tự luận "
+            "có score=null. essay_score_proposal được ghi nhận làm điểm của câu đó: khi nêu quy mô bài hãy "
+            f"nêu đủ {total_questions} câu và cộng essay_score_proposal vào earned, points của câu đó vào possible."
+        )
     view["ungraded_essays"] = {
-        "count": len(pending), "points": str(points),
-        "note": ("score, history và dimensions chưa gồm câu tự luận có score=null. essay_score_proposal "
-                 "được ghi nhận làm điểm của câu đó: khi nêu tổng điểm của bài, cộng essay_score_proposal "
-                 "vào earned và points của câu đó vào possible."),
+        "count": len(pending),
+        "points": str(points),
+        "total_questions": total_questions,
+        "auto_graded_count": auto_graded_count,
+        "essay_count": essay_count,
+        "note": note,
     }
     return view
 
@@ -258,8 +282,13 @@ def evaluate(data, llm=None, *, settings=None, force_fallback=False, concept_con
         if getattr(settings, "evaluation_fake_error", False):
             raise ValueError("fake_provider_error")
         if not force_fallback and llm and llm.is_configured():
+            system_msg = (
+                "You are the Evaluator. Return only JSON matching the schema and evidence, written strictly in English."
+                if feedback_locale(locale) == "en"
+                else "Bạn là Evaluator. Chỉ trả JSON theo schema và bằng chứng, viết toàn bộ nhận xét bằng tiếng Việt."
+            )
             result = llm.generate_structured("attempt_evaluation",
-                [ChatMessage("system", "Bạn là Evaluator. Chỉ trả JSON theo schema và bằng chứng."),
+                [ChatMessage("system", system_msg),
                  ChatMessage("user", prompt.prompt)],
                 json_schema={"name": "evaluation", "strict": True, "schema": Evaluation.model_json_schema()},
                 validator=lambda value: validate_evaluation(value, data, concept_context), max_tokens=8000,

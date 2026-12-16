@@ -10,6 +10,8 @@ from ..repositories import AssessmentRepository, SecurityRepository
 from .evidence_context import question_view
 from .prompt_builder import digest, VERSION, canonical
 from .evaluation_pipeline import evaluate
+from .question_localization import normalize_locale
+from .taxonomy_localization import localize_concept_name, localize_subject_area
 
 # A real provider call can take a minute; only a row idle this long (and not
 # under a live lease) is finished with the deterministic rules instead.
@@ -20,10 +22,48 @@ def is_practice(session):
     return bool((session.config_snapshot or {}).get("learner_defined"))
 
 
-def concept_context_for(db, session):
+def _resolve_locale(db, learner_id, session=None, locale=None):
+    if locale is not None:
+        return normalize_locale(locale)
+    if session is not None and getattr(session, "locale", None):
+        return normalize_locale(session.locale)
+    if db is not None:
+        latest = db.scalar(
+            select(AssessmentSession.locale).where(AssessmentSession.learner_id == learner_id)
+            .order_by(AssessmentSession.started_at.desc(), AssessmentSession.session_id.desc()).limit(1)
+        )
+        if latest:
+            return normalize_locale(latest)
+    return "vi"
+
+
+def _scope_key(session_id, active_locale):
+    return f"attempt:{session_id}:{active_locale}" if session_id else f"overall:{active_locale}"
+
+
+def _uncovered_for_view(db, session, raw_uncovered, active_locale):
+    if not raw_uncovered:
+        return []
+    from .practice_bank import available_concept_ids_for_snapshot
+    snapshot = (session.config_snapshot or {}) if session else {}
+    available_ids = available_concept_ids_for_snapshot(db, snapshot)
+    code_by_id = {c.get("concept_id"): c.get("concept_code") for c in snapshot.get("concepts", []) if c.get("concept_id")}
+    filtered = []
+    for item in raw_uncovered:
+        cid = item.get("concept_id")
+        if cid in available_ids:
+            continue
+        code = item.get("concept_code") or code_by_id.get(cid)
+        name = localize_concept_name(code, item.get("concept_name", ""), active_locale)
+        filtered.append({**item, "concept_name": name})
+    return filtered
+
+
+def concept_context_for(db, session, *, include_uncovered=False, locale=None):
     """Deterministic per-concept context; never contains learner identity."""
     if session is None:
         return []
+    active_locale = normalize_locale(locale or getattr(session, "locale", None) or "vi")
     snapshot = session.config_snapshot or {}
     attempts = AssessmentRepository(db).session_attempts(session.session_id)
     covered = {tag.concept_id for attempt in attempts for tag in question_view(attempt).concept_tags
@@ -37,6 +77,9 @@ def concept_context_for(db, session):
         cid = item.get("concept_id")
         if not cid or cid in seen:
             continue
+        is_covered = cid in covered
+        if not include_uncovered and not is_covered:
+            continue
         seen.add(cid)
         row = rows.get(cid)
         pct = float(row.competency_pct) if row is not None and row.points_possible else None
@@ -45,12 +88,14 @@ def concept_context_for(db, session):
         result.append({
             "concept_id": cid,
             "concept_code": item.get("concept_code"),
-            "concept_name": item.get("concept_name"),
+            "concept_name": localize_concept_name(
+                item.get("concept_code"), item.get("concept_name", ""), active_locale
+            ),
             "competency_pct": pct,
             "target_pct": target,
             "below_target": bool(row.below_target) if row is not None else (
                 pct is not None and target is not None and pct < target),
-            "covered": cid in covered,
+            "covered": is_covered,
         })
     if not result:
         for attempt in attempts:
@@ -63,7 +108,9 @@ def concept_context_for(db, session):
                 result.append({
                     "concept_id": tag.concept_id,
                     "concept_code": tag.concept.concept_code,
-                    "concept_name": tag.concept.concept_name,
+                    "concept_name": localize_concept_name(
+                        tag.concept.concept_code, tag.concept.concept_name, active_locale
+                    ),
                     "competency_pct": pct,
                     "target_pct": None,
                     "below_target": bool(row.below_target) if row is not None else False,
@@ -90,12 +137,14 @@ def shorten_text(value, limit):
     return value
 
 
-def data_for(db, learner_id, session_id=None):
+def data_for(db, learner_id, session_id=None, *, locale=None):
     repo = AssessmentRepository(db)
     all_sessions = repo.sessions_for_learner(learner_id)
     selected = [s for s in all_sessions if s.status != "in_progress" and
                 (s.session_id == session_id if session_id else s.release_status == "published")]
     selected.sort(key=lambda s: (s.started_at, s.session_id))
+    target_session = selected[-1] if selected else None
+    active_locale = _resolve_locale(db, learner_id, target_session, locale)
     pending = sum(s.status != "in_progress" and s.release_status != "published" for s in all_sessions)
     metrics = {k: defaultdict(lambda: [Decimal(0), Decimal(0)]) for k in ("clo", "topic", "difficulty")}
     history, items, fingerprints = [], [], []
@@ -105,30 +154,41 @@ def data_for(db, learner_id, session_id=None):
         for attempt in repo.session_attempts(session.session_id):
             if attempt.submitted_at is None:
                 continue
-            question = question_view(attempt, "vi")
+            question = question_view(attempt, active_locale)
             snapshot = attempt.question_snapshot or {}
             score = attempt.score
             if score is not None and score < question.points:
                 for tag in question.concept_tags:
                     if tag.confirmed:
-                        recurring[tag.concept.concept_name].add(session.session_id)
+                        concept_label = localize_concept_name(
+                            getattr(tag.concept, "concept_code", None),
+                            tag.concept.concept_name,
+                            active_locale,
+                        )
+                        recurring[concept_label].add(session.session_id)
             points = question.points
             earned += score or 0
             possible += points
             answer = (attempt.sql_answer or attempt.essay_answer) if question.question_type != "mcq" else str(attempt.selected_option_id)
             fingerprints.append(digest([snapshot, str(score), answer, attempt.review_revision]))
-            topics = sorted({t.concept.subject_area for t in question.concept_tags if t.confirmed}) or ["Chưa phân loại"]
+            topics = sorted({localize_subject_area(t.concept.subject_area, active_locale)
+                             for t in question.concept_tags if t.confirmed}) or [localize_subject_area(None, active_locale)]
             clos = [c.get("clo_code", str(c.get("clo_id"))) for c in snapshot.get("clo_mappings", [])]
-            difficulty = "Dễ" if question.difficulty_level <= 2 else "Vừa" if question.difficulty_level == 3 else "Khó"
+            if active_locale == "en":
+                difficulty = "Easy" if question.difficulty_level <= 2 else "Medium" if question.difficulty_level == 3 else "Hard"
+            else:
+                difficulty = "Dễ" if question.difficulty_level <= 2 else "Vừa" if question.difficulty_level == 3 else "Khó"
             for dimension, keys in (("clo", clos), ("topic", topics), ("difficulty", [difficulty])):
                 for key in set(keys):
                     metrics[dimension][key][0] += score or 0
                     metrics[dimension][key][1] += points
+            concepts = [localize_concept_name(getattr(t.concept, "concept_code", None), t.concept.concept_name, active_locale)
+                        for t in question.concept_tags if t.confirmed]
             items.append(dict(attempt_id=attempt.attempt_id, question_id=question.question_id, type=question.question_type,
-                prompt=question.prompt[:1600], answer=str(answer or "")[:2400], points=str(points), score=str(score) if score is not None else None,
+                prompt=question.prompt[:1600], answer=str(answer or "")[:30000], points=str(points), score=str(score) if score is not None else None,
                 reference_answer=(question.reference_answer or "")[:1600],
                 options=[{"id": o.option_id, "text": o.option_text, "correct": o.is_correct} for o in question.options],
-                concepts=[t.concept.concept_name for t in question.concept_tags if t.confirmed], clo=clos, topics=topics, difficulty=difficulty,
+                concepts=concepts, clo=clos, topics=topics, difficulty=difficulty,
                 rubric=[dict(level=r.level_name, min=str(r.min_score), max=str(r.max_score), criteria=r.criteria) for r in question.rubrics]))
         percentage = float((earned / possible * 100).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)) if possible else 0
         history.append(dict(session_id=session.session_id, ordinal=len(history)+1, date=session.started_at.isoformat(), earned=str(earned), possible=str(possible), percentage=percentage))
@@ -142,7 +202,8 @@ def data_for(db, learner_id, session_id=None):
     # Keep aggregate evidence from every attempt, with bounded chart detail.
     history_hash = digest(history)
     compact_history = [history[0], *history[-499:]] if len(history) > 500 else history
-    data = dict(version=VERSION, mode="attempt" if session_id else "overall", attempt_count=len(selected), score=score,
+    data = dict(version=VERSION, mode="attempt" if session_id else "overall", locale=active_locale,
+                attempt_count=len(selected), score=score,
                 history=compact_history, history_hash=history_hash, dimensions=dimensions, items=items[-80:],
                 recurring_weaknesses=[{"concept": key, "attempts": len(value)} for key, value in sorted(recurring.items()) if len(value) >= 2],
                 evidence_hash=digest(fingerprints), details_truncated=len(items) > 80 or len(history) > 500)
@@ -160,10 +221,10 @@ def data_for(db, learner_id, session_id=None):
     return data, pending
 
 
-def ensure(db, learner_id, session_id=None, *, debounce_seconds=0):
-    key = f"attempt:{session_id}" if session_id else "overall"
+def ensure(db, learner_id, session_id=None, *, debounce_seconds=0, locale=None):
+    data, pending = data_for(db, learner_id, session_id, locale=locale)
+    key = _scope_key(session_id, data["locale"])
     SecurityRepository(db).lock(f"evaluation:{learner_id}:{key}")
-    data, pending = data_for(db, learner_id, session_id)
     row = db.scalar(select(EvaluationRecord).where(EvaluationRecord.learner_id == learner_id, EvaluationRecord.scope_key == key).with_for_update().execution_options(populate_existing=True))
     input_hash = digest(data)
     now = datetime.now(timezone.utc)
@@ -173,7 +234,6 @@ def ensure(db, learner_id, session_id=None, *, debounce_seconds=0):
                                input_hash=input_hash, status="pending", available_at=available_at)
         db.add(row)
     elif row.input_hash != input_hash:
-        pass
         row.input_hash, row.status, row.payload, row.lease_until = input_hash, "pending", None, None
         row.available_at = available_at
         row.updated_at = now
@@ -210,11 +270,12 @@ def _metric(value):
     }
 
 
-def _question_results(db, session, scores=None):
+def _question_results(db, session, scores=None, locale=None):
     score_map = {int(item["attempt_id"]): item for item in (scores or [])}
+    active_locale = normalize_locale(locale or getattr(session, "locale", None) or "vi")
     results = []
     for attempt in AssessmentRepository(db).session_attempts(session.session_id):
-        question = question_view(attempt)
+        question = question_view(attempt, active_locale)
         snapshot = score_map.get(attempt.attempt_id, {})
         results.append({
             "attempt_id": attempt.attempt_id, "question_id": attempt.question_id,
@@ -226,16 +287,26 @@ def _question_results(db, session, scores=None):
     return results
 
 
-def _concept_results(db, session, evaluation, stored=None):
-    base = stored if stored else concept_context_for(db, session)
+def _concept_results(db, session, evaluation, stored=None, *, include_uncovered=False, locale=None):
+    active_locale = normalize_locale(locale or getattr(session, "locale", None) or "vi")
+    if stored:
+        base = [item for item in stored if include_uncovered or item.get("covered", True)]
+    else:
+        base = concept_context_for(db, session, include_uncovered=include_uncovered, locale=active_locale)
     notes = {int(item["concept_id"]): item for item in (evaluation or {}).get("concepts", [])
              if item.get("concept_id") is not None}
     results = []
     for item in base:
         note = notes.get(int(item["concept_id"]), {})
-        result = {**item, "strength": note.get("strength"),
-                  "weakness": note.get("weakness"),
-                  "recommendation": note.get("recommendation")}
+        result = {
+            **item,
+            "concept_name": localize_concept_name(
+                item.get("concept_code"), item.get("concept_name", ""), active_locale
+            ),
+            "strength": note.get("strength"),
+            "weakness": note.get("weakness"),
+            "recommendation": note.get("recommendation"),
+        }
         for key in ("competency_pct", "target_pct"):
             if key in result:
                 result[key] = _number(result[key])
@@ -250,6 +321,7 @@ def _final_view(db, session, data, pending):
     if final is None:
         raise AppError(409, "final_result_unavailable", "The final result is not available yet.")
     ai = final.ai_evaluation or {}
+    active_locale = data.get("locale", "vi")
     return {
         "status": "ready", "provisional": False, "final": True,
         "attempt_count": data["attempt_count"], "pending_count": pending,
@@ -257,10 +329,10 @@ def _final_view(db, session, data, pending):
         "score": _metric(final.overall or data["score"]),
         "details_truncated": data["details_truncated"],
         "input_hash": final.evaluation_input_hash,
-        "uncovered_concepts": final.uncovered_concepts,
-        "question_results": _question_results(db, session, final.scores),
+        "uncovered_concepts": _uncovered_for_view(db, session, final.uncovered_concepts, active_locale),
+        "question_results": _question_results(db, session, final.scores, locale=active_locale),
         "concept_results": _concept_results(db, session, final.final_evaluation,
-                                             final.concept_results),
+                                             final.concept_results, locale=active_locale),
         "result": {
             "evaluation": final.final_evaluation,
             "prompt_hash": ai.get("prompt_hash", ""),
@@ -273,8 +345,8 @@ def _final_view(db, session, data, pending):
     }
 
 
-def _pending_view(row, data, pending, session, progress):
-    view = _updating_view(row, data, pending, session)
+def _pending_view(db, row, data, pending, session, progress):
+    view = _updating_view(db, row, data, pending, session)
     view.update(status="processing" if progress["ai_step"] == "running" else "pending",
                 progress=progress)
     return view
@@ -298,6 +370,7 @@ def _official_view(db, session, data, pending, row=None):
                "points": str(max_score), "grading_status": "graded"}
               for attempt_id, score, max_score in rows]
     snapshot = session.config_snapshot or {}
+    active_locale = data.get("locale", "vi")
     return {
         "status": "ready", "provisional": False, "final": True,
         "attempt_count": data["attempt_count"], "pending_count": pending,
@@ -310,10 +383,11 @@ def _official_view(db, session, data, pending, row=None):
         "result": row.payload if row is not None and row.status == "ready" else None,
         "approved": False, "adjusted": False,
         "source": "ai", "approved_at": None,
-        "uncovered_concepts": snapshot.get("uncovered_concepts", []),
-        "question_results": _question_results(db, session, scores),
+        "uncovered_concepts": _uncovered_for_view(db, session, snapshot.get("uncovered_concepts", []), active_locale),
+        "question_results": _question_results(db, session, scores, locale=active_locale),
         "concept_results": _concept_results(
-            db, session, (row.payload or {}).get("evaluation") if row is not None and row.status == "ready" else None),
+            db, session, (row.payload or {}).get("evaluation") if row is not None and row.status == "ready" else None,
+            locale=active_locale),
         "cancel_reason": session.cancel_reason,
         "cancelled_at": session.cancelled_at,
         "tab_leave_count": int(session.tab_leave_count or 0),
@@ -323,37 +397,46 @@ def _official_view(db, session, data, pending, row=None):
 def _provisional_view(db, session, row, data, pending):
     evaluation = (row.payload or {}).get("evaluation", {})
     snapshot = session.config_snapshot or {}
+    active_locale = data.get("locale", "vi")
     return {
         "status": "provisional", "provisional": True, "final": False,
         "attempt_count": data["attempt_count"], "pending_count": pending,
         "dimensions": data["dimensions"], "history": data["history"],
         "score": data["score"], "details_truncated": data["details_truncated"],
         "input_hash": row.input_hash,
-        "uncovered_concepts": snapshot.get("uncovered_concepts", []),
-        "question_results": _question_results(db, session),
-        "concept_results": _concept_results(db, session, evaluation),
+        "uncovered_concepts": _uncovered_for_view(db, session, snapshot.get("uncovered_concepts", []), active_locale),
+        "question_results": _question_results(db, session, locale=active_locale),
+        "concept_results": _concept_results(db, session, evaluation, locale=active_locale),
         "result": row.payload, "approved": False,
         "adjusted": _adjusted(db, session.session_id), "source": "ai",
         "approved_at": None,
     }
 
 
-def _updating_view(row, data, pending, session):
+def _updating_view(db, row, data, pending, session):
+    active_locale = data.get("locale", "vi")
     return {
         "status": "updating", "provisional": False, "final": False,
         "attempt_count": data["attempt_count"], "pending_count": pending,
         "dimensions": {}, "history": [], "score": None, "details_truncated": False,
         "input_hash": row.input_hash, "result": None, "approved": False,
         "adjusted": False, "source": None, "approved_at": None,
-        "uncovered_concepts": (session.config_snapshot or {}).get("uncovered_concepts", []),
+        "uncovered_concepts": _uncovered_for_view(
+            db, session, (session.config_snapshot or {}).get("uncovered_concepts", []), active_locale
+        ) if session is not None else [],
         "question_results": [], "concept_results": [],
     }
 
 
-def _view(db, learner_id, session_id=None, *, admin=False, retry=False):
+def _view(db, learner_id, session_id=None, *, admin=False, retry=False, locale=None):
     session = owned_session(db, learner_id, session_id) if session_id else None
     if session and session.status == "in_progress":
-        raise AppError(409, "session_in_progress", "Hãy hoàn thành bài trước khi xem đánh giá.")
+        msg = (
+            "Please finish the assessment before viewing the evaluation."
+            if _resolve_locale(db, learner_id, session, locale) == "en"
+            else "Hãy hoàn thành bài trước khi xem đánh giá."
+        )
+        raise AppError(409, "session_in_progress", msg)
     if session and session.status == "cancelled":
         # Integrity cancellation is final and already zeroed; never queue an
         # AI evaluation or expose partial draft evidence for it.
@@ -380,7 +463,8 @@ def _view(db, learner_id, session_id=None, *, admin=False, retry=False):
         # the evaluation, in the order the graders and the evaluator use
         # (session -> evaluation), so concurrent polls cannot deadlock them.
         session = AssessmentRepository(db).lock_session(session.session_id)
-    row, data, pending = ensure(db, learner_id, session_id)
+    row, data, pending = ensure(db, learner_id, session_id, locale=locale)
+    active_locale = data["locale"]
     # A stale worker is safely recoverable, even after a process restart. A
     # provider call that still holds its lease is left alone: a real model can
     # take longer than a template and must not be replaced by the rules.
@@ -396,7 +480,7 @@ def _view(db, learner_id, session_id=None, *, admin=False, retry=False):
         db.commit()
         process_one(db, force_id=row.evaluation_id, force_fallback=True)
         db.refresh(row)
-        data, pending = data_for(db, learner_id, session_id)
+        data, pending = data_for(db, learner_id, session_id, locale=active_locale)
     if session and is_ai_official(session) and session.current_result_version_id is None:
         # The official score waits for grading and the AI analysis; until then
         # the learner sees real progress, never a partial "official" score.
@@ -410,9 +494,15 @@ def _view(db, learner_id, session_id=None, *, admin=False, retry=False):
         db.refresh(session)
         db.refresh(row)
         if progress is not None:
-            return _pending_view(row, data, pending, session, progress)
+            return _pending_view(db, row, data, pending, session, progress)
     if (session and session.current_result_version_id is not None
             and is_ai_official(session)):
+        if row.status != "ready":
+            from .result_version import official_progress
+            progress = official_progress(db, session, row)
+            db.commit()
+            return _pending_view(db, row, data, pending, session, progress)
+        db.commit()
         return _official_view(db, session, data, pending, row)
     if session and is_practice(session):
         from .grading_review import reconcile
@@ -427,10 +517,12 @@ def _view(db, learner_id, session_id=None, *, admin=False, retry=False):
         if row.status == "ready" and session.release_status in ("provisional_ai", "pending_review"):
             return _provisional_view(db, session, row, data, pending)
         if row.status != "ready" and row.available_at and row.available_at > now:
-            return _updating_view(row, data, pending, session)
+            return _updating_view(db, row, data, pending, session)
     if (session and not admin and row.status == "ready"
             and session.release_status != "published"):
-        return {"status": "awaiting_approval", "message": "Đang chờ quản trị viên duyệt"}
+        msg = "Awaiting administrator approval." if active_locale == "en" else "Đang chờ quản trị viên duyệt"
+        db.commit()
+        return {"status": "awaiting_approval", "message": msg}
     result = {"status": "empty" if not data["attempt_count"] else row.status,
         "attempt_count": data["attempt_count"], "pending_count": pending, "dimensions": data["dimensions"],
         "history": data["history"], "score": data["score"], "details_truncated": data["details_truncated"],
@@ -445,18 +537,18 @@ def _view(db, learner_id, session_id=None, *, admin=False, retry=False):
     return result
 
 
-def view(db, learner_id, session_id=None, *, admin=False, retry=False):
+def view(db, learner_id, session_id=None, *, admin=False, retry=False, locale=None):
     """Learner result view decorated with PR 3B-2 result metadata."""
     from .result_version import version_meta
-    result = _view(db, learner_id, session_id, admin=admin, retry=retry)
+    result = _view(db, learner_id, session_id, admin=admin, retry=retry, locale=locale)
     session = owned_session(db, learner_id, session_id) if session_id else None
     if isinstance(result, dict) and session is not None:
         result.update(version_meta(db, session))
     return result
 
 
-def ready(db, session):
-    row, _, _ = ensure(db, session.learner_id, session.session_id)
+def ready(db, session, locale=None):
+    row, _, _ = ensure(db, session.learner_id, session.session_id, locale=locale)
     return row.status == "ready"
 
 
@@ -492,18 +584,19 @@ def process_one(db, llm=None, settings=None, *, force_id=None, force_fallback=Fa
             return False
     row.status, row.lease_until = "processing", now + timedelta(seconds=180)
     row_id, expected_hash, lease = row.evaluation_id, row.input_hash, row.lease_until
-    data, _ = data_for(db, row.learner_id, row.session_id)
-    concept_context = concept_context_for(db, session) if session else []
-    # Feedback follows the session language; a cumulative record follows the
-    # learner's latest session.
-    locale = session.locale if session else db.scalar(
-        select(AssessmentSession.locale).where(AssessmentSession.learner_id == row.learner_id)
-        .order_by(AssessmentSession.started_at.desc(), AssessmentSession.session_id.desc()).limit(1))
+    row_locale = None
+    if ":" in (row.scope_key or ""):
+        tail = row.scope_key.rsplit(":", 1)[-1]
+        if tail in ("en", "vi"):
+            row_locale = tail
+    locale = _resolve_locale(db, row.learner_id, session, row_locale)
+    data, _ = data_for(db, row.learner_id, row.session_id, locale=locale)
+    concept_context = concept_context_for(db, session, locale=locale) if session else []
     db.commit()
     # Never hold a database lock across local inference or a provider request.
     payload = evaluate(data, llm, settings=settings,
                        force_fallback=force_fallback or not data["attempt_count"],
-                       concept_context=concept_context, locale=locale or "vi")
+                       concept_context=concept_context, locale=locale)
     # Other transactions may have retried or edited while inference was running.
     # expire_on_commit=False must not turn the lease check into a stale read.
     db.expire_all()
@@ -513,11 +606,12 @@ def process_one(db, llm=None, settings=None, *, force_id=None, force_fallback=Fa
     if row.input_hash != expected_hash or row.lease_until != lease:
         db.rollback()
         return True
-    latest, _ = data_for(db, row.learner_id, row.session_id)
+    latest, _ = data_for(db, row.learner_id, row.session_id, locale=locale)
     if digest(latest) != digest(data):
         row.status, row.input_hash, row.lease_until = "pending", digest(latest), None
         db.commit()
         return True
+    essays_scored = False
     if session and is_practice(session):
         proposals = {item["attempt_id"]: item["essay_score_proposal"] for item in payload["evaluation"]["question_comments"]}
         for attempt in AssessmentRepository(db).session_attempts(session.session_id):
@@ -534,8 +628,16 @@ def process_one(db, llm=None, settings=None, *, force_id=None, force_fallback=Fa
                 job = db.scalar(select(GradingJob).where(GradingJob.attempt_id == attempt.attempt_id))
                 if job:
                     job.status, job.finished_at, job.lease_until = "completed", now, None
-        db.flush()
-        data, _ = data_for(db, row.learner_id, row.session_id)
+                essays_scored = True
+        if essays_scored:
+            db.flush()
+            from .competency_service import detect_session_gaps
+            detect_session_gaps(db, session, commit=False)
+            data, _ = data_for(db, row.learner_id, row.session_id, locale=locale)
+            concept_context = concept_context_for(db, session, locale=locale)
+            payload = evaluate(data, llm, settings=settings,
+                               force_fallback=force_fallback or not data["attempt_count"],
+                               concept_context=concept_context, locale=locale)
     row.status, row.payload, row.input_hash, row.lease_until = "ready", payload, digest(data), None
     row.updated_at = datetime.now(timezone.utc)
     db.flush()

@@ -143,13 +143,20 @@ def detail(db, session_id):
                             .order_by(ResultReleaseEvent.event_id)))
     from ..models import EvaluationRecord, GradeEditAudit, SessionFinalResult
     from .evaluation_service import concept_context_for
-    evaluation = db.scalar(select(EvaluationRecord).where(EvaluationRecord.session_id == session_id))
+    preferred_scope = f"attempt:{session_id}:{session.locale or 'vi'}"
+    evaluation = db.scalar(
+        select(EvaluationRecord)
+        .where(EvaluationRecord.session_id == session_id)
+        .order_by((EvaluationRecord.scope_key == preferred_scope).desc(),
+                  EvaluationRecord.updated_at.desc(), EvaluationRecord.evaluation_id.desc())
+        .limit(1)
+    )
     final = db.scalar(select(SessionFinalResult).where(SessionFinalResult.session_id == session_id))
     audits = list(db.scalars(select(GradeEditAudit).where(GradeEditAudit.attempt_id.in_([i["attempt_id"] for i in items])).order_by(GradeEditAudit.audit_id)))
     return {**_summary(db, session), "items": items,
             "learner_defined": bool((session.config_snapshot or {}).get("learner_defined")),
             "evaluation": evaluation.payload if evaluation and evaluation.status == "ready" else None,
-            "concept_results": concept_context_for(db, session),
+            "concept_results": concept_context_for(db, session, include_uncovered=True),
             "final_result": {
                 "source": final.source, "reviewer_id": final.reviewer_id,
                 "final_evaluation": final.final_evaluation,
@@ -268,8 +275,14 @@ def _final_evaluation(db, session, payload, ai_evaluation):
 def _practice_snapshot(db, session, payload, admin):
     from ..models import EvaluationRecord, SessionFinalResult
     from .evaluation_service import concept_context_for
-    evaluation = db.scalar(select(EvaluationRecord).where(
-        EvaluationRecord.session_id == session.session_id))
+    preferred_scope = f"attempt:{session.session_id}:{session.locale or 'vi'}"
+    evaluation = db.scalar(
+        select(EvaluationRecord)
+        .where(EvaluationRecord.session_id == session.session_id)
+        .order_by((EvaluationRecord.scope_key == preferred_scope).desc(),
+                  EvaluationRecord.updated_at.desc(), EvaluationRecord.evaluation_id.desc())
+        .limit(1)
+    )
     if evaluation is None or evaluation.status != "ready" or not evaluation.payload:
         raise AppError(409, "review_incomplete", "Hãy chờ đánh giá AI hoàn tất trước khi duyệt.")
     attempts = AssessmentRepository(db).session_attempts(session.session_id)
