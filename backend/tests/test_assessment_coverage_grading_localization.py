@@ -370,6 +370,7 @@ def test_coverage_distinguishes_unselected_from_missing_and_hides_unassessed_con
         headers=headers(learner),
         json={"request_id": str(uuid4())},
     ).status_code == 200
+    db_session.expire_all()
 
     from app.config import get_settings
     from app.services import grading_jobs
@@ -468,6 +469,7 @@ def test_stale_snapshot_uncovered_concepts_filtered_and_full_essay_syncs_eval_an
         headers=headers(learner),
         json={"request_id": str(uuid4())},
     ).status_code == 200
+    db_session.expire_all()
 
     # Grade auto-gradable items via grading_jobs (simulate SQL graded=1.00 directly, MCQ by worker).
     from app.config import get_settings
@@ -583,3 +585,232 @@ def test_stale_snapshot_uncovered_concepts_filtered_and_full_essay_syncs_eval_an
     en_names = {c["concept_name"] for c in opts_en["concepts"]}
     assert "Chuẩn hóa cơ sở dữ liệu" in vi_names and "SELECT" in vi_names
     assert "Normalization" in en_names and "ER modeling" in en_names
+
+
+def test_english_evaluation_prompt_and_output_never_leak_cau_n_and_preserve_historical_approved(
+    client, db_session, monkeypatch
+):
+    data_7 = {
+        "version": "two-ai-v4",
+        "mode": "attempt",
+        "locale": "en",
+        "attempt_count": 1,
+        "question_count": 7,
+        "auto_graded_count": 6,
+        "essay_count": 1,
+        "graded_count": 7,
+        "score": {"earned": "15.00", "possible": "15.00", "percentage": 100.0},
+        "history": [{"session_id": 33, "ordinal": 1, "date": "2026-12-16T00:00:00+00:00",
+                     "earned": "15.00", "possible": "15.00", "percentage": 100.0}],
+        "dimensions": {"topic": [{"label": "SQL Querying", "earned": "15.00", "possible": "15.00", "percentage": 100.0}]},
+        "items": [
+            {"attempt_id": i, "question_id": 200 + i,
+             "type": "mcq" if i <= 5 else ("sql" if i == 6 else "essay"),
+             "points": "1.00" if i <= 5 else "5.00",
+             "score": "1.00" if i <= 5 else "5.00",
+             "answer": "User wrote about Câu 5 inside their essay" if i == 7 else "A",
+             "reference_answer": "ref", "clo": ["BENCH-SQL"], "topics": ["SQL Querying"], "difficulty": "Easy"}
+            for i in range(1, 8)
+        ],
+    }
+
+    en_prompt = build_prompt(data_7, locale="en").prompt
+    assert "'Question n'" in en_prompt
+    assert "gọi là 'Câu n'" not in en_prompt
+    assert "đúng 7 câu (6 câu tự chấm và 1 câu tự luận, đánh số Question 1 đến Question 7)" in en_prompt
+
+    vi_prompt = build_prompt({**data_7, "locale": "vi"}, locale="vi").prompt
+    assert "gọi là 'Câu n'" in vi_prompt
+    assert "đúng 7 câu (6 câu tự chấm và 1 câu tự luận, đánh số Câu 1 đến Câu 7)" in vi_prompt
+
+    # Even if an LLM slips "in Câu 5" into English output, post-processing normalizes it
+    # to "in Question 5" without touching the learner's submitted answer.
+    class SlippedEnLLM:
+        def is_configured(self):
+            return True
+
+        def generate_structured(self, task_type, messages, **kwargs):
+            out = rule_evaluation(data_7, locale="en")
+            out["summary"] = "The attempt contains 7 questions; minor note in Câu 5 and Câu hỏi 7."
+            out["strengths"] = ["Strong performance in Câu 1 through Câu 7."]
+            out["question_comments"][4]["comment"] = "Accuracy verified for Câu 5."
+            return kwargs["validator"](out)
+
+    original_answer = data_7["items"][6]["answer"]
+    res_en = evaluate(data_7, SlippedEnLLM(), locale="en")
+    ev = res_en["evaluation"]
+    assert "in Question 5" in ev["summary"] and "Question 7" in ev["summary"]
+    assert "Câu" not in ev["summary"]
+    assert ev["strengths"] == ["Strong performance in Question 1 through Question 7."]
+    assert ev["question_comments"][4]["comment"] == "Accuracy verified for Question 5."
+    assert data_7["items"][6]["answer"] == original_answer
+
+    # Reviewer-approved historical SessionFinalResult narratives remain unmodified.
+    from app.models import SessionFinalResult
+    admin = _make_account(db_session, "hist-admin@test.dev", "Administrator")
+    learner = _make_account(db_session, "hist-learner@test.dev", "Learner")
+    c1 = _seed_concept(db_session, "SQL-SELECT", "SELECT", "SQL Querying")
+    _seed_bank_question(db_session, admin, c1, "mcq", "hist-q", diff=1)
+    db_session.commit()
+    started = client.post(
+        "/api/v1/practice/start",
+        headers={**headers(learner), "Accept-Language": "en"},
+        json={"concept_ids": [c1.concept_id], "difficulties": ["EASY"], "source": "bank",
+              "assessment_style": "FIXED", "question_count": 1, "question_mix": {"mcq": 1, "sql": 0, "essay": 0},
+              "request_id": str(uuid4())},
+    ).json()
+    sid = started["session_id"]
+    sess = db_session.get(AssessmentSession, sid)
+    sess.status = "completed"
+    sess.release_status = "published"
+    sess.result_release_policy = "HUMAN_VERIFIED"
+    sess.review_policy = "LEGACY"
+    db_session.add(SessionFinalResult(
+        session_id=sid,
+        overall={"earned": "1.00", "possible": "1.00", "percentage": 100.0},
+        scores=[],
+        concept_results=[],
+        uncovered_concepts=[],
+        ai_evaluation={"evaluation": {}, "prompt_hash": "h", "builder_fallback": False, "evaluator_fallback": False},
+        final_evaluation={
+            "summary": "Reviewer-approved legacy note referencing Câu 5 verbatim.",
+            "question_comments": [],
+            "concepts": [],
+            "strengths": ["Approved strength"],
+            "weaknesses": ["None"],
+            "suggestions": ["Continue"],
+            "learning_path": ["Step 1"],
+            "trend": None,
+        },
+        evaluation_input_hash="h",
+        reviewer_id=admin.account_id,
+        source="admin",
+    ))
+    db_session.commit()
+    hist_row, _, _ = evaluations.ensure(db_session, learner.account_id, sid, locale="en")
+    hist_row.status = "ready"
+    hist_row.payload = {}
+    db_session.commit()
+    hist_view = evaluations.view(db_session, learner.account_id, sid, locale="en")
+    assert hist_view["result"]["evaluation"]["summary"] == "Reviewer-approved legacy note referencing Câu 5 verbatim."
+
+
+@pytest.mark.parametrize("mcq_count,sql_count,essay_count", [(5, 1, 1), (3, 1, 1), (6, 2, 2)])
+def test_authoritative_question_counts_stay_accurate_across_mixes_and_essay_grading(
+    client, db_session, mcq_count, sql_count, essay_count
+):
+    admin = _make_account(db_session, f"cnt-admin-{mcq_count}-{sql_count}-{essay_count}@test.dev", "Administrator")
+    learner = _make_account(db_session, f"cnt-learner-{mcq_count}-{sql_count}-{essay_count}@test.dev", "Learner")
+    total_count = mcq_count + sql_count + essay_count
+    concepts = []
+    for idx in range(total_count):
+        concepts.append(_seed_concept(db_session, f"C-{total_count}-{idx}", f"Concept {idx}", "SQL Querying"))
+    cursor = 0
+    for kind, qty in (("mcq", mcq_count), ("sql", sql_count), ("essay", essay_count)):
+        for _ in range(qty):
+            _seed_bank_question(db_session, admin, concepts[cursor], kind, f"{kind}-{cursor}", diff=1, points="1.00")
+            cursor += 1
+    db_session.commit()
+
+    started = client.post(
+        "/api/v1/practice/start",
+        headers={**headers(learner), "Accept-Language": "en"},
+        json={
+            "concept_ids": [c.concept_id for c in concepts],
+            "difficulties": ["EASY"],
+            "source": "bank",
+            "assessment_style": "FIXED",
+            "question_count": total_count,
+            "question_mix": {"mcq": mcq_count, "sql": sql_count, "essay": essay_count},
+            "request_id": str(uuid4()),
+        },
+    )
+    assert started.status_code == 200, started.text
+    sid = started.json()["session_id"]
+    attempts = list(db_session.scalars(select(Attempt).where(Attempt.session_id == sid).order_by(Attempt.seq_no)))
+    for a in attempts:
+        body = {"revision": 1}
+        if a.question_snapshot["question_type"] == "mcq":
+            body["selected_option_id"] = next(o["option_id"] for o in a.question_snapshot["options"] if o["is_correct"])
+        elif a.question_snapshot["question_type"] == "sql":
+            body["sql_answer"] = "SELECT 1;"
+        else:
+            body["essay_answer"] = "Comprehensive essay response explaining transactions and recovery."
+        assert client.put(
+            f"/api/v1/sessions/{sid}/paper/{a.seq_no}/draft",
+            headers=headers(learner),
+            json=body,
+        ).status_code == 200
+    assert client.post(
+        f"/api/v1/sessions/{sid}/paper/submit",
+        headers=headers(learner),
+        json={"request_id": str(uuid4())},
+    ).status_code == 200
+    db_session.expire_all()
+
+    from app.config import get_settings
+    from app.models import GradingJob
+    from app.services import grading_jobs
+    settings = get_settings().model_copy(update={"grading_job_max_attempts": 1})
+    while grading_jobs.process_one(db_session, None, None, settings=settings):
+        db_session.commit()
+    for a in db_session.scalars(select(Attempt).where(Attempt.session_id == sid)):
+        if a.question_snapshot["question_type"] == "sql":
+            a.score = Decimal("1.00")
+            a.grading_status = "graded"
+            job = db_session.scalar(select(GradingJob).where(GradingJob.attempt_id == a.attempt_id))
+            if job:
+                job.status = "completed"
+    db_session.commit()
+
+    pre_data, _ = evaluations.data_for(db_session, learner.account_id, sid, locale="en")
+    assert pre_data["question_count"] == total_count
+    assert pre_data["auto_graded_count"] == mcq_count + sql_count
+    assert pre_data["essay_count"] == essay_count
+    assert pre_data["graded_count"] == mcq_count + sql_count
+
+    pre_prompt = build_prompt(prompt_view(pre_data), locale="en").prompt
+    assert f"đúng {total_count} câu ({mcq_count + sql_count} câu tự chấm và {essay_count} câu tự luận" in pre_prompt
+
+    # Grade via worker (two-pass when essay was pending) and check post-essay counts & locale isolation.
+    client.get(f"/api/v1/evaluations/attempts/{sid}", headers={**headers(learner), "Accept-Language": "en"})
+
+    seen_en_prompts = []
+
+    class CountCheckLLM:
+        def is_configured(self):
+            return True
+
+        def generate_structured(self, task_type, messages, **kwargs):
+            seen_en_prompts.append(messages[-1].content)
+            pdata = json.loads(messages[-1].content.split("## DỮ LIỆU\n", 1)[1].split("## KHÁI NIỆM\n", 1)[0])
+            out = rule_evaluation(pdata, locale=pdata.get("locale", "en"))
+            out["summary"] = (
+                f"Assessed {pdata['question_count']} questions ({pdata['auto_graded_count']} auto-graded, {pdata['essay_count']} essay)."
+                if pdata.get("locale") == "en"
+                else f"Đã đánh giá {pdata['question_count']} câu ({pdata['auto_graded_count']} tự chấm, {pdata['essay_count']} tự luận)."
+            )
+            return kwargs["validator"](out)
+
+    assert evaluations.process_one(db_session, CountCheckLLM(), settings)
+    db_session.commit()
+    assert len(seen_en_prompts) == 2  # Pass 1 (propose essay) + Pass 2 (all graded)
+    post_data, _ = evaluations.data_for(db_session, learner.account_id, sid, locale="en")
+    assert post_data["question_count"] == total_count
+    assert post_data["auto_graded_count"] == mcq_count + sql_count
+    assert post_data["essay_count"] == essay_count
+    assert post_data["graded_count"] == total_count
+
+    en_ready = client.get(f"/api/v1/evaluations/attempts/{sid}", headers={**headers(learner), "Accept-Language": "en"}).json()
+    assert en_ready["status"] == "ready"
+    assert en_ready["result"]["evaluation"]["summary"].startswith(f"Assessed {total_count} questions")
+
+    # Switching to VI creates a separate attempt:{sid}:vi record rather than leaking EN cache.
+    vi_pending = client.get(f"/api/v1/evaluations/attempts/{sid}", headers={**headers(learner), "Accept-Language": "vi"}).json()
+    assert vi_pending["status"] == "pending"
+    assert evaluations.process_one(db_session, CountCheckLLM(), settings)
+    db_session.commit()
+    vi_ready = client.get(f"/api/v1/evaluations/attempts/{sid}", headers={**headers(learner), "Accept-Language": "vi"}).json()
+    assert vi_ready["status"] == "ready"
+    assert vi_ready["result"]["evaluation"]["summary"].startswith(f"Đã đánh giá {total_count} câu")
+
