@@ -84,6 +84,7 @@ function ExamEntry({ sessionId }) {
         )}
       </div>
     )
+  if (initial.status !== 'in_progress') return null
   return initial.runner_mode === 'fixed' ? (
     <FixedPaperRunner sessionId={sessionId} initialState={initial} />
   ) : (
@@ -210,7 +211,7 @@ function ExamWorkspace({ sessionId, initialState }) {
   }, [state?.status, isPracticeSession, locale, loadQuestionList])
 
   useEffect(() => {
-    if (reviewSeq === null) return
+    if (reviewSeq === null || state?.status !== 'in_progress') return
     let active = true
     setReviewQuestion(null)
     setReviewError(null)
@@ -232,6 +233,7 @@ function ExamWorkspace({ sessionId, initialState }) {
   }, [sessionId, reviewSeq, locale, reviewRetry])
 
   async function browseQuestion(seq) {
+    if (finishedRef.current || state?.status !== 'in_progress') return
     const sequence = ++browseSequence.current
     if (q?.seq_no === seq) {
       setReviewSeq(null)
@@ -359,7 +361,7 @@ function ExamWorkspace({ sessionId, initialState }) {
       const result = await api.post(`/sessions/${sessionId}/submit`, payload)
       setFeedback(result.data.answer)
       acceptState(result.data.state)
-      if (isPracticeSession) {
+      if (isPracticeSession && result.data.state.status === 'in_progress') {
         setServedQuestions((items) => {
           const submitted = {
             ...q,
@@ -385,7 +387,8 @@ function ExamWorkspace({ sessionId, initialState }) {
       try {
         const recovered = await api.get(`/sessions/${sessionId}`)
         acceptState(recovered.data)
-        if (isPracticeSession) loadQuestionList().catch(() => {})
+        if (isPracticeSession && recovered.data.status === 'in_progress')
+          loadQuestionList().catch(() => {})
         if (recovered.data.answered_count > state.answered_count) {
           setError(null)
           setFeedback({ grading_status: 'recovered' })

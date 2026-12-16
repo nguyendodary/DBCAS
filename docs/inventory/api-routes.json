@@ -11,7 +11,7 @@
     "backend/app/routers/oauth.py": "5e9c973b2c4935efd95049615a1962da0d0747cbf18c37bce74e48bf1f75472a",
     "backend/app/routers/plan.py": "808a6888d0b965d59a81d1be4a907217cbddb2c3ecb9252628483f3bb1324866",
     "backend/app/routers/practice.py": "d1cec048f4148cec46c8a8ce8a6a9299943dd09b89f928684fdacfe370482930",
-    "backend/app/routers/sessions.py": "6e1b7f5fe8cf3701c97f91f37e22d164af67c2b904d49849d77a18ab516cfca9"
+    "backend/app/routers/sessions.py": "9175453200d47d3fb14edea28ab3061b2f8642d8df8832d1a27c43575537af4f"
   },
   "count": 120,
   "routes": [
@@ -1021,7 +1021,7 @@
       "path": "/api/v1/sessions",
       "router": "sessions.py",
       "handler": "list_sessions",
-      "line": 187,
+      "line": 193,
       "guards": [
         "LearnerOnly"
       ],
@@ -1065,7 +1065,7 @@
       "path": "/api/v1/sessions/{session_id}",
       "router": "sessions.py",
       "handler": "get_session_state",
-      "line": 196,
+      "line": 203,
       "guards": [
         "LearnerOnly"
       ],
@@ -1076,7 +1076,7 @@
       "path": "/api/v1/sessions/{session_id}/answers",
       "router": "sessions.py",
       "handler": "submit_answer",
-      "line": 270,
+      "line": 284,
       "guards": [
         "LearnerOnly"
       ],
@@ -1087,7 +1087,7 @@
       "path": "/api/v1/sessions/{session_id}/competency",
       "router": "sessions.py",
       "handler": "get_competency_profile",
-      "line": 285,
+      "line": 299,
       "guards": [
         "LearnerOnly"
       ],
@@ -1120,7 +1120,7 @@
       "path": "/api/v1/sessions/{session_id}/evidence",
       "router": "sessions.py",
       "handler": "get_session_evidence",
-      "line": 257,
+      "line": 271,
       "guards": [
         "LearnerOnly"
       ],
@@ -1131,7 +1131,7 @@
       "path": "/api/v1/sessions/{session_id}/finish",
       "router": "sessions.py",
       "handler": "finish_session",
-      "line": 244,
+      "line": 258,
       "guards": [
         "LearnerOnly"
       ],
@@ -1142,7 +1142,7 @@
       "path": "/api/v1/sessions/{session_id}/gaps",
       "router": "sessions.py",
       "handler": "get_gap_report",
-      "line": 296,
+      "line": 310,
       "guards": [
         "LearnerOnly"
       ],
@@ -1153,7 +1153,7 @@
       "path": "/api/v1/sessions/{session_id}/guidance",
       "router": "sessions.py",
       "handler": "get_study_guidance",
-      "line": 309,
+      "line": 323,
       "guards": [
         "LearnerOnly"
       ],
@@ -1230,7 +1230,7 @@
       "path": "/api/v1/sessions/{session_id}/questions",
       "router": "sessions.py",
       "handler": "get_served_questions",
-      "line": 209,
+      "line": 223,
       "guards": [
         "LearnerOnly"
       ],
@@ -1263,7 +1263,7 @@
       "path": "/api/v1/sessions/{session_id}/serve-next",
       "router": "sessions.py",
       "handler": "serve_next_question",
-      "line": 220,
+      "line": 234,
       "guards": [
         "LearnerOnly"
       ],
@@ -1274,7 +1274,7 @@
       "path": "/api/v1/sessions/{session_id}/sql-run",
       "router": "sessions.py",
       "handler": "run_sql",
-      "line": 325,
+      "line": 339,
       "guards": [
         "LearnerOnly"
       ],

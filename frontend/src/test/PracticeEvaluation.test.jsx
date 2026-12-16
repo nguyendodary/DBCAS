@@ -355,3 +355,63 @@ it('renders only covered concepts in the learner summary and reloads evaluation 
     setLocale('en')
   })
 })
+it('localizes generic Mode 2 session titles live across EN <-> VI and preserves custom titles', async () => {
+  let activeTitleLocale = 'en'
+  api.get.mockImplementation((url) => {
+    if (url === '/sessions/34') {
+      return Promise.resolve({
+        data: {
+          session_id: 34,
+          status: 'completed',
+          runner_mode: 'ai_adaptive',
+          result_kind: 'estimated_ability',
+          assessment_title:
+            activeTitleLocale === 'en' ? 'Custom adaptive session' : 'Bài thích ứng tự chọn',
+        },
+      })
+    }
+    if (url === '/sessions/35') {
+      return Promise.resolve({
+        data: {
+          session_id: 35,
+          status: 'completed',
+          runner_mode: 'fixed',
+          assessment_title: 'Midterm SQL',
+        },
+      })
+    }
+    return Promise.resolve({ data: ready })
+  })
+
+  await act(async () => {
+    setLocale('en')
+  })
+  const view = render(
+    <MemoryRouter initialEntries={['/evaluations/34']}>
+      <Routes>
+        <Route path="/evaluations/:sessionId" element={<EvaluationPage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText('Custom adaptive session')).toBeInTheDocument()
+
+  activeTitleLocale = 'vi'
+  await act(async () => {
+    setLocale('vi')
+  })
+  expect(await screen.findByText('Bài thích ứng tự chọn')).toBeInTheDocument()
+  view.unmount()
+
+  render(
+    <MemoryRouter initialEntries={['/evaluations/35']}>
+      <Routes>
+        <Route path="/evaluations/:sessionId" element={<EvaluationPage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText('Midterm SQL')).toBeInTheDocument()
+  await act(async () => {
+    setLocale('en')
+  })
+  expect(screen.getByText('Midterm SQL')).toBeInTheDocument()
+})
