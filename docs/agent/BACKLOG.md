@@ -4,9 +4,9 @@ Priorities and owners live here; the current snapshot is in [STATUS](STATUS.md).
 
 ## Document generation follow-up (2026-12-17)
 
-Compare English and Vietnamese drafts from the same approved demo source
-after rollout. Check the rejected field on any copy-limit failure and keep
-the source citation and approval checks intact.
+After rollout, compare English and Vietnamese drafts from the same approved
+demo source. Check the additional latency and provider cost when a copy-limit
+violation triggers a second request.
 
 ## Packaging recovery (2026-11-25) — complete
 

@@ -215,6 +215,32 @@ def test_verbatim_limit_reports_field_without_leaking_source(field):
     assert source not in str(exc.value)
 
 
+def test_copy_retry_rewrites_once_and_replay_returns_same_draft(db_session):
+    admin, concept, clo, document, chunk = _prepare(db_session)
+    payload = _payload(concept, clo, document)
+    seen = []
+    good = _item(chunk, QUOTE, clo.clo_id)
+    bad = dict(good, explanation="UNTRUSTED_MARKER " + DOC_TEXT[:120])
+    services = iter(_service(db_session, {"questions": [item]}, seen=seen)
+                    for item in (bad, good))
+
+    class Model:
+        def generate_structured(self, *args, **kwargs):
+            return next(services).generate_structured(*args, **kwargs)
+
+    def run():
+        return document_generation.generate(db_session, payload, admin, Model(), None)[0]
+
+    draft = run()
+    assert run().candidate_id == draft.candidate_id
+    assert db_session.query(QuestionCandidate).count() == 1
+    assert draft.payload["explanation"] == good["explanation"]
+    assert len(seen) == 2
+    assert seen[0]["messages"][1] == seen[1]["messages"][1]
+    assert "in explanation" in seen[1]["messages"][0]["content"]
+    assert "UNTRUSTED_MARKER" not in str(seen[1])
+
+
 @pytest.mark.parametrize("change", ["missing_quote", "foreign_chunk", "copied_prompt"])
 def test_evidence_validation_rejects_bad_citations(db_session, change):
     admin, concept, clo, _document, chunk = _prepare(db_session)
@@ -225,11 +251,13 @@ def test_evidence_validation_rejects_bad_citations(db_session, change):
         item["chunk_id"] = chunk.chunk_id + 999
     else:
         item["prompt"] = "What does this mean? " + DOC_TEXT[:120]
+    seen = []
     with pytest.raises(LLMError) as exc:
         document_generation.generate(
             db_session, _payload(concept, clo, _document), admin,
-            _service(db_session, {"questions": [item]}), None,
+            _service(db_session, {"questions": [item]}, seen=seen), None,
         )
+    assert len(seen) == (2 if change == "copied_prompt" else 1)
     assert exc.value.code == LLMError.INVALID_RESPONSE
     assert db_session.query(QuestionCandidate).count() == 0
 
