@@ -99,6 +99,8 @@ def cohort_trend(db, repo, assessment_id):
     from collections import defaultdict
     from .evidence_context import question_view
     sessions = repo.finalized_sessions(assessment_id)
+    from .result_version import scores_by_session
+    published = scores_by_session(db, sessions)
     attempts = defaultdict(list)
     for attempt in AssessmentRepository(db).history_attempts([s.session_id for s in sessions]):
         if attempt.submitted_at is not None:
@@ -113,7 +115,9 @@ def cohort_trend(db, repo, assessment_id):
             continue
         possible = sum((question_view(a).points for a in evidence), Decimal(0))
         if possible:
-            bucket["results"].append(sum(a.score for a in evidence) / possible * 100)
+            scores = published.get(session.session_id, {})
+            earned = sum(scores.get(a.attempt_id, a.score) for a in evidence)
+            bucket["results"].append(earned / possible * 100)
     return [CohortTrendPoint(date=day, finalized_sessions=b["sessions"], graded_sessions=len(b["results"]),
         mean_result_pct=(sum(b["results"]) / len(b["results"])).quantize(_CENT, rounding=ROUND_HALF_UP) if b["results"] else None)
         for day, b in sorted(buckets.items())]

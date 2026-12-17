@@ -321,21 +321,28 @@ def version_meta(db, session):
     return meta
 
 
-def current_scores(db, session):
-    """``{attempt_id: score}`` from the session's current result version.
+def scores_by_session(db, sessions):
+    """Read only the versions currently published, in one query per collection.
 
-    Legacy sessions (and AI-official sessions without a published version)
-    return an empty mapping so callers keep reading ``attempt.score``.
+    In particular, an unconfirmed or failed V2 must never replace V1.
+    Legacy sessions have no version and retain their original attempt scores.
     """
-    if not is_ai_official(session) or session.current_result_version_id is None:
+    versions = {s.session_id: s.current_result_version_id for s in sessions
+                if is_ai_official(s) and getattr(s, "current_result_version_id", None) is not None}
+    if not versions:
         return {}
-    rows = db.execute(
-        select(SessionResultVersionScore.attempt_id, SessionResultVersionScore.score)
-        .where(SessionResultVersionScore.session_id == session.session_id,
-               SessionResultVersionScore.result_version_id
-               == session.current_result_version_id)
-    ).all()
-    return {attempt_id: _decimal(score) for attempt_id, score in rows}
+    score = SessionResultVersionScore
+    rows = db.execute(select(score.session_id, score.result_version_id, score.attempt_id, score.score)
+                      .where(score.result_version_id.in_(list(versions.values()))))
+    result = {}
+    for sid, version_id, attempt_id, value in rows:
+        if versions.get(sid) == version_id:
+            result.setdefault(sid, {})[attempt_id] = _decimal(value)
+    return result
+
+
+def current_scores(db, session):
+    return scores_by_session(db, [session]).get(session.session_id, {})
 
 
 def _awaits_grading(attempt):

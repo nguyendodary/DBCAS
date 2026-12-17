@@ -6,6 +6,7 @@ from ..errors import AppError
 from ..repositories import AccountRepository, AssessmentRepository, CompetencyRepository, StatisticsRepository
 from .competency_dimensions import extract_evidence, metric, rank_learners, summarize
 from .cumulative_competency import aggregate_sessions, is_official, is_pending_official
+from .result_version import scores_by_session
 from .evidence_context import targets_for_session
 
 CENT = Decimal("0.01")
@@ -19,10 +20,10 @@ def own_rank(db, learner_id, *, assessment_id=None):
             "competency_pct": own["competency_pct"] if own else None}
 
 
-def _recommendations(db, sessions, attempts):
+def _recommendations(db, sessions, attempts, scores):
     repo = CompetencyRepository(db)
     targets = {s.session_id: targets_for_session(s, repo) for s in sessions}
-    totals = aggregate_sessions(sessions, attempts, targets)
+    totals = aggregate_sessions(sessions, attempts, targets, scores)
     topics = defaultdict(list)
     for cid, slot in totals.items():
         if not slot["target_possible"] or not slot["possible"]:
@@ -51,8 +52,9 @@ def dashboard(db, *, learner_id=None, assessment_id=None, include_ranking=False,
     attempts = defaultdict(list)
     for attempt in AssessmentRepository(db).history_attempts([s.session_id for s in sessions]):
         attempts[attempt.session_id].append(attempt)
+    scores = scores_by_session(db, sessions)
     try:
-        rows = extract_evidence(sessions, attempts)
+        rows = extract_evidence(sessions, attempts, scores)
     except (ValueError, ArithmeticError):
         raise AppError(500, "invalid_statistics_evidence", "Published score evidence requires administrator review") from None
     grouped = defaultdict(list)
@@ -73,5 +75,5 @@ def dashboard(db, *, learner_id=None, assessment_id=None, include_ranking=False,
             "pending_formal_sessions": pending,
             "progress": progress[offset:offset + limit], "progress_total": len(progress), "limit": limit, "offset": offset,
             "score_distribution": distribution,
-            "recommendations": _recommendations(db, sessions, attempts) if learner_id is not None else [],
+            "recommendations": _recommendations(db, sessions, attempts, scores) if learner_id is not None else [],
             "ranking": rank_learners(rows) if include_ranking else []}

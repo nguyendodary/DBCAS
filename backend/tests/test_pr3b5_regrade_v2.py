@@ -1,6 +1,6 @@
 """PR 3B-5: question reports, deviations, V2 regrade and two-AI analysis."""
 from datetime import timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 import pytest
 from sqlalchemy import select, text, update
@@ -199,6 +199,8 @@ def test_accepted_report_creates_official_v2_and_cumulative(client, db_session):
     )
     assert replay.status_code == 200
     assert replay.json() == confirmed.json()
+    reloaded = client.get(f"{QUEUE}/{case['review_request_id']}", headers=headers(second, "Administrator"))
+    assert reloaded.json()["deviations"][0]["confirmed_by"] == second.account_id
 
     stub = StubLLM()
     app.dependency_overrides[get_llm_service] = lambda: stub
@@ -229,6 +231,31 @@ def test_accepted_report_creates_official_v2_and_cumulative(client, db_session):
         SessionResultVersionScore.result_version_id == v2.result_version_id,
         SessionResultVersionScore.attempt_id == mcq.attempt_id))
     assert v1_score.score == points and v2_score.score == 0
+    assert mcq.score == points
+    from app.services.analytics_service import cohort_overview
+    from app.models import ConceptCompetency
+    # Simulate a previously published V2 with stale persisted competency.
+    db_session.execute(update(ConceptCompetency).where(ConceptCompetency.session_id == sid).values(
+        computed_at=v1.created_at - timedelta(days=1), points_earned=ConceptCompetency.points_possible))
+    db_session.commit()
+    cohort_overview(db_session, None)
+    assert any(row.points_earned < row.points_possible for row in db_session.scalars(
+        select(ConceptCompetency).where(ConceptCompetency.session_id == sid)))
+    from app.services.evaluation_service import data_for
+    from app.services.statistics_service import dashboard
+    scores = db_session.scalars(select(SessionResultVersionScore).where(
+        SessionResultVersionScore.result_version_id == v2.result_version_id)).all()
+    earned = sum(s.score for s in scores)
+    possible = sum(s.max_score for s in scores)
+    history = client.get("/api/v1/sessions", headers=headers(learner)).json()
+    entry = next(s for s in history if s["session_id"] == sid)
+    assert Decimal(str(entry["overall_result_pct"])) == (earned * 100 / possible).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
+    evidence = client.get(f"/api/v1/sessions/{sid}/evidence", headers=headers(learner)).json()
+    assert sum(Decimal(str(item["score"])) for item in evidence["items"]) == earned
+    overall, _ = data_for(db_session, learner.account_id)
+    assert Decimal(next(h["earned"] for h in overall["history"] if h["session_id"] == sid)) == earned
+    stats = dashboard(db_session, learner_id=learner.account_id)
+    assert next(p["points_earned"] for p in stats["progress"] if p["session_id"] == sid) == earned
     publication = db_session.get(SessionResultPublication, v2.result_version_id)
     assert publication.state == "OFFICIAL" and publication.published_at is not None
     analysis = db_session.scalar(select(SessionResultAnalysis).where(

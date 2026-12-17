@@ -427,6 +427,8 @@ def _run_analysis(db, case, version, session, admin, llm, revision):
     db.add(analysis)
     publication.state = "OFFICIAL"
     session.current_result_version_id = version.result_version_id
+    from .competency_service import compute_session_competency
+    compute_session_competency(db, session, commit=False)
     case.status = "REGRADED"
     case.resolved_by = admin.account_id
     case.resolved_at = _server_now(db)

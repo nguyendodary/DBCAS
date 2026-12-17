@@ -2,6 +2,13 @@
 
 Priorities and owners live here; the current snapshot is in [STATUS](STATUS.md).
 
+## Published scores after review (2026-12-17)
+
+After rollout, compare a zeroed V2 answer across history, detail, overall
+evaluation and the administrator report. Check the same set of sessions
+when comparing percentages. Reopen a confirmed review before publication
+and verify the second administrator cannot confirm twice in the UI.
+
 ## Document generation follow-up (2026-12-17)
 
 After rollout, compare English and Vietnamese drafts from the same approved

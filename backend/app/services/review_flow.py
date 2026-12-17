@@ -176,7 +176,7 @@ def detail(db, review_request_id):
         published_at=publication.published_at if publication is not None else None,
         assessment_title=(session.config_snapshot or {}).get("title", "") if session is not None else "",
     )
-    from ..models import QuestionReport, ReviewDeviation
+    from ..models import QuestionReport, ReviewDeviation, ReviewDeviationConfirmation
     from .review_regrade import _deviation_view, _question_report_view
     item["question_reports"] = [
         _question_report_view(row) for row in db.scalars(
@@ -185,8 +185,11 @@ def detail(db, review_request_id):
             .order_by(QuestionReport.question_report_id))
     ]
     item["deviations"] = [
-        _deviation_view(row) for row in db.scalars(
-            select(ReviewDeviation)
+        {**_deviation_view(row), "confirmed_by": confirmed_by}
+        for row, confirmed_by in db.execute(
+            select(ReviewDeviation, ReviewDeviationConfirmation.confirmed_by)
+            .outerjoin(ReviewDeviationConfirmation,
+                       ReviewDeviationConfirmation.deviation_id == ReviewDeviation.deviation_id)
             .where(ReviewDeviation.review_request_id == review_request_id)
             .order_by(ReviewDeviation.deviation_id))
     ]
