@@ -7276,6 +7276,17 @@
             "title": "Confirmation",
             "type": "string"
           },
+          "confirmed_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed By"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
