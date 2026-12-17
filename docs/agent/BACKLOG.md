@@ -2,6 +2,12 @@
 
 Priorities and owners live here; the current snapshot is in [STATUS](STATUS.md).
 
+## Document generation follow-up (2026-12-17)
+
+Compare English and Vietnamese drafts from the same approved demo source
+after rollout. Check the rejected field on any copy-limit failure and keep
+the source citation and approval checks intact.
+
 ## Packaging recovery (2026-11-25) — complete
 
 - The sequential [Phase B baseline](freeze-logs/baseline-v2.md) and
