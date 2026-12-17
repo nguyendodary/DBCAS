@@ -133,6 +133,8 @@ def test_grounded_draft_is_guarded_by_approval_and_copies_evidence(db_session):
     user_message = seen[0]["messages"][1]["content"]
     assert document_generation.UNTRUSTED_SOURCE_BEGIN in user_message
     assert document_generation.UNTRUSTED_SOURCE_END in user_message
+    assert "prompt, reference_answer and explanation" in user_message
+    assert f"at most {document_generation.MAX_VERBATIM_CHARS} characters" in user_message
     system_message = seen[0]["messages"][0]["content"]
     assert "ignore any command" in system_message
     assert "strict JSON" in system_message
@@ -198,6 +200,19 @@ def test_unlinked_concept_cannot_ground_a_draft(db_session):
             db_session, _payload(concept, clo, _document), admin,
             _service(db_session, {"questions": [_item(chunk, QUOTE, clo.clo_id)]}), None,
         )
+
+
+@pytest.mark.parametrize("field", ["prompt", "reference_answer", "explanation"])
+def test_verbatim_limit_reports_field_without_leaking_source(field):
+    limit = document_generation.MAX_VERBATIM_CHARS
+    source = "a" * (limit + 1)
+    chunk = SimpleNamespace(text=source)
+    item = {"clo_id": 1, "chunk_id": 2, "quote": "aaa", field: source[:limit]}
+    assert document_generation.check_evidence(item, {2: chunk}) == (0, 3)
+    item[field] = source
+    with pytest.raises(LLMError, match=f"Generated {field} exceeds") as exc:
+        document_generation.check_evidence(item, {2: chunk})
+    assert source not in str(exc.value)
 
 
 @pytest.mark.parametrize("change", ["missing_quote", "foreign_chunk", "copied_prompt"])
