@@ -2,9 +2,10 @@
 
 Date: 2026-12-17. Overwrite this snapshot when state changes; do not treat it as CI evidence.
 
-The document generator now tells the model which fields have a contiguous-copy limit. Validation
-identifies the rejected field without echoing source text. Approval rules,
-the copy threshold and the database schema are unchanged.
+Document generation requests one fresh batch when the prompt, reference
+answer or explanation copies too much source text. The second request
+identifies the field without replaying the rejected output. Only a batch
+that passes all original checks can be saved.
 
 Recovery packaging is complete and the ver1.3 document set is committed; see
 [PROGRESS](freeze-logs/PROGRESS.md). The
