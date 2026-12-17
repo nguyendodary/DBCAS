@@ -444,6 +444,16 @@ def assess_citation_support(item: dict) -> str:
     return "weak" if weak else "ok"
 
 
+class _SourceCopyError(LLMError):
+    def __init__(self, field: str):
+        self.field = field
+        super().__init__(
+            LLMError.INVALID_RESPONSE,
+            f"Generated {field} exceeds the {MAX_VERBATIM_CHARS}-character "
+            "verbatim source limit. Generate a new draft.",
+        )
+
+
 def check_evidence(item: dict, chunks: dict) -> tuple[int, int]:
     """Validate the citation and verbatim-copy rules; return quote offsets."""
     if type(item.get("clo_id")) is not int:
@@ -464,8 +474,7 @@ def check_evidence(item: dict, chunks: dict) -> tuple[int, int]:
     for field in ("prompt", "reference_answer", "explanation"):
         value = item.get(field) or ""
         if _overlap(value, chunk.text) > MAX_VERBATIM_CHARS:
-            _wrong(value, f"Generated {field} exceeds the {MAX_VERBATIM_CHARS}-character "
-                          "verbatim source limit. Generate a new draft.")
+            raise _SourceCopyError(field)
     return start, start + len(quote)
 
 
@@ -544,10 +553,10 @@ def generate(db, payload, admin, llm, runner, cancel=None):
             check_evidence(item, chunks)
         return result
 
-    result = llm.generate_structured(
-        "gen_document_question",
-        [
-            ChatMessage("system", SYSTEM),
+    def generate_once(system: str):
+        _check_cancelled(cancel)
+        messages = [
+            ChatMessage("system", system),
             ChatMessage("user", json.dumps({
                 "task": "generate_document_grounded_candidates",
                 "count": payload.count, "question_type": payload.question_type,
@@ -567,11 +576,23 @@ def generate(db, payload, admin, llm, runner, cancel=None):
                     "datasets including an edge case; essay needs four contiguous rubric bands."
                 ),
             }, ensure_ascii=False)),
-        ],
-        json_schema=wire, max_tokens=4096 * payload.count,
-        validator=validate, context_version=VERSION,
-    )
-    validate(result)
+        ]
+        response = llm.generate_structured(
+            "gen_document_question", messages,
+            json_schema=wire, max_tokens=4096 * payload.count,
+            validator=validate, context_version=VERSION,
+        )
+        return validate(response)
+
+    try:
+        result = generate_once(SYSTEM)
+    except _SourceCopyError as exc:
+        # Use only the validator's field name. Never replay untrusted model output.
+        result = generate_once(
+            SYSTEM + f" The previous draft copied too much source text in {exc.field}. "
+            "Generate a fresh batch using a different example and sentence structure. "
+            "Keep the quote exact. Use your own words for all explanations and answers."
+        )
     _check_cancelled(cancel)
 
     SecurityRepository(db).lock("question-bank-publication")
