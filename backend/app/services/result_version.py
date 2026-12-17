@@ -321,7 +321,7 @@ def version_meta(db, session):
     return meta
 
 
-def scores_by_session(db, sessions):
+def scores_by_session(db, sessions, *, regrades_only=False):
     """Read only the versions currently published, in one query per collection.
 
     In particular, an unconfirmed or failed V2 must never replace V1.
@@ -332,8 +332,12 @@ def scores_by_session(db, sessions):
     if not versions:
         return {}
     score = SessionResultVersionScore
-    rows = db.execute(select(score.session_id, score.result_version_id, score.attempt_id, score.score)
-                      .where(score.result_version_id.in_(list(versions.values()))))
+    query = select(score.session_id, score.result_version_id, score.attempt_id, score.score).where(
+        score.result_version_id.in_(list(versions.values())))
+    if regrades_only:
+        query = query.join(SessionResultVersion, SessionResultVersion.result_version_id
+                           == score.result_version_id).where(SessionResultVersion.version_no > 1)
+    rows = db.execute(query)
     result = {}
     for sid, version_id, attempt_id, value in rows:
         if versions.get(sid) == version_id:

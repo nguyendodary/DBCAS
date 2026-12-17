@@ -159,7 +159,10 @@ def data_for(db, learner_id, session_id=None, *, locale=None):
     metrics = {k: defaultdict(lambda: [Decimal(0), Decimal(0)]) for k in ("clo", "topic", "difficulty")}
     history, items, fingerprints = [], [], []
     from .result_version import scores_by_session
-    published = scores_by_session(db, selected)
+    # The original single-paper grading job must observe attempt edits to
+    # invalidate its locale-specific cache. A published regrade supersedes
+    # that evidence. Overall reports always use the published scores.
+    published = scores_by_session(db, selected, regrades_only=session_id is not None)
     recurring = defaultdict(set)
     for session in selected:
         earned, possible = Decimal(0), Decimal(0)
