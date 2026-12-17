@@ -72,6 +72,16 @@ def concept_context_for(db, session, *, include_uncovered=False, locale=None):
     rows = {row.concept_id: row for row in db.scalars(
         select(ConceptCompetency).where(ConceptCompetency.session_id == session.session_id)
     )}
+    # Existing regrades may predate the refresh of persisted competency rows.
+    from .result_version import current_scores
+    scores = current_scores(db, session)
+    if scores:
+        from ..repositories import CompetencyRepository
+        from .competency_service import _aggregate, concept_items
+        from .evidence_context import targets_for_session
+        evidence = [a for a in attempts if a.attempt_id in scores]
+        targets = targets_for_session(session, CompetencyRepository(db))
+        rows = {item.concept_id: item for item in concept_items(session, _aggregate(evidence, scores), targets)}
     result, seen = [], set()
     for item in snapshot.get("concepts", []):
         cid = item.get("concept_id")
@@ -148,6 +158,11 @@ def data_for(db, learner_id, session_id=None, *, locale=None):
     pending = sum(s.status != "in_progress" and s.release_status != "published" for s in all_sessions)
     metrics = {k: defaultdict(lambda: [Decimal(0), Decimal(0)]) for k in ("clo", "topic", "difficulty")}
     history, items, fingerprints = [], [], []
+    from .result_version import scores_by_session
+    # The original single-paper grading job must observe attempt edits to
+    # invalidate its locale-specific cache. A published regrade supersedes
+    # that evidence. Overall reports always use the published scores.
+    published = scores_by_session(db, selected, regrades_only=session_id is not None)
     recurring = defaultdict(set)
     for session in selected:
         earned, possible = Decimal(0), Decimal(0)
@@ -156,7 +171,7 @@ def data_for(db, learner_id, session_id=None, *, locale=None):
                 continue
             question = question_view(attempt, active_locale)
             snapshot = attempt.question_snapshot or {}
-            score = attempt.score
+            score = published.get(session.session_id, {}).get(attempt.attempt_id, attempt.score)
             if score is not None and score < question.points:
                 for tag in question.concept_tags:
                     if tag.confirmed:

@@ -1,13 +1,12 @@
 """Published multi-assessment evidence; deterministic and provider independent."""
 from collections import defaultdict
 from decimal import Decimal, ROUND_HALF_UP
-from types import SimpleNamespace
 
 from ..repositories import AssessmentRepository, CompetencyRepository
 from .competency_service import _aggregate, category_display
 from .evidence_context import concept_context, targets_for_session
 from .grading_review import is_published
-from .result_version import current_scores, is_ai_official
+from .result_version import scores_by_session, is_ai_official
 
 CENT = Decimal("0.01")
 
@@ -72,19 +71,13 @@ def aggregate_sessions(sessions, attempts_by_session, targets_by_session,
             continue
         scores = version_scores_by_session.get(session.session_id) or {}
         if scores:
-            evidence = []
-            for attempt in attempts_by_session.get(session.session_id, []):
-                if (attempt.submitted_at is None
-                        or attempt.attempt_id not in scores):
-                    continue
-                scored = SimpleNamespace(**vars(attempt))
-                scored.score = scores[attempt.attempt_id]
-                evidence.append(scored)
+            evidence = [a for a in attempts_by_session.get(session.session_id, [])
+                        if a.submitted_at is not None and a.attempt_id in scores]
         else:
             evidence = [a for a in attempts_by_session.get(session.session_id, [])
                         if a.submitted_at is not None and a.score is not None
                         and a.grading_status == "graded"]
-        agg = _aggregate(evidence)
+        agg = _aggregate(evidence, scores)
         targets = targets_by_session.get(session.session_id, {})
         for cid, item in agg.items():
             if item["possible"] <= 0:
@@ -129,7 +122,7 @@ def profile(db, learner_id):
     ):
         grouped[attempt.session_id].append(attempt)
     targets = {s.session_id: targets_for_session(s, CompetencyRepository(db)) for s in sessions}
-    version_scores = {s.session_id: current_scores(db, s) for s in sessions}
+    version_scores = scores_by_session(db, sessions)
     totals = aggregate_sessions(sessions, grouped, targets, version_scores)
     adaptive_estimates = []
     for session in adaptive_sessions:

@@ -253,7 +253,7 @@ function ReviewCase({ id, refreshes, onChange }) {
                   after: number(deviation.reviewed_score),
                 })}
               </span>
-              {confirmed[deviation.deviation_id] && (
+              {(deviation.confirmed_by || confirmed[deviation.deviation_id]) && (
                 <span role="status"> · {label('confirmed')}</span>
               )}
               {detail.status === 'IN_REVIEW' &&
@@ -261,7 +261,7 @@ function ReviewCase({ id, refreshes, onChange }) {
                   <button
                     type="button"
                     className={btnGhost}
-                    disabled={busy || confirmed[deviation.deviation_id]}
+                    disabled={busy || !!deviation.confirmed_by || confirmed[deviation.deviation_id]}
                     onClick={() =>
                       mutate(
                         path + '/deviations/' + deviation.deviation_id + '/confirm',

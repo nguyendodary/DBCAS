@@ -1490,6 +1490,7 @@ class ReviewDeviationView(BaseModel):
     deviation_ratio: Decimal
     reason: str
     first_reviewer_id: int
+    confirmed_by: Optional[int] = None
     second_reviewer_id: Optional[int] = None
     confirmation: str
     created_at: datetime

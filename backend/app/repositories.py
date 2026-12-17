@@ -1628,6 +1628,19 @@ class AnalyticsRepository:
         concept_competency rows yet — candidates for a backfill compute."""
         if not session_ids:
             return []
+        # Also refresh legacy aggregates computed before their current V2.
+        from .models import SessionResultPublication, SessionResultVersion
+        stale = (
+            select(ConceptCompetency.session_id)
+            .join(AssessmentSession, AssessmentSession.session_id == ConceptCompetency.session_id)
+            .join(SessionResultVersion, SessionResultVersion.result_version_id
+                  == AssessmentSession.current_result_version_id)
+            .join(SessionResultPublication, SessionResultPublication.result_version_id
+                  == SessionResultVersion.result_version_id)
+            .where(ConceptCompetency.session_id.in_(session_ids), SessionResultVersion.version_no == 2)
+            .group_by(ConceptCompetency.session_id, SessionResultPublication.published_at)
+            .having(func.max(ConceptCompetency.computed_at) < SessionResultPublication.published_at)
+        )
         have_rows = select(ConceptCompetency.session_id).where(
             ConceptCompetency.session_id.in_(session_ids)
         )
@@ -1640,7 +1653,7 @@ class AnalyticsRepository:
                 select(AssessmentSession.session_id).where(
                     AssessmentSession.session_id.in_(session_ids),
                     AssessmentSession.session_id.in_(have_evidence),
-                    AssessmentSession.session_id.not_in(have_rows),
+                    AssessmentSession.session_id.not_in(have_rows) | AssessmentSession.session_id.in_(stale),
                 )
             )
         )
