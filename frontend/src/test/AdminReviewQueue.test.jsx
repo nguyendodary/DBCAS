@@ -71,6 +71,20 @@ it('claims a case by revision and requires a note for approval', async () => {
   )
 })
 
+it('keeps a persisted confirmation disabled after opening the request again', async () => {
+  setup(10, {
+    ...request,
+    status: 'IN_REVIEW',
+    claimed_by: 9,
+    deviations: [
+      { deviation_id: 5, ai_score: 1, reviewed_score: 0, second_reviewer_id: 10, confirmed_by: 10 },
+    ],
+  })
+  await open()
+  expect(screen.getByText(/Confirmed/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Confirm score change' })).toBeDisabled()
+})
+
 it('offers score confirmation to the nominee and keeps decision controls with the claimant', async () => {
   setup(10, {
     ...request,

@@ -2,6 +2,11 @@
 
 Date: 2026-12-17. Overwrite this snapshot when state changes; do not treat it as CI evidence.
 
+The review fix reads the currently published score version for history,
+evidence, competency, evaluations and reporting. Review detail also exposes
+the recorded confirmer so reopening the queue preserves the decision.
+Deployment verification is still pending.
+
 Document generation requests one fresh batch when the prompt, reference
 answer or explanation copies too much source text. The second request
 identifies the field without replaying the rejected output. Only a batch

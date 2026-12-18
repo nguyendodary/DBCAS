@@ -25,20 +25,22 @@ def sessions_for_learner_id(db: Session, learner_id: int, *, locale: str | None 
     from .adaptive_engine import progress
     from .continuous_adaptive import estimate
     from .question_localization import normalize_locale
-    from .result_version import version_meta
+    from .result_version import scores_by_session, version_meta
     from .taxonomy_localization import localize_session_title
     repo = AssessmentRepository(db)
     sessions = repo.sessions_for_learner(learner_id)
+    published = scores_by_session(db, sessions)
     grouped = defaultdict(list)
     for attempt in repo.history_attempts([s.session_id for s in sessions]):
         grouped[attempt.session_id].append(attempt)
     items = []
     for s in sessions:
         attempts = grouped[s.session_id]
+        scores = published.get(s.session_id, {})
         submitted = [a for a in attempts if a.submitted_at is not None]
         graded = [a for a in submitted if a.score is not None]
         possible = sum((question_view(a).points for a in graded), Decimal(0))
-        earned = sum((a.score for a in graded), Decimal(0))
+        earned = sum((scores.get(a.attempt_id, a.score) for a in graded), Decimal(0))
         practice = bool((s.config_snapshot or {}).get("learner_defined"))
         provisional = practice and not is_published(s) and s.release_status in ("provisional_ai", "pending_review")
         cancelled = s.status == "cancelled"
@@ -78,7 +80,7 @@ def sessions_for_learner_id(db: Session, learner_id: int, *, locale: str | None 
                 pending_grading_count=sum(a.grading_status == "pending" for a in submitted),
                 failed_grading_count=sum(a.grading_status == "failed" for a in submitted),
                 overall_result_pct=overall,
-                concepts=[] if adaptive else (concept_items(s, _aggregate(graded), targets_for_session(s, CompetencyRepository(db))) if final else []),
+                concepts=[] if adaptive else (concept_items(s, _aggregate(graded, scores), targets_for_session(s, CompetencyRepository(db))) if final else []),
                 provisional=provisional,
                 tab_leave_count=int(s.tab_leave_count or 0),
                 cancelled_at=s.cancelled_at,

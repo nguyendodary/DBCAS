@@ -695,6 +695,8 @@ def get_evidence(
         from .continuous_adaptive import estimate, study_suggestions as suggestions_for
         ability_estimate = estimate(session, attempts)
         study_suggestions = suggestions_for(db, session)
+    from .result_version import current_scores
+    scores = current_scores(db, session)
     items = []
     for a in attempts:
         q = question_view(a, display_locale or session.locale or "en")
@@ -742,7 +744,7 @@ def get_evidence(
             selected_option_id=a.selected_option_id,
             sql_answer=a.sql_answer,
             essay_answer=a.essay_answer,
-            score=a.score,
+            score=scores.get(a.attempt_id, a.score),
             grading_detail=grading_detail,
             served_at=a.served_at,
             submitted_at=a.submitted_at,

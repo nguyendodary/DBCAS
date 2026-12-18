@@ -52,6 +52,7 @@ from ..schemas import (
     ProfileSummary,
 )
 from .llm import ChatMessage, LLMError, LLMService
+from .result_version import current_scores
 from .evidence_context import question_view, targets_for_session, concept_context
 from .session_guard import load_owned_finalized_session
 
@@ -62,7 +63,7 @@ _ZERO = Decimal("0")
 _HUNDRED = Decimal("100")
 
 
-def _aggregate(attempts: list[Attempt]) -> dict[int, dict]:
+def _aggregate(attempts: list[Attempt], scores=None) -> dict[int, dict]:
     """Fold graded attempts into per-concept totals.
 
     Returns ``{concept_id: {"earned", "possible", "attempt_ids"}}`` — the
@@ -73,7 +74,7 @@ def _aggregate(attempts: list[Attempt]) -> dict[int, dict]:
         question = question_view(attempt)
         if question is None or question.points is None:
             continue  # malformed evidence — skip, never crash the pipeline
-        score = attempt.score or _ZERO
+        score = (scores or {}).get(attempt.attempt_id, attempt.score) or _ZERO
         for tag in question.concept_tags:
             if not tag.confirmed:
                 continue
@@ -177,7 +178,7 @@ def compute_session_competency(
     """
     repo = CompetencyRepository(db)
     evidence = repo.session_evidence(session.session_id)
-    return _persist_results(db, repo, session, _aggregate(evidence), commit=commit)
+    return _persist_results(db, repo, session, _aggregate(evidence, current_scores(db, session)), commit=commit)
 
 
 def session_competency_profile(
@@ -199,7 +200,7 @@ def profile_for_session(
     drill-down; the caller owns the access checks.
     """
     repo = CompetencyRepository(db)
-    agg = _aggregate(repo.session_evidence(session.session_id))
+    agg = _aggregate(repo.session_evidence(session.session_id), current_scores(db, session))
     _persist_results(db, repo, session, agg)
     targets = targets_for_session(session, repo)
     items = concept_items(session, agg, targets)
@@ -252,7 +253,7 @@ _GAP_SYSTEM_PROMPT = (
 )
 
 
-def _evidence_summary(attempts: list[Attempt]) -> list[str]:
+def _evidence_summary(attempts: list[Attempt], scores=None) -> list[str]:
     """Whitelisted per-question outcome lines for the gap_explain prompt.
 
     Only grading outcomes and question metadata are sent — never learner
@@ -262,6 +263,11 @@ def _evidence_summary(attempts: list[Attempt]) -> list[str]:
     for attempt in attempts:
         question = question_view(attempt)
         detail = attempt.grading_detail or {}
+        published = (scores or {}).get(attempt.attempt_id)
+        if published is not None and published != attempt.score:
+            lines.append(f"- {question.question_type} question (difficulty {question.difficulty_level}): "
+                         f"{published}/{question.points} pts after review")
+            continue
         earned = detail.get("points_earned", str(attempt.score))
         possible = detail.get("points_possible", str(question.points))
         line = (
@@ -359,7 +365,8 @@ def _sync_gaps(
     changed = False
     targets = targets_for_session(session, repo)
     evidence = repo.session_evidence(session.session_id)
-    agg = _aggregate(evidence)
+    scores = current_scores(db, session)
+    agg = _aggregate(evidence, scores)
     for row in competency_rows:
         if row.below_target:
             gap = existing.get(row.concept_id)
@@ -377,7 +384,7 @@ def _sync_gaps(
                 "competency": str(row.competency_pct.quantize(_CENT)),
                 "target": str(targets[row.concept_id].quantize(_CENT)),
                 "evidence": [
-                    {"id": a.attempt_id, "score": str(a.score.quantize(_CENT)),
+                    {"id": a.attempt_id, "score": str(scores.get(a.attempt_id, a.score).quantize(_CENT)),
                      "points": str(question_view(a).points.quantize(_CENT)), "detail": a.grading_detail}
                     for a in sorted(evidence, key=lambda a: a.attempt_id)
                     if a.attempt_id in ids
@@ -428,7 +435,8 @@ def session_gap_report(
     )
     repo = CompetencyRepository(db)
     evidence = repo.session_evidence(session_id)
-    agg = _aggregate(evidence)
+    scores = current_scores(db, session)
+    agg = _aggregate(evidence, scores)
     rows = _persist_results(db, repo, session, agg)
     targets = targets_for_session(session, repo)
 
@@ -448,7 +456,7 @@ def session_gap_report(
                 ]
                 text = _explain_gap(
                     llm, concept_context(session, gap.concept), comp, targets[gap.concept_id],
-                    _evidence_summary(attempts),
+                    _evidence_summary(attempts, scores),
                     locale=session.locale or "en",
                 )
                 if text is not None:

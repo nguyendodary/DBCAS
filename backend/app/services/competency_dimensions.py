@@ -30,11 +30,12 @@ class Evidence:
             raise ValueError("Invalid competency evidence")
 
 
-def extract_evidence(sessions, attempts_by_session):
+def extract_evidence(sessions, attempts_by_session, published=None):
     rows = []
     for session in sessions:
         if not is_published(session) or not is_official(session):
             continue
+        scores = (published or {}).get(session.session_id, {})
         for attempt in attempts_by_session.get(session.session_id, []):
             if attempt.submitted_at is None or attempt.score is None or attempt.grading_status != "graded":
                 continue
@@ -46,7 +47,7 @@ def extract_evidence(sessions, attempts_by_session):
                     for c in snapshot.get("clo_mappings", [])}
             topics = {tag.concept.subject_area for tag in question.concept_tags if tag.confirmed}
             rows.append(Evidence(attempt.attempt_id, session.session_id, session.learner_id,
-                                 Decimal(str(attempt.score)), Decimal(str(question.points)),
+                                 Decimal(str(scores.get(attempt.attempt_id, attempt.score))), Decimal(str(question.points)),
                                  question.difficulty_level, tuple(sorted(topics)), tuple(sorted(clos)),
                                  "clo_mappings" in snapshot))
     return unique_evidence(rows)
