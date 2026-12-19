@@ -1,7 +1,7 @@
 """Free/Pro plans stored in the database.
 
 Free allows FREE_MONTHLY_SESSION_LIMIT new sessions per Vietnam calendar month
-(settings.free_monthly_session_limit); Pro has no limit. Pro costs
+(settings.free_monthly_session_limit). Both plans meter learner AI calls. Pro costs
 PRO_PRICE_VND for PRO_DAYS days. Payment is simulated: no money moves and no
 payment provider is called, but every purchase and renewal is a pro_purchase
 row (the revenue the admin financial report sums), and account.plan /
@@ -31,6 +31,7 @@ from ..config import Settings, get_settings
 from ..errors import AppError
 from ..models import Account, AssessmentSession, ProPurchase
 from ..repositories import SecurityRepository
+from .llm.allowance import usage
 
 PRO_PRICE_VND = 99_000
 PRO_DAYS = 30
@@ -85,11 +86,13 @@ def free_sessions_used(db: Session, account_id: int, moment: datetime) -> int:
 def _lock(db: Session, account: Account) -> Account:
     """One per-account transaction lock held through the caller's commit."""
     SecurityRepository(db).lock(f"plan-session:{account.account_id}")
-    return db.get(Account, account.account_id, with_for_update=True, populate_existing=True)
+    # Permit the independent cost recorder to acquire its FK key-share lock.
+    return db.get(Account, account.account_id, with_for_update={"key_share": True}, populate_existing=True)
 
 
-def require_new_session(db: Session, account: Account, settings: Optional[Settings] = None) -> None:
-    """Refuse a new session once a Free learner has used the monthly allowance."""
+def require_new_session(db: Session, account: Account, settings: Optional[Settings] = None,
+                        *, ai_generation=False) -> None:
+    """Check plan and allowance under the same lock as purchase/cancellation."""
     settings = settings or get_settings()
     if not settings.free_pro_enabled:
         return
@@ -97,6 +100,8 @@ def require_new_session(db: Session, account: Account, settings: Optional[Settin
     moment = now()
     if effective_plan(current, moment) == "pro":
         return
+    if ai_generation:
+        raise AppError(403, "pro_required", "AI question generation requires an active Pro plan")
     limit = settings.free_monthly_session_limit
     if free_sessions_used(db, current.account_id, moment) >= limit:
         raise AppError(403, "free_limit_reached",
@@ -136,6 +141,7 @@ def view(db: Session, account: Account, settings: Settings, receipt: Optional[di
     used = free_sessions_used(db, account.account_id, moment)
     limit = settings.free_monthly_session_limit
     return {
+        **usage(db, account.account_id, moment, settings),
         "plan": "pro" if until else "free",
         "pro_until": until or account.pro_expires_at,
         "expired": until is None and account.pro_expires_at is not None,

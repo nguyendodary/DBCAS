@@ -297,19 +297,43 @@ describe('AdminPage', () => {
     expect(screen.queryByText('Loading competency…')).not.toBeInTheDocument()
   })
 
+  it('shows a single graded day as a bar and keeps a real zero', async () => {
+    mockApi()
+    const original = api.get.getMockImplementation()
+    const trend = [
+      { date: '2026-10-10', mean_result_pct: null, graded_sessions: 0 },
+      { date: '2026-10-11', mean_result_pct: '0', graded_sessions: 4 },
+    ]
+    api.get.mockImplementation((url, config) =>
+      url === '/admin/analytics/cohort'
+        ? Promise.resolve({ data: { ...COHORT, trend } })
+        : original(url, config),
+    )
+    renderPage()
+    const bar = await screen.findByTestId('bar')
+    expect(JSON.parse(bar.dataset.payload).datasets[0].data).toEqual([0])
+    expect(screen.getByText('Oct 11, 2026 · Sessions 4 · 0%')).toBeVisible()
+  })
+
   it('plots API trend values without deriving scores in the browser', async () => {
     mockApi()
     const original = api.get.getMockImplementation()
     api.get.mockImplementation((url, config) =>
       url === '/admin/analytics/cohort'
         ? Promise.resolve({
-            data: { ...COHORT, trend: [{ date: '2026-10-11', mean_result_pct: '72.35' }] },
+            data: {
+              ...COHORT,
+              trend: [
+                { date: '2026-10-11', mean_result_pct: '72.35', graded_sessions: 1 },
+                { date: '2026-10-12', mean_result_pct: '81', graded_sessions: 2 },
+              ],
+            },
           })
         : original(url, config),
     )
     renderPage()
     const data = JSON.parse((await screen.findByTestId('line')).dataset.payload)
-    expect(data.labels).toEqual(['Oct 11, 2026'])
-    expect(data.datasets[0].data).toEqual([72.35])
+    expect(data.labels).toEqual(['Oct 11, 2026', 'Oct 12, 2026'])
+    expect(data.datasets[0].data).toEqual([72.35, 81])
   })
 })

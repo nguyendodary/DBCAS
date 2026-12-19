@@ -115,9 +115,10 @@ def grade_attempt(repo, attempt, learner, answer, runner, llm):
         raise LLMError(LLMError.UNAVAILABLE, "Essay grading is temporarily unavailable")
     if not question.rubrics:
         raise AppError(422, "rubric_not_configured", "This essay question has no rubric configured")
+    from .llm.service import for_learner
     return grade_essay(
-        question, question.rubrics, answer["essay_answer"], llm,
-        identifiers=profile_identifiers(learner),
+        question, question.rubrics, answer["essay_answer"], for_learner(llm, attempt.session.learner_id),
+        identifiers=profile_identifiers(learner), snapshot=attempt.question_snapshot,
         locale=getattr(attempt.session, "locale", "en") or "en",
     )
 

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { t, useLocale } from '../i18n'
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate, useMatch } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { Icon } from './ui'
 import { PlanBadge, usePlan } from '../plan'
@@ -15,6 +15,11 @@ const LEARNER_LINKS = [
   { to: '/assessments', label: 'nav.assessments', icon: 'list' },
   { to: '/history', label: 'nav.history', icon: 'chart' },
   { to: '/competency', label: 'supervisor.cumulative', icon: 'chart' },
+]
+
+// The admin shell has no account menu, so dual-role accounts need this link here.
+const ADMIN_LEARNER_LINKS = [
+  ...LEARNER_LINKS,
   { to: '/settings', label: 'nav.settings', icon: 'settings' },
 ]
 
@@ -159,6 +164,17 @@ function AccountMenu({ account, onLogout }) {
   )
 }
 
+function HeaderPreferences() {
+  const settings = useMatch('/settings')
+  if (settings) return null
+  return (
+    <>
+      <LanguageSelector />
+      <ThemeSelector />
+    </>
+  )
+}
+
 // Learner chrome follows the learner prototype exactly: a theme-aware
 // topbar with the bordered pill navigation group, and a
 // scrollable second row below xl. Icons ride inside each pill like the source.
@@ -182,8 +198,7 @@ function LearnerTopbar({ onLogout }) {
         </nav>
         <div className="ml-auto flex items-center gap-2 lg:ml-0">
           <HelpButton />
-          <LanguageSelector />
-          <ThemeSelector />
+          <HeaderPreferences />
           {account && <AccountMenu account={account} onLogout={onLogout} />}
         </div>
       </div>
@@ -222,7 +237,7 @@ function AdminSidebar({ onLogout, isLearner }) {
             <p className="px-3 pb-2 pt-1 text-2xs font-semibold uppercase tracking-[.14em] text-mute">
               {t('nav.learnerWorkspace')}
             </p>
-            {LEARNER_LINKS.map((l) => (
+            {ADMIN_LEARNER_LINKS.map((l) => (
               <NavLink key={l.to} to={l.to} className={sideLinkCls}>
                 <Icon name={l.icon} className="h-4 w-4 shrink-0" />
                 {t(l.label)}
@@ -265,8 +280,7 @@ function MobileTopbar({ links, onLogout }) {
         <BrandLogo variant="header" taglineClassName="brand-logo-tagline--responsive" />
         <div className="ml-auto flex items-center gap-2">
           <HelpButton />
-          <LanguageSelector />
-          <ThemeSelector />
+          <HeaderPreferences />
           {account && (
             <button
               type="button"
@@ -330,7 +344,7 @@ export default function Layout({ children }) {
     navigate('/login', { replace: true })
   }
 
-  const allLinks = [...(isLearner ? LEARNER_LINKS : []), ...(isAdmin ? ADMIN_LINKS : [])]
+  const allLinks = [...(isLearner ? ADMIN_LEARNER_LINKS : []), ...(isAdmin ? ADMIN_LINKS : [])]
 
   const pageLabel = allLinks.find((link) => link.to === location.pathname)?.label
 
@@ -356,8 +370,7 @@ export default function Layout({ children }) {
             </p>
             <div className="flex shrink-0 items-center gap-3">
               <HelpButton />
-              <LanguageSelector />
-              <ThemeSelector />
+              <HeaderPreferences />
               {account && (
                 <div className="flex items-center gap-2.5 border-l border-edge pl-3">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-cyan-400/10 text-xs font-bold text-cyan-300 ring-1 ring-inset ring-cyan-400/25">

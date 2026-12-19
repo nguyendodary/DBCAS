@@ -175,7 +175,8 @@ test('Flow 2: admin verifies SQL, adjusts with a reason and approves the provisi
     await expect(form.getByLabel('Lý do điều chỉnh')).toHaveAttribute('required', '')
     await form.getByLabel('Lý do điều chỉnh').fill('Điều chỉnh theo rubric sau khi kiểm tra SQL.')
     await form.getByRole('button', { name: 'Lưu điểm điều chỉnh' }).click()
-    await expect(admin.getByRole('heading', { name: 'Lịch sử điều chỉnh điểm' })).toBeVisible()
+    await admin.getByText('Lịch sử điều chỉnh điểm (1)', { exact: true }).click()
+    await expect(admin.getByText('Điều chỉnh theo rubric sau khi kiểm tra SQL.')).toBeVisible()
     await expect(approvalButton(admin)).toBeEnabled({
       timeout: 45000,
     })

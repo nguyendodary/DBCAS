@@ -592,7 +592,7 @@ export default function FixedPaperRunner({ sessionId, initialState }) {
               {t('paper.reloadDraft')}
             </button>
           )}
-          {flagError && <ErrorState message={flagError} onRetry={toggleFlag} />}
+          {flagError && <ErrorState message={flagError} />}
           {flagNotice && (
             <p
               role="status"

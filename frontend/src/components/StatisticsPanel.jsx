@@ -160,6 +160,13 @@ export default function StatisticsPanel({
                 <p className="mt-2 text-2xl font-bold text-ink">
                   {percent(data.dimensions.overall.competency_pct)}
                 </p>
+                <p className="mt-1 text-xs text-sub">
+                  {t('analytics.points', {
+                    earned: number(data.dimensions.overall.points_earned),
+                    possible: number(data.dimensions.overall.points_possible),
+                    questions: number(data.dimensions.overall.evidence_count),
+                  })}
+                </p>
               </Card>
               <Card className="p-4">
                 <p className="text-sm text-sub">{t('analytics.sessions')}</p>

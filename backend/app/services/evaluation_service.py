@@ -9,6 +9,7 @@ from ..models import AssessmentSession, EvaluationRecord, GradingJob, GradeEditA
 from ..repositories import AssessmentRepository, SecurityRepository
 from .evidence_context import question_view
 from .prompt_builder import digest, VERSION, canonical
+from .essay_evidence import repeats_question, rule_score
 from .evaluation_pipeline import evaluate
 from .question_localization import normalize_locale
 from .taxonomy_localization import localize_concept_name, localize_subject_area
@@ -205,6 +206,13 @@ def data_for(db, learner_id, session_id=None, *, locale=None):
                 options=[{"id": o.option_id, "text": o.option_text, "correct": o.is_correct} for o in question.options],
                 concepts=concepts, clo=clos, topics=topics, difficulty=difficulty,
                 rubric=[dict(level=r.level_name, min=str(r.min_score), max=str(r.max_score), criteria=r.criteria) for r in question.rubrics]))
+            if question.question_type == "essay" and not score:
+                duplicate = repeats_question(question.prompt, answer, snapshot)
+                if score is None or duplicate:
+                    items[-1]["prompt_only"] = duplicate
+                if score is None:
+                    items[-1]["rule_score"] = rule_score(
+                        question.prompt, answer, question.reference_answer, points, prompt_only=duplicate)
         percentage = float((earned / possible * 100).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)) if possible else 0
         history.append(dict(session_id=session.session_id, ordinal=len(history)+1, date=session.started_at.isoformat(), earned=str(earned), possible=str(possible), percentage=percentage))
     dimensions = {dimension: [dict(label=label, earned=str(value[0]), possible=str(value[1]),
@@ -615,6 +623,8 @@ def process_one(db, llm=None, settings=None, *, force_id=None, force_fallback=Fa
         tail = row.scope_key.rsplit(":", 1)[-1]
         if tail in ("en", "vi"):
             row_locale = tail
+    from .llm.service import for_learner
+    llm = for_learner(llm, row.learner_id)
     locale = _resolve_locale(db, row.learner_id, session, row_locale)
     data, _ = data_for(db, row.learner_id, row.session_id, locale=locale)
     concept_context = concept_context_for(db, session, locale=locale) if session else []

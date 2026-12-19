@@ -384,6 +384,8 @@ def _diagnostic(attempt, exc):
 
 
 def generate_entries(concepts, payload, learner, runner, llm, diagnostics=None, locale="vi"):
+    from .llm.service import for_learner
+    llm = for_learner(llm, learner.account_id)
     if not llm or not llm.is_configured():
         return []
     targets = ai_type_targets(payload.question_count)

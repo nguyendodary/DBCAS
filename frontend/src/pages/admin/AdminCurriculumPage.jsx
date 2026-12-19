@@ -136,7 +136,8 @@ export default function AdminCurriculumPage() {
   )
   const displayedConcepts = query || showAll ? visibleConcepts : visibleConcepts.slice(0, 30)
 
-  if (concepts === null && !error) return <Loading />
+  if (concepts === null)
+    return error ? <ErrorState message={resolveMessage(error)} onRetry={load} /> : <Loading />
 
   return (
     <div className="space-y-4">
@@ -764,8 +765,6 @@ export default function AdminCurriculumPage() {
           </Card>
         )}
       </fieldset>
-      {concepts === null && <Loading />}
-      {error && concepts === null && <ErrorState message={resolveMessage(error)} onRetry={load} />}
       <ConfirmDialog
         open={!!deleteTarget}
         title={t(

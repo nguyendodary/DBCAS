@@ -3896,8 +3896,7 @@
   background-color: #070708;
 }
 
-:root[data-theme='light'] .landing-header .brand-logo,
-:root[data-theme='light'] .landing-header .landing-nav-link {
+:root[data-theme='light'] .landing-header .brand-logo {
   color: #e2e8f0;
 }
 
@@ -4446,9 +4445,8 @@
   z-index: 60;
   padding-top: 6px;
 }
-/* Public headers place the trigger on the left, including their mobile row. */
+/* Auth and exam headers place the trigger on the left. */
 .auth-shell .language-menu-bridge,
-.landing .language-menu-bridge,
 .exam-shell .language-menu-bridge {
   left: 0;
   right: auto;
@@ -4496,19 +4494,6 @@
   justify-content: space-between;
   gap: 24px;
   padding: 16px 0;
-}
-.landing-auth-links {
-  display: flex;
-  align-items: center;
-}
-.landing-nav-link {
-  padding: 8px 10px;
-  color: var(--text-subtle);
-  font-size: var(--text-sm);
-  font-weight: 500;
-}
-.landing-nav-link:hover {
-  color: var(--primary);
 }
 .landing-hero {
   display: grid;

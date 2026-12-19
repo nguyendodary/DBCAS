@@ -30,6 +30,9 @@ it('links to /privacy-policy from the landing page footer', async () => {
       <LandingPage />
     </MemoryRouter>,
   )
+  const destinations = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
+  expect(destinations.filter((href) => href === '/login')).toHaveLength(1)
+  expect(destinations.filter((href) => href === '/register')).toHaveLength(1)
   const link = screen.getByRole('link', { name: 'Privacy Policy' })
   expect(link).toHaveAttribute('href', '/privacy-policy')
 })

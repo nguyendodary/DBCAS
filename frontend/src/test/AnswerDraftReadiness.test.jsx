@@ -11,6 +11,50 @@ beforeEach(() => {
   api.put.mockImplementation((_, body) => Promise.resolve({ data: { revision: body.revision } }))
 })
 
+it.each(['autosave', 'finish'])(
+  'persists a reverted SQL draft during a pending save on %s',
+  async (mode) => {
+    vi.useFakeTimers()
+    try {
+      const question = {
+        question_id: 9,
+        question_type: 'sql',
+        draft: { sql_answer: 'SELECT 1' },
+        draft_revision: 3,
+      }
+      const { result } = renderHook(() => useAnswerDraft('42', question))
+      let resolveSave
+      api.put.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSave = resolve
+          }),
+      )
+      const edit = (sql) => act(() => result.current.setDraft((draft) => ({ ...draft, sql })))
+      edit('SELECT 2')
+      await act(() => vi.advanceTimersByTimeAsync(450))
+      expect(api.put).toHaveBeenCalledTimes(1)
+      edit('SELECT 1')
+      expect(result.current.saveStatus).toBe('unsaved')
+      await act(async () => {
+        const finish = mode === 'finish' ? result.current.flushDraft() : null
+        resolveSave({ data: { revision: 4 } })
+        await finish
+        await vi.advanceTimersByTimeAsync(500)
+      })
+      expect(api.put).toHaveBeenCalledTimes(2)
+      expect(api.put).toHaveBeenLastCalledWith('/sessions/42/draft', {
+        question_id: 9,
+        revision: 5,
+        sql_answer: 'SELECT 1',
+      })
+      expect(result.current.saveStatus).toBe('saved')
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)
+
 it.each([
   ['mcq', 'option', 17, 'selected_option_id'],
   ['sql', 'sql', 'SELECT 1', 'sql_answer'],

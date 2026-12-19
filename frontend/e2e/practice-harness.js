@@ -111,7 +111,7 @@ export async function login(page, email, password = demoPassword) {
       new RegExp(`^(?:${vi.dashboard.title}|${vi.dashboard.greeting.split('{{')[0]})`),
     )
 }
-export async function register(page, label = 'practice') {
+export async function register(page, label = 'practice', { pro = false } = {}) {
   const email = `${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@dbcas.local`
   await page.addInitScript(() => {
     if (window.top === window && /^https?:$/.test(location.protocol))
@@ -125,6 +125,11 @@ export async function register(page, label = 'practice') {
   await page.getByRole('button', { name: vi.auth.register, exact: true }).click()
   await expect(page).toHaveURL(/\/login$/)
   await login(page, email)
+  if (pro) {
+    const plan = await api(page, '/plan/purchase', 'POST', { request_id: crypto.randomUUID() })
+    expect(plan.plan).toBe('pro')
+    await page.reload()
+  }
   return email
 }
 export async function setFlow(page) {

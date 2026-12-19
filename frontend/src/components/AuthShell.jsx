@@ -47,7 +47,7 @@ export default function AuthShell({ title, subtitle, children, headingClassName,
           </div>
           <span className="flex items-center gap-2">
             <HelpButton />
-            <BrandLogo variant="auth" taglineClassName="brand-logo-tagline--responsive" />
+            <BrandLogo to={null} variant="auth" taglineClassName="brand-logo-tagline--responsive" />
           </span>
         </div>
       </header>

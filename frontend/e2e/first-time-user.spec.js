@@ -164,7 +164,7 @@ test('49 learner-defined concept and difficulty scopes start through the visible
 }) => {
   test.setTimeout(900000)
   const { register, start, api, vi, approveWithApi } = await import('./practice-harness.js')
-  await register(page, 'scope-matrix')
+  await register(page, 'scope-matrix', { pro: true })
   const options = await api(page, '/practice/options')
   expect(options.concepts.length).toBeGreaterThan(0)
   const scopes = options.concepts

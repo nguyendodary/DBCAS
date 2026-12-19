@@ -80,7 +80,7 @@ async function visualFixture(page, { locale = 'en', theme = 'light', admin = tru
       learner_count: 1,
       finalized_sessions: 1,
       concepts: [],
-      trend: [{ date: '2026-11-10', mean_result_pct: 40.24 }],
+      trend: [{ date: '2026-11-10', graded_sessions: 1, mean_result_pct: 40.24 }],
     },
     '/admin/learners': [],
     // The app pings the API on load to wake a sleeping demo host.
@@ -157,22 +157,21 @@ test('administrator review uses Inter for essay prose and JetBrains Mono for SQL
 }) => {
   await visualFixture(page)
   await page.goto('/admin/grading/9')
+  await page.getByText('Question 2', { exact: true }).click()
   await expect(page.getByText('Visual essay question', { exact: true })).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   const essay = page.locator('pre').filter({ hasText: 'Essay response with Vietnamese' })
   const sql = page.locator('pre').filter({ hasText: 'SELECT 1 AS response' })
   await expect(essay).toHaveCSS('font-family', /Inter Variable/)
   await expect(sql).toHaveCSS('font-family', /JetBrains Mono/)
-  const card = page
-    .locator('.space-y-3.p-4')
-    .filter({ has: page.getByText('Visual essay question', { exact: true }) })
-  await card.locator('summary').first().click()
+  const card = page.locator('details').filter({ has: essay })
+  await card.getByText(en.supervisor.expected, { exact: true }).click()
   await expect(
     card.locator('pre').filter({ hasText: 'Essay reference with Vietnamese' }),
   ).toHaveCSS('font-family', /Inter Variable/)
 })
 
-test('a single-date trend point is visible inside the plot and has a numeric text equivalent', async ({
+test('a single-date trend bar is visible inside the plot and has a numeric text equivalent', async ({
   page,
 }) => {
   await visualFixture(page)
@@ -187,7 +186,7 @@ test('a single-date trend point is visible inside the plot and has a numeric tex
         const data = canvas.getContext('2d').getImageData(0, 0, width, height).data
         let count = 0,
           sum = 0
-        // Exclude the bottom legend; only the blue data point qualifies in this area.
+        // Exclude the bottom legend so only the bar contributes to the count.
         for (let y = 0; y < height * 0.75; y++)
           for (let x = 0; x < width; x++) {
             const i = (y * width + x) * 4
@@ -202,5 +201,5 @@ test('a single-date trend point is visible inside the plot and has a numeric tex
     )
     .toBeGreaterThan(0.3)
   await expect(chart).toHaveAttribute('aria-label', /40\.24%/)
-  await expect(page.getByText(/: 40\.24%$/, { exact: false })).toBeVisible()
+  await expect(page.getByText(/Sessions 1 · 40\.24%$/)).toBeVisible()
 })

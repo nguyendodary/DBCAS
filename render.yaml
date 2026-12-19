@@ -68,6 +68,8 @@ services:
         sync: false
       - key: EVALUATION_LLM_TIMEOUT_SECONDS
         value: '45'
+      - key: AI_DAILY_CREDITS
+        value: '100'
       # Social sign-in (Google + GitHub OAuth 2.0). Secrets stay in the Render
       # dashboard (sync: false); callbacks resolve through the static site
       # /api/* rewrite so OAuth state and handoff cookies remain same-site.

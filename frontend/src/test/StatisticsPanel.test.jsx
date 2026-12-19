@@ -40,6 +40,7 @@ it('shows real own rank and competency dimensions without a peer roster', async 
     </MemoryRouter>,
   )
   expect(await screen.findByText('2 / 3')).toBeInTheDocument()
+  expect(screen.getByText('3/4 points · 4 graded responses')).toBeVisible()
   await userEvent.click(
     screen.getByText('View competency details, progress and score distribution'),
   )

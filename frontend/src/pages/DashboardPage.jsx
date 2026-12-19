@@ -71,15 +71,17 @@ function DashboardHero({
                 </select>
               </label>
             )}
-            <button
-              type="button"
-              onClick={onRefresh}
-              disabled={profileState === 'loading'}
-              className="hero-tag btn-ghost disabled:opacity-50"
-            >
-              <Icon name="reset" className="hero-tag-icon" />
-              <strong>{t('dashboard.refresh')}</strong>
-            </button>
+            {profileState !== 'error' && (
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={profileState === 'loading'}
+                className="hero-tag btn-ghost disabled:opacity-50"
+              >
+                <Icon name="reset" className="hero-tag-icon" />
+                <strong>{t('dashboard.refresh')}</strong>
+              </button>
+            )}
           </div>
         </div>
 
@@ -330,6 +332,7 @@ export default function DashboardPage() {
 
   const concepts = profile?.concepts || []
   const study = guidance?.guidance || []
+  const recent = finalized.slice(0, 3)
   const selectedSession = finalized.find((s) => s.session_id === sessionId)
   const strengths = concepts.filter((c) => c.target_pct != null && !c.below_target)
   const gaps = concepts.filter((c) => c.below_target)
@@ -570,7 +573,7 @@ export default function DashboardPage() {
                   <Icon name="spark" className="h-4 w-4 text-accent" />
                   {t('dashboard.analysisNote')}
                 </p>
-                <div className="flex flex-wrap gap-3">
+                {!recent.some((session) => session.session_id === sessionId) && (
                   <Link
                     to={`/history/${sessionId}`}
                     className="inline-flex items-center gap-2 rounded-lg border border-edge2 px-4 py-2.5 text-sm font-semibold text-ink hover:bg-surface-hover"
@@ -578,7 +581,7 @@ export default function DashboardPage() {
                     {t('dashboard.evidence')}
                     <Icon name="arrowRight" className="h-4 w-4" />
                   </Link>
-                </div>
+                )}
               </div>
             </section>
 
@@ -643,7 +646,7 @@ export default function DashboardPage() {
                   </Link>
                 </CardTitle>
                 <ul className="divide-y divide-edge/70">
-                  {finalized.slice(0, 3).map((session) => (
+                  {recent.map((session) => (
                     <li
                       key={session.session_id}
                       className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm"

@@ -736,18 +736,6 @@ function ExamWorkspace({ sessionId, initialState }) {
             {!q ? (
               <div className="all-served">
                 <EmptyState title={t('exam.allServed')}>{t('exam.allServedBody')}</EmptyState>
-                <button
-                  type="button"
-                  className="submit-button"
-                  onClick={(event) => {
-                    focusDialogTrigger(event)
-                    setConfirmFinish(true)
-                  }}
-                  disabled={finishing}
-                >
-                  {finishing && <ActionSpinner />}
-                  {t('exam.finish')}
-                </button>
               </div>
             ) : (
               <>

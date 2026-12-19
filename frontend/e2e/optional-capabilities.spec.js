@@ -23,7 +23,7 @@ test('learner practice preserves selected difficulty, saved state and score boun
   page,
 }) => {
   test.setTimeout(240000)
-  await register(page, 'difficulty')
+  await register(page, 'difficulty', { pro: true })
   for (const band of ['EASY', 'MEDIUM', 'HARD']) {
     const state = await start(page, 'ai', 5, { difficulties: [band] })
     const expires = state.expires_at
@@ -52,7 +52,7 @@ test('learner practice preserves selected difficulty, saved state and score boun
 })
 
 test('mobile early finish counts every planned unanswered item as zero', async ({ page }) => {
-  await register(page, 'early')
+  await register(page, 'early', { pro: true })
   await page.setViewportSize({ width: 390, height: 844 })
   const state = await start(page, 'ai', 5)
   await page.getByRole('button', { name: vi.exam.finish, exact: true }).click()

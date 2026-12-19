@@ -41,15 +41,16 @@ export function usePaperDraft(sessionId, onSaved) {
     const seq = question.seq_no
     const previous = records.current.get(seq)
     const values = previous ? previous.values : valuesFor(question)
-    const record = {
+    const record = previous ?? {
       seq,
       question,
       values,
-      revision: previous ? previous.revision : (question.draft_revision ?? 0),
-      saved: previous ? previous.saved : JSON.stringify(values),
-      dirty: previous ? previous.dirty : false,
-      persisted: previous ? previous.persisted : question.draft != null,
+      revision: question.draft_revision ?? 0,
+      saved: JSON.stringify(values),
+      dirty: false,
+      persisted: question.draft != null,
     }
+    record.question = question
     records.current.set(seq, record)
     current.current = record
     setDraftState({ ...values })
@@ -62,7 +63,7 @@ export function usePaperDraft(sessionId, onSaved) {
     const record = current.current
     if (!record) return
     record.values = typeof update === 'function' ? update(record.values) : update
-    record.dirty = JSON.stringify(record.values) !== record.saved
+    record.dirty = !!record.pending || JSON.stringify(record.values) !== record.saved
     setDraftState({ ...record.values })
     setSaveStatus(record.dirty ? 'unsaved' : record.persisted ? 'saved' : 'idle')
     setSaveError(null)
@@ -75,10 +76,22 @@ export function usePaperDraft(sessionId, onSaved) {
       if (!record || !record.dirty) return chain.current
       const captured = { ...record.values }
       const serialized = JSON.stringify(captured)
+      // A queued write can overwrite even an edit back to the last saved value.
+      if (record.pending?.serialized === serialized) return chain.current
+      const pending = { serialized }
+      record.pending = pending
       chain.current = chain.current
         .catch(() => {})
         .then(async () => {
-          if (serialized === record.saved) return
+          if (serialized === record.saved) {
+            if (record.pending === pending) {
+              record.pending = null
+              record.dirty = JSON.stringify(record.values) !== serialized
+              if (current.current === record)
+                setSaveStatus(record.dirty ? 'unsaved' : record.persisted ? 'saved' : 'idle')
+            }
+            return
+          }
           if (current.current === record) setSaveStatus('saving')
           try {
             const result = await api.put(`/sessions/${sessionId}/paper/${record.seq}/draft`, {
@@ -87,7 +100,8 @@ export function usePaperDraft(sessionId, onSaved) {
             })
             record.revision = result.data.revision
             record.saved = serialized
-            record.dirty = JSON.stringify(record.values) !== serialized
+            if (record.pending === pending) record.pending = null
+            record.dirty = !!record.pending || JSON.stringify(record.values) !== serialized
             record.persisted = true
             onSavedRef.current?.({
               seq: record.seq,
@@ -100,6 +114,7 @@ export function usePaperDraft(sessionId, onSaved) {
               setSaveConflict(false)
             }
           } catch (error) {
+            if (record.pending === pending) record.pending = null
             if (current.current === record) {
               setSaveStatus('error')
               setSaveError(apiMessage(error, message('paper.draftError')))

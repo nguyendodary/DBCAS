@@ -212,6 +212,8 @@ def add_deviation(db, review_request_id, payload, admin):
     max_points = _dec(base.max_points if payload.criterion_snapshot_id is not None
                       else base.max_score)
     ai_score = _dec(base.score)
+    if payload.reviewed_score > max_points:
+        raise AppError(422, "invalid_review_score", "Score exceeds the maximum")
     ratio = _ratio(ai_score, payload.reviewed_score, max_points)
     if ratio <= THRESHOLD:
         raise AppError(422, "deviation_not_required",
@@ -482,6 +484,8 @@ def approve(db, review_request_id, payload, admin, llm):
 
     changes = {}
     for item in payload.criterion_scores:
+        if (item.attempt_id, item.criterion_snapshot_id) in changes or len(item.reason.strip()) < 10:
+            raise AppError(422, "invalid_review_score", "Provide one justified score per criterion")
         attempt = attempts.get(item.attempt_id)
         if attempt is None:
             raise AppError(404, "attempt_not_found", "Submission not found in this review case")

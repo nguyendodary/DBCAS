@@ -11,8 +11,6 @@ import {
   StatusBadge,
   inputCls,
   focusDialogTrigger,
-  btnPrimary,
-  btnGhost,
 } from '../../components/ui'
 import { AdminPageHeader, FilterBar } from '../../components/admin'
 
@@ -27,10 +25,6 @@ export default function AdminAccountsPage() {
   const [busy, setBusy] = useState(false)
   const [busyAccount, setBusyAccount] = useState(null)
   const [roleTarget, setRoleTarget] = useState(null)
-  const [resetTarget, setResetTarget] = useState(null)
-  const [resetPassword, setResetPassword] = useState('')
-  const [resetBusy, setResetBusy] = useState(false)
-  const [resetError, setResetError] = useState(null)
   const [roleError, setRoleError] = useState('')
   const [roleBusy, setRoleBusy] = useState(false)
   const roleGuard = useRef(false)
@@ -281,20 +275,6 @@ export default function AdminAccountsPage() {
                         <StatusBadge status={a.status} />
                       </td>
                       <td className="px-4 py-2.5 text-right">
-                        {a.account_id !== capability?.account_id &&
-                          (!a.roles?.includes('Administrator') || capability?.can_manage_roles) && (
-                            <button
-                              type="button"
-                              className="mr-3 text-sm font-medium text-cyan-300 underline"
-                              onClick={() => {
-                                setResetTarget(a)
-                                setResetPassword('')
-                                setResetError(null)
-                              }}
-                            >
-                              {t('admin.accounts.resetPassword')}
-                            </button>
-                          )}
                         {a.status === 'active' ? (
                           <button
                             type="button"
@@ -354,62 +334,6 @@ export default function AdminAccountsPage() {
             <Pagination page={currentPage} pageCount={pageCount} onPageChange={setPage} />
           </Card>
         </>
-      )}
-      {resetTarget && (
-        <Card className="space-y-3 p-5">
-          <h2 className="font-semibold">
-            {t('admin.accounts.resetPassword')} · {resetTarget.email}
-          </h2>
-          <p className="text-sm text-sub">{t('admin.accounts.resetPasswordHelp')}</p>
-          <form
-            className="flex flex-wrap items-end gap-3"
-            onSubmit={async (event) => {
-              event.preventDefault()
-              if (resetBusy) return
-              setResetBusy(true)
-              setResetError(null)
-              try {
-                await api.post(`/admin/accounts/${resetTarget.account_id}/reset-password`, {
-                  password: resetPassword,
-                })
-                setResetTarget(null)
-                setResetPassword('')
-              } catch (e) {
-                setResetError(apiMessage(e))
-              } finally {
-                setResetBusy(false)
-              }
-            }}
-          >
-            <label className="block text-sm text-sub">
-              {t('auth.newPassword')}
-              <input
-                type="password"
-                autoComplete="new-password"
-                minLength={8}
-                required
-                className={`${inputCls} mt-2 block`}
-                value={resetPassword}
-                onChange={(e) => setResetPassword(e.target.value)}
-              />
-            </label>
-            <button className={btnPrimary} disabled={resetBusy}>
-              {t('admin.accounts.savePassword')}
-            </button>
-            <button
-              type="button"
-              className={btnGhost}
-              disabled={resetBusy}
-              onClick={() => {
-                setResetTarget(null)
-                setResetPassword('')
-              }}
-            >
-              {t('common.cancel')}
-            </button>
-          </form>
-          {resetError && <ErrorState message={resetError} />}
-        </Card>
       )}
       <ConfirmDialog
         open={Boolean(roleTarget)}

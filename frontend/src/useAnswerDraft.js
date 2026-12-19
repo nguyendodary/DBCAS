@@ -51,7 +51,7 @@ export function useAnswerDraft(sessionId, question) {
     const current = record.current
     if (!current?.q) return
     current.values = typeof update === 'function' ? update(current.values) : update
-    current.dirty = JSON.stringify(current.values) !== current.saved
+    current.dirty = !!current.pending || JSON.stringify(current.values) !== current.saved
     setLocal({ key: current.key, values: current.values })
     setSaveStatus(current.dirty ? 'unsaved' : current.persisted ? 'saved' : 'idle')
     setSaveError(null)
@@ -62,10 +62,22 @@ export function useAnswerDraft(sessionId, question) {
     if (!current?.q || !current.dirty) return chain.current
     const captured = { ...current.values }
     const serialized = JSON.stringify(captured)
+    // A queued write can overwrite even an edit back to the last saved value.
+    if (current.pending?.serialized === serialized) return chain.current
+    const pending = { serialized }
+    current.pending = pending
     chain.current = chain.current
       .catch(() => {})
       .then(async () => {
-        if (serialized === current.saved) return
+        if (serialized === current.saved) {
+          if (current.pending === pending) {
+            current.pending = null
+            current.dirty = JSON.stringify(current.values) !== serialized
+            if (record.current === current)
+              setSaveStatus(current.dirty ? 'unsaved' : current.persisted ? 'saved' : 'idle')
+          }
+          return
+        }
         if (record.current === current) setSaveStatus('saving')
         try {
           const result = await api.put(`/sessions/${sessionId}/draft`, {
@@ -75,7 +87,8 @@ export function useAnswerDraft(sessionId, question) {
           })
           current.revision = result.data.revision
           current.saved = serialized
-          current.dirty = JSON.stringify(current.values) !== serialized
+          if (current.pending === pending) current.pending = null
+          current.dirty = !!current.pending || JSON.stringify(current.values) !== serialized
           current.persisted = true
           if (record.current === current) {
             setSaveStatus(current.dirty ? 'unsaved' : 'saved')
@@ -83,6 +96,7 @@ export function useAnswerDraft(sessionId, question) {
             setSaveConflict(false)
           }
         } catch (error) {
+          if (current.pending === pending) current.pending = null
           if (record.current === current) {
             setSaveStatus('error')
             setSaveError(apiMessage(error, message('exam.draftError')))
