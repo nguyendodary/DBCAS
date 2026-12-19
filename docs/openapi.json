@@ -499,20 +499,6 @@
         "title": "AdminLearnerSessionsResult",
         "type": "object"
       },
-      "AdminPasswordReset": {
-        "additionalProperties": false,
-        "properties": {
-          "password": {
-            "title": "Password",
-            "type": "string"
-          }
-        },
-        "required": [
-          "password"
-        ],
-        "title": "AdminPasswordReset",
-        "type": "object"
-      },
       "AdminPromptView": {
         "description": "Administrator-only metadata plus the retained prompt text (PR 3B-4).",
         "properties": {
@@ -2067,6 +2053,24 @@
           "typed"
         ],
         "title": "CountOptions",
+        "type": "object"
+      },
+      "CreditLimits": {
+        "properties": {
+          "daily": {
+            "title": "Daily",
+            "type": "integer"
+          },
+          "monthly": {
+            "title": "Monthly",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "daily",
+          "monthly"
+        ],
+        "title": "CreditLimits",
         "type": "object"
       },
       "CumulativeAdaptiveItem": {
@@ -5348,6 +5352,45 @@
       },
       "PlanStatus": {
         "properties": {
+          "ai_credits_remaining": {
+            "title": "Ai Credits Remaining",
+            "type": "integer"
+          },
+          "ai_daily_credits": {
+            "title": "Ai Daily Credits",
+            "type": "integer"
+          },
+          "ai_limits": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CreditLimits"
+            },
+            "propertyNames": {
+              "enum": [
+                "free",
+                "pro"
+              ]
+            },
+            "title": "Ai Limits",
+            "type": "object"
+          },
+          "ai_monthly_credits": {
+            "title": "Ai Monthly Credits",
+            "type": "integer"
+          },
+          "ai_monthly_remaining": {
+            "title": "Ai Monthly Remaining",
+            "type": "integer"
+          },
+          "ai_monthly_reset_at": {
+            "format": "date-time",
+            "title": "Ai Monthly Reset At",
+            "type": "string"
+          },
+          "ai_reset_at": {
+            "format": "date-time",
+            "title": "Ai Reset At",
+            "type": "string"
+          },
           "can_renew": {
             "title": "Can Renew",
             "type": "boolean"
@@ -5440,6 +5483,13 @@
           "free_limit",
           "free_used",
           "free_remaining",
+          "ai_daily_credits",
+          "ai_credits_remaining",
+          "ai_reset_at",
+          "ai_monthly_credits",
+          "ai_monthly_remaining",
+          "ai_monthly_reset_at",
+          "ai_limits",
           "history"
         ],
         "title": "PlanStatus",
@@ -7123,10 +7173,11 @@
           "score": {
             "anyOf": [
               {
+                "minimum": 0.0,
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
                 "type": "string"
               }
             ],
@@ -7232,10 +7283,11 @@
           "reviewed_score": {
             "anyOf": [
               {
+                "minimum": 0.0,
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$",
                 "type": "string"
               }
             ],
@@ -7355,6 +7407,46 @@
           "created_at"
         ],
         "title": "ReviewDeviationView",
+        "type": "object"
+      },
+      "ReviewEssayCriterion": {
+        "properties": {
+          "attempt_id": {
+            "title": "Attempt Id",
+            "type": "integer"
+          },
+          "criterion_name": {
+            "title": "Criterion Name",
+            "type": "string"
+          },
+          "criterion_snapshot_id": {
+            "title": "Criterion Snapshot Id",
+            "type": "integer"
+          },
+          "max_points": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Max Points",
+            "type": "string"
+          },
+          "question_number": {
+            "title": "Question Number",
+            "type": "integer"
+          },
+          "score": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Score",
+            "type": "string"
+          }
+        },
+        "required": [
+          "attempt_id",
+          "criterion_snapshot_id",
+          "criterion_name",
+          "question_number",
+          "score",
+          "max_points"
+        ],
+        "title": "ReviewEssayCriterion",
         "type": "object"
       },
       "ReviewQueueItem": {
@@ -7625,6 +7717,14 @@
               "$ref": "#/components/schemas/ReviewDeviationView"
             },
             "title": "Deviations",
+            "type": "array"
+          },
+          "essay_criteria": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ReviewEssayCriterion"
+            },
+            "title": "Essay Criteria",
             "type": "array"
           },
           "learner_email": {
@@ -10638,157 +10738,6 @@
         "summary": "Set Account Status",
         "tags": [
           "admin"
-        ],
-        "x-required-roles": [
-          "Administrator"
-        ],
-        "x-role-manager": false
-      }
-    },
-    "/api/v1/admin/accounts/{account_id}/reset-password": {
-      "post": {
-        "operationId": "reset_account_password_api_v1_admin_accounts__account_id__reset_password_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "account_id",
-            "required": true,
-            "schema": {
-              "title": "Account Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminPasswordReset"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatusResult"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Invalid operation"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Missing, expired or invalid access token"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Insufficient role or ownership"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Resource not found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "State conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Rate limit exceeded"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unexpected failure"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Provider returned an invalid response"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Dependency unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Reset Account Password",
-        "tags": [
-          "practice"
         ],
         "x-required-roles": [
           "Administrator"

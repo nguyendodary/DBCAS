@@ -2,6 +2,36 @@
 
 Priorities and owners live here; the current snapshot is in [STATUS](STATUS.md).
 
+## Account access (2026-12-19)
+
+Keep password recovery separate from role and status management when
+extending the account screen.
+
+## Interface follow-up (2026-12-19)
+
+When changing question translations, check that editing the source without
+updating its translation restores the bank warning in both languages.
+
+When changing analytics filters, compare the daily trend with the formal
+report using a mix of practice and tests. Keep zero scores distinct from
+days without graded results.
+
+Include settings, the last adaptive question and error recovery in the
+desktop and mobile walkthrough when changing shared navigation.
+
+## Learner AI allowance (2026-12-19)
+
+Compare configured rates and usage against the provider invoice before
+commercial use. Compare aggregate spending with both daily and calendar-month caps.
+A 30-day purchase can span two calendar months.
+
+## Essay grading and review (2026-12-19)
+
+Check mobile navigation with long queues and mixed question types.
+Validate short legitimate answers and near-copies in both languages with
+the deployed provider. Reopen a large score change with a second admin
+and compare the published result with the original rubric scores.
+
 ## Published scores after review (2026-12-17)
 
 After rollout, compare a zeroed V2 answer across history, detail, overall

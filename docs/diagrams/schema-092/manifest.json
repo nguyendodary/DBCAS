@@ -598,13 +598,12 @@
     "mailpit",
     "qa-ai"
   ],
-  "openapi_path_count": 111,
-  "openapi_operation_count": 123,
+  "openapi_path_count": 110,
+  "openapi_operation_count": 122,
   "openapi_paths": [
     "/api/v1/admin/accounts",
     "/api/v1/admin/accounts/role-audit",
     "/api/v1/admin/accounts/{account_id}",
-    "/api/v1/admin/accounts/{account_id}/reset-password",
     "/api/v1/admin/accounts/{account_id}/role",
     "/api/v1/admin/analytics/cohort",
     "/api/v1/admin/analytics/statistics",

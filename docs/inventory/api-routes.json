@@ -9,11 +9,11 @@
     "backend/app/routers/auth.py": "edb3a14eeeecb3e6e13eeb5fa8825ad1e2caed8d05fef21ed607b0302477fdc0",
     "backend/app/routers/concepts.py": "fa8bb144987a8a68316aaff4957a55928fb9f80f3102ec3dbe54679da77fad6f",
     "backend/app/routers/oauth.py": "5e9c973b2c4935efd95049615a1962da0d0747cbf18c37bce74e48bf1f75472a",
-    "backend/app/routers/plan.py": "808a6888d0b965d59a81d1be4a907217cbddb2c3ecb9252628483f3bb1324866",
-    "backend/app/routers/practice.py": "d1cec048f4148cec46c8a8ce8a6a9299943dd09b89f928684fdacfe370482930",
+    "backend/app/routers/plan.py": "886800244a27463d0bce131af0e54677604ad56622494be5b08f5b3035c47581",
+    "backend/app/routers/practice.py": "381b5187e28f086ebe0df437039eea29037adcae154342affa5c67d9861b5723",
     "backend/app/routers/sessions.py": "9175453200d47d3fb14edea28ab3061b2f8642d8df8832d1a27c43575537af4f"
   },
-  "count": 120,
+  "count": 119,
   "routes": [
     {
       "method": "GET",
@@ -58,17 +58,6 @@
         "AdminOnly"
       ],
       "response_model": "AccountSummary"
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/admin/accounts/{account_id}/reset-password",
-      "router": "practice.py",
-      "handler": "reset_account_password",
-      "line": 159,
-      "guards": [
-        "AdminOnly"
-      ],
-      "response_model": "StatusResult"
     },
     {
       "method": "PATCH",
@@ -394,7 +383,7 @@
       "path": "/api/v1/admin/grading-reviews/{session_id}/run-sql",
       "router": "practice.py",
       "handler": "verify_sql",
-      "line": 181,
+      "line": 148,
       "guards": [
         "AdminOnly"
       ],
@@ -977,7 +966,7 @@
       "path": "/api/v1/plan",
       "router": "plan.py",
       "handler": "current_plan",
-      "line": 58,
+      "line": 70,
       "guards": [
         "LearnerOnly"
       ],

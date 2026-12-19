@@ -6,7 +6,7 @@ Use synthetic data only.
 
 ## Build, test, E2E and demo seed
 
-Prepare Python 3.13 and the backend virtual environment as in [README](../../README.md).
+Prepare Python 3.13 and the backend virtual environment as in [local development](../local-development.md).
 
 ```bash
 python backend/manage.py lint

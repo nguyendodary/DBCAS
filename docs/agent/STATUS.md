@@ -1,6 +1,33 @@
 ﻿# Status snapshot
 
-Date: 2026-12-17. Overwrite this snapshot when state changes; do not treat it as CI evidence.
+Date: 2026-12-19. Overwrite this snapshot when state changes; do not treat it as CI evidence.
+
+Question bank rows flag only missing or outdated translations. The editor
+retains the original language and translation controls.
+
+The admin trend includes published practice and tests. It shows a bar for
+one graded day and a line for multiple days. Formal reports show earned
+and possible points and the graded response count alongside the percentage.
+
+Account administrators cannot reset another user’s password. Recovery uses
+the account owner’s email link.
+
+With plans enabled, Free learners receive 10 daily and 100 monthly AI credits.
+Pro limits are 100 daily and 3,000 monthly. Usage survives plan changes. The provider reserves before each HTTP attempt, and the server
+checks Pro access before starting AI generation. Payments remain simulated.
+
+Public entry points, learner navigation, exam completion and review errors
+now use a single control for each action in the same context. The learner
+account menu contains Settings. On that page preferences appear in the body.
+
+The admin review screen separates submissions and review requests. Compact
+question rows keep the original question numbers, with manual grading
+and result publication available from the selected submission.
+
+Essay grading checks for prompt repetition before awarding credit. The rule
+fallback no longer gives a minimum score for a nonempty answer. The admin
+review queue supports per-criterion changes, including deviation registration.
+See [local development](../local-development.md) for setup and test commands.
 
 The review fix reads the currently published score version for history,
 evidence, competency, evaluations and reporting. Review detail also exposes
