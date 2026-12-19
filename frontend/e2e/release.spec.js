@@ -611,10 +611,12 @@ test('admin completes provisioning, curriculum, human AI review, activation and 
       response.url().includes('/api/v1/admin/questions/') && response.request().method() === 'PUT',
   )
   await page.getByRole('button', { name: 'Save changes', exact: true }).click()
-  expect((await savedQuestion).status()).toBe(200)
+  const saved = await savedQuestion
+  expect(saved.status()).toBe(200)
+  expect((await saved.json()).localized_prompts.vi).toBe('Chọn câu lệnh SELECT.')
   await expect(page.getByRole('button', { name: 'Save changes', exact: true })).toHaveCount(0)
   await expect(page.locator('li').filter({ hasText: prompt })).toHaveCount(1)
-  await expect(questionRow).toContainText('Reviewed: VI')
+  await expect(questionRow).not.toContainText(/Reviewed: VI|Original: English|Missing translation/)
   await expect(questionRow).toContainText('Pending')
   await questionRow.getByRole('button', { name: 'Confirm', exact: true }).click()
   await expect(questionRow.getByRole('button', { name: 'Confirm', exact: true })).toHaveCount(0)

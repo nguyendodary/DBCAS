@@ -79,7 +79,7 @@ test('easy and hard learner practice completions stay out of cumulative evidence
   page,
 }) => {
   test.setTimeout(180000)
-  await register(page, 'difficulty')
+  await register(page, 'difficulty', { pro: true })
   for (const band of ['EASY', 'HARD']) {
     const state = await start(page, 'ai', 3, { difficulties: [band] })
     expect(state.current_question.difficulty_level).toBeGreaterThanOrEqual(band === 'EASY' ? 1 : 4)
@@ -190,7 +190,8 @@ test('human verification: waiting, retry, unauthorized access, adjusted review a
     expect(await form.evaluate((element) => element.checkValidity())).toBe(false)
     await form.getByLabel('Lý do điều chỉnh').fill('Đối chiếu theo rubric và kết quả sandbox.')
     await form.getByRole('button', { name: 'Lưu điểm điều chỉnh' }).click()
-    await expect(admin.getByRole('heading', { name: 'Lịch sử điều chỉnh điểm' })).toBeVisible()
+    await admin.getByText('Lịch sử điều chỉnh điểm (1)', { exact: true }).click()
+    await expect(admin.getByText('Đối chiếu theo rubric và kết quả sandbox.')).toBeVisible()
     await expect(approvalButton(admin)).toBeEnabled({
       timeout: 45000,
     })

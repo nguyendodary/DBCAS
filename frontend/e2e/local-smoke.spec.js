@@ -178,6 +178,15 @@ test('local Admin and Learner complete grading, publication and competency with 
       timeout: 45000,
     })
     await admin.getByText(text.local.autoMcq, { exact: true }).click()
+    const questions = admin.locator('details').filter({
+      has: admin.locator(':scope > summary').getByText(/^Câu [0-9]+$/),
+    })
+    await expect(questions).toHaveCount(13)
+    for (const question of await questions.all()) {
+      if (!(await question.evaluate((element) => element.open))) {
+        await question.locator(':scope > summary').click()
+      }
+    }
     const editButtons = admin.getByRole('button', {
       name: text.ui.grading.editScore,
       exact: true,
