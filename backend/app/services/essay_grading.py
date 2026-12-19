@@ -20,6 +20,7 @@ from typing import Optional
 
 from ..errors import AppError
 from ..models import Question, Rubric
+from .essay_evidence import feedback, repeats_question
 from .llm import ChatMessage, LLMError, LLMService, sanitize_learner_text
 from .rubric_validation import KNOWN_LEVELS, rubric_problems
 from .llm.validation import validate_json_schema
@@ -56,7 +57,8 @@ ESSAY_GRADE_SCHEMA = {
 }
 
 _SYSTEM_PROMPT = (
-    "You are a strict-but-fair database course grader. Grade ONLY against the "
+    "You are a strict-but-fair database course grader. Give zero for restating the question "
+    "without an answer. Grade only independent evidence against the "
     "supplied rubric. Do not reward verbosity, do not assume facts the "
     "student did not state, and do not award a rubric level unless its "
     "required criteria are met. Cite short verbatim evidence from the "
@@ -129,6 +131,7 @@ def grade_essay(
     llm: LLMService,
     *,
     identifiers=(),
+    snapshot=None,
     locale="en",
 ) -> dict:
     """Call the provider, validate the result, return score + evidence.
@@ -139,6 +142,18 @@ def grade_essay(
     problems = rubric_problems(rubrics, question.points)
     if problems:
         raise AppError(422, "invalid_rubric", "This essay has an invalid four-level rubric", details=[{"problem": p} for p in problems])
+    if repeats_question(question.prompt, essay_text, snapshot):
+        level = min(rubrics, key=lambda r: r.min_score)
+        return {
+            "score": Decimal(0), "points_possible": question.points, "is_correct": False,
+            "grading_detail": {
+                "grader": "prompt_only", "question_type": "essay", "rubric_level": level.level_name,
+                "level_band": [str(level.min_score), str(level.max_score)],
+                "matched_criteria": [], "missing_concepts": [], "evidence": [],
+                "explanation": feedback(locale), "feedback": feedback(locale),
+                "points_possible": str(question.points), "points_earned": "0",
+            },
+        }
     essay_text = sanitize_learner_text(essay_text, identifiers=identifiers)
     language_instruction = (
         "\n\nWrite the explanation, feedback, matched criteria and missing concepts in natural Vietnamese. "

@@ -6,6 +6,7 @@ import time
 from copy import deepcopy
 from decimal import Decimal, ROUND_HALF_UP
 
+from .essay_evidence import feedback, repeats_prompt, rule_score
 from .llm.provider import ChatMessage
 from .llm.sanitize import sanitize_learner_text
 from .prompt_builder import Evaluation, build_prompt
@@ -68,14 +69,9 @@ def validate_evaluation(value, data, concept_context=()):
 
 
 def essay_proposal(item):
-    answer = str(item.get("answer") or "").lower().strip()
-    reference = str(item.get("reference_answer") or "").lower().strip()
-    if not answer:
-        return 0.0
-    words = set(re.findall(r"\w{3,}", reference))
-    coverage = len(words.intersection(re.findall(r"\w{3,}", answer))) / max(1, len(words))
-    ratio = 1 if reference and answer == reference else min(.8, .2 + .6 * coverage)
-    return float((Decimal(str(item["points"])) * Decimal(str(ratio))).quantize(Decimal(".01"), rounding=ROUND_HALF_UP))
+    if "rule_score" in item:
+        return item["rule_score"]
+    return rule_score(item.get("prompt"), item.get("answer"), item.get("reference_answer"), item["points"])
 
 
 # Rule-based feedback follows the session language (User Story LN-11). Vietnamese
@@ -197,15 +193,15 @@ def prompt_view(data):
     active_locale = feedback_locale(view.get("locale"))
     if active_locale == "en":
         note = (
-            f"This assessment has {total_questions} questions total ({auto_graded_count} auto-graded + "
+            f"This assessment has {total_questions} questions total ({graded_count} already scored + "
             f"{len(pending)} essay question(s) with score=null). score, history and dimensions currently "
-            f"reflect only the {auto_graded_count} auto-graded questions. essay_score_proposal is recorded "
+            f"reflect only the {graded_count} scored questions. essay_score_proposal is recorded "
             f"as the essay score: always state {total_questions} total questions and add essay_score_proposal "
             "to earned and the essay points to possible."
         )
     else:
         note = (
-            f"Bài đánh giá có tổng cộng {total_questions} câu ({auto_graded_count} câu tự chấm + "
+            f"Bài đánh giá có tổng cộng {total_questions} câu ({graded_count} câu đã chấm + "
             f"{len(pending)} câu tự luận có score=null). score, history và dimensions chưa gồm câu tự luận "
             "có score=null. essay_score_proposal được ghi nhận làm điểm của câu đó: khi nêu quy mô bài hãy "
             f"nêu đủ {total_questions} câu và cộng essay_score_proposal vào earned, points của câu đó vào possible."
@@ -246,7 +242,7 @@ def rule_evaluation(data, concept_context=(), locale="vi"):
         essay = item["type"] == "essay"
         comments.append(dict(attempt_id=item["attempt_id"], question_id=item["question_id"],
             comment=(text["full"] if full else text["not_full"]) + (text["essay_note"] if essay else ""),
-            essay_score_proposal=essay_proposal(item) if essay else None))
+            essay_score_proposal=score if essay else None))
     count = data.get("attempt_count", 1)
     trend = None
     history = data.get("history", [])
@@ -303,7 +299,19 @@ def _normalize_question_labels(evaluation, locale):
 
 def evaluate(data, llm=None, *, settings=None, force_fallback=False, concept_context=(), locale="vi"):
     data = sanitize_data(data)  # prompt data, prompt hash and wire content stay identical
-    prompt = build_prompt(prompt_view(data), concept_context=concept_context, locale=locale)
+    blocked = set()
+    for item in data.get("items", []):
+        if item["type"] == "essay" and (item.get("score") is None or item.get("prompt_only")):
+            duplicate = item.get("prompt_only")
+            if duplicate is None:
+                duplicate = repeats_prompt(item.get("prompt"), item.get("answer"))
+            if duplicate:
+                blocked.add(item["attempt_id"])
+                item["score"] = "0"
+    provider_data = deepcopy(data)
+    for item in provider_data.get("items", []):
+        item.pop("rule_score", None)
+    prompt = build_prompt(prompt_view(provider_data), concept_context=concept_context, locale=locale)
     started = time.monotonic()
     fallback, status, reason = True, "rules", "not_configured"
     try:
@@ -333,6 +341,9 @@ def evaluate(data, llm=None, *, settings=None, force_fallback=False, concept_con
             result = rule_evaluation(data, concept_context, locale)
     except Exception as exc:
         result, status, reason = rule_evaluation(data, concept_context, locale), "provider_or_validation_failed", failure_reason(exc)
+    for comment in result["question_comments"]:
+        if comment["attempt_id"] in blocked:
+            comment.update(essay_score_proposal=0.0, comment=feedback(feedback_locale(locale)))
     LOG.info("ai_call role=evaluator hash=%s duration_ms=%d status=%s fallback=%s reason=%s",
              prompt.prompt_hash, (time.monotonic() - started) * 1000, status, fallback, reason or "-")
     return {"evaluation": result, "prompt_hash": prompt.prompt_hash,
