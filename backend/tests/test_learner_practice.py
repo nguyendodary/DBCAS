@@ -817,15 +817,16 @@ def test_generated_sql_checks_both_fixtures_and_stores_reproducible_snapshots(db
     ]["origin"] == "bank"
 
 
-def test_admin_reset_revokes_old_credentials_and_enforces_role_boundary(client, db_session):
+def test_admin_cannot_reset_another_accounts_password(client, db_session):
     admin, learner, _ = fixture(db_session)
     old = headers(learner)
+    original_hash = learner.password_hash
     path = f"/api/v1/admin/accounts/{learner.account_id}/reset-password"
-    assert client.post(path, headers=old, json={"password": "NewPassword123!"}).status_code == 403
-    assert client.post(path, headers=headers(admin), json={"password": "short"}).status_code == 422
-    assert client.post(path, headers=headers(admin), json={"password": "NewPassword123!"}).status_code == 200
-    assert client.get('/api/v1/sessions', headers=old).status_code == 401
-    assert client.post('/api/v1/auth/login', json={"email": learner.email, "password": "NewPassword123!"}).status_code == 200
+    response = client.post(path, headers=headers(admin), json={"password": "NewPassword123!"})
+    assert response.status_code == 404
+    db_session.refresh(learner)
+    assert learner.password_hash == original_hash
+    assert client.get('/api/v1/sessions', headers=old).status_code == 200
 
 
 def test_generated_attempt_questions_do_not_clutter_the_admin_bank(client, db_session):
