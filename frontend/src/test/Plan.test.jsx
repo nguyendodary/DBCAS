@@ -90,6 +90,33 @@ beforeEach(() => {
 })
 
 describe('Free/Pro plans', () => {
+  it('shows server credit limits and the bank alternative when exhausted', async () => {
+    api.get.mockResolvedValue({
+      data: pro(12, { ai_daily_credits: 80, ai_credits_remaining: 0, ai_reset_at: iso(1) }),
+    })
+    inRouter(<PlanNotice />)
+    expect(await screen.findByText('0/80 AI credits left today.')).toBeVisible()
+    expect(screen.getByText(/No AI credits left today/)).toBeVisible()
+    expect(screen.getByText(/Resets at midnight in Vietnam/)).toBeVisible()
+  })
+
+  it('shows monthly exhaustion and separate caps for both plans', async () => {
+    api.get.mockResolvedValue({
+      data: free({
+        ai_limits: { free: { daily: 10, monthly: 100 }, pro: { daily: 90, monthly: 2500 } },
+        ai_daily_credits: 10,
+        ai_credits_remaining: 0,
+        ai_monthly_credits: 100,
+        ai_monthly_remaining: 0,
+      }),
+    })
+    inRouter(<UpgradePage />)
+    expect(await screen.findByText('10 AI credits per day, up to 100 per month.')).toBeVisible()
+    expect(screen.getByText('90 AI credits per day, up to 2500 per month.')).toBeVisible()
+    expect(screen.getByText('0/100 AI credits left this month.')).toBeVisible()
+    expect(screen.getByText(/No AI credits left this month/)).toBeVisible()
+  })
+
   it('hides every plan control and keeps Mode 2 open when the server has plans off', async () => {
     api.get.mockRejectedValue(unavailable)
     inRouter(

@@ -91,6 +91,7 @@ export default function AdminPage() {
 
   if (error) return <ErrorState message={error} onRetry={() => setRetry((r) => r + 1)} />
   if (!cohort || !learners) return <Loading label={t('admin.analytics.loading')} />
+  const trend = (cohort.trend ?? []).filter((point) => point.mean_result_pct != null)
 
   return (
     <div className="space-y-6">
@@ -124,14 +125,20 @@ export default function AdminPage() {
       <Card className="min-w-0 p-4">
         <h2 className="text-sm font-semibold text-ink">{t('admin.analytics.trend')}</h2>
         <p className="mt-1 text-xs text-mute">{t('admin.analytics.trendHelp')}</p>
-        {cohort.trend?.length ? (
+        {trend.length ? (
           <>
             <div className="relative mt-4 h-64 min-w-0">
-              <ResultTrend points={cohort.trend} />
+              <ResultTrend points={trend.length === 1 ? trend : cohort.trend} />
             </div>
             <p className="mt-2 text-xs text-sub">
-              {cohort.trend
-                .map((point) => `${dateOnly(point.date)}: ${percent(point.mean_result_pct)}`)
+              {trend
+                .map((point) =>
+                  t('admin.analytics.dailyResult', {
+                    day: dateOnly(point.date),
+                    score: percent(point.mean_result_pct),
+                    sessions: number(point.graded_sessions),
+                  }),
+                )
                 .join(' · ')}
             </p>
           </>

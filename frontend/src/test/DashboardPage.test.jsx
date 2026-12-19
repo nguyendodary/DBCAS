@@ -182,6 +182,7 @@ describe('DashboardPage', () => {
     )
     expect(api.get.mock.calls.filter(([url]) => url.endsWith('/guidance'))).toHaveLength(1)
     expect(await screen.findByText('Review SELECT filtering.')).toBeVisible()
+    expect(document.querySelectorAll('a[href="/history/2"]')).toHaveLength(1)
   })
 
   it('labels the attempt total from the profile summary, not the loaded history slice', async () => {

@@ -975,3 +975,43 @@ it('filters the grading queue, shows MCQ-only items directly, and toggles practi
   await userEvent.click(screen.getByRole('button', { name: t('ui.grading.cancelEdit') }))
   expect(screen.queryByLabelText('Approved score')).not.toBeInTheDocument()
 })
+
+it('keeps original question numbers in the compact view and preserves the queue search', async () => {
+  const sql = pending.items[0]
+  const detail = {
+    ...pending,
+    items: [
+      { ...sql, attempt_id: 20, question_type: 'mcq', prompt: 'First question' },
+      sql,
+      {
+        ...sql,
+        attempt_id: 22,
+        question_type: 'essay',
+        prompt: 'Third question',
+        essay_answer: 'An explanation',
+        sql_answer: null,
+      },
+    ],
+  }
+  api.get.mockImplementation((path) =>
+    Promise.resolve({ data: path === '/admin/grading-reviews' ? [detail] : detail }),
+  )
+  render(
+    <MemoryRouter>
+      <AdminGradingPage />
+    </MemoryRouter>,
+  )
+  const search = await screen.findByRole('searchbox')
+  await userEvent.type(search, 'Test learner')
+  await userEvent.click(screen.getByRole('button', { name: /Test learner.*Database rules/ }))
+  const second = await screen.findByText(t('ui.grading.questionN', { n: 2 }))
+  expect(second.closest('details')).toHaveAttribute('open')
+  const third = screen.getByText(t('ui.grading.questionN', { n: 3 }))
+  expect(third.closest('details')).not.toHaveAttribute('open')
+  await userEvent.click(third)
+  expect(third.closest('details')).toHaveAttribute('open')
+  expect(screen.getByText('Third question')).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: t('ui.grading.backToList') }))
+  expect(search).toHaveValue('Test learner')
+  expect(screen.queryByText('Third question')).not.toBeInTheDocument()
+})

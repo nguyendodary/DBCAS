@@ -112,9 +112,11 @@ export default function CumulativePage() {
           {learnerId && (
             <h1 className="text-2xl font-bold text-ink">{t('supervisor.cumulative')}</h1>
           )}
-          <button className={btnGhost} onClick={refresh}>
-            {t('dashboard.refresh')}
-          </button>
+          {!error && (
+            <button className={btnGhost} onClick={refresh}>
+              {t('dashboard.refresh')}
+            </button>
+          )}
         </div>
         {learnerId && <p className="text-sm text-sub">{t('supervisor.cumulativeHelp')}</p>}
         {error ? (

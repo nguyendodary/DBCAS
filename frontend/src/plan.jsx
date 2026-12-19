@@ -28,7 +28,7 @@ function subscribe(listener) {
 
 async function request(accountId, method, path, body) {
   const { data } = method === 'get' ? await api.get(path) : await api.post(path, body)
-  if (store.accountId === accountId) setStore({ status: 'ready', data })
+  if (store.accountId === accountId) setStore({ status: 'ready', data, fetchedAt: Date.now() })
   return data
 }
 
@@ -188,7 +188,74 @@ export function PlanBadge({ plan }) {
   )
 }
 
+export function planCredits(data, plan) {
+  const limits = data?.ai_limits?.[plan]
+  return {
+    credits: limits?.daily ?? (plan === 'pro' ? 100 : 10),
+    monthly: limits?.monthly ?? (plan === 'pro' ? 3000 : 100),
+  }
+}
+
+function CreditBalance({ data }) {
+  const { account } = useAuth()
+  const accountId = account?.account_id
+  const reset = data.ai_reset_at
+  useEffect(() => {
+    if (!accountId || !reset) return
+    const refresh = () => {
+      if (store.accountId === accountId) loadPlan(accountId)
+    }
+    const remaining = Date.parse(reset) - Date.now()
+    // Reopening a plan panel after an assessment can reuse a stale store.
+    if (Date.now() - store.fetchedAt > 5000) refresh()
+    const timer = remaining > 0 ? setTimeout(refresh, remaining + 1000) : undefined
+    window.addEventListener('focus', refresh)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [accountId, reset])
+  if (data.ai_credits_remaining == null) return null
+  const help =
+    data.ai_monthly_remaining === 0
+      ? 'ui.plan.monthExhausted'
+      : data.ai_credits_remaining === 0
+        ? 'ui.plan.exhausted'
+        : 'ui.plan.creditHelp'
+  return (
+    <span className="mt-1 block text-sm text-sub">
+      <strong className="font-semibold text-ink">
+        {t('ui.plan.balance', {
+          remaining: data.ai_credits_remaining,
+          credits: data.ai_daily_credits,
+        })}
+      </strong>{' '}
+      {data.ai_monthly_remaining != null && (
+        <span className="block">
+          {t('ui.plan.monthBalance', {
+            remaining: data.ai_monthly_remaining,
+            credits: data.ai_monthly_credits,
+          })}
+        </span>
+      )}
+      {t('ui.plan.reset')}
+      <span className="block text-xs leading-relaxed">{t(help)}</span>
+    </span>
+  )
+}
+
 export function PlanStatusLine({ data }) {
+  useLocale()
+  if (!data) return null
+  return (
+    <>
+      <PlanDescription data={data} />
+      <CreditBalance data={data} />
+    </>
+  )
+}
+
+function PlanDescription({ data }) {
   useLocale()
   if (!data) return null
   if (data.plan === 'pro')
@@ -334,10 +401,10 @@ export function UpgradeDialog({ open, onClose, renewal = false }) {
             <p className="text-lg font-bold tabular-nums text-ink">{price}</p>
           </div>
           <ul className="space-y-1.5 text-sm text-sub">
-            {['proFeatureMode2', 'proFeatureUnlimited', 'proFeatureSame'].map((key) => (
+            {['proFeatureMode2', 'aiAllowance', 'proFeatureSame'].map((key) => (
               <li key={key} className="flex items-start gap-2">
                 <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
-                {t(`ui.plan.${key}`)}
+                {t(`ui.plan.${key}`, planCredits(data, 'pro'))}
               </li>
             ))}
           </ul>
@@ -437,7 +504,16 @@ export function PlanNotice() {
     >
       <span className="flex items-center gap-2 text-sub">
         <PlanBadge plan={plan} />
-        {plan === 'pro' ? t('ui.plan.proUnlocked') : <PlanStatusLine data={data} />}
+        <span>
+          {plan === 'pro' ? (
+            <>
+              {t('ui.plan.proUnlocked')}
+              <CreditBalance data={data} />
+            </>
+          ) : (
+            <PlanStatusLine data={data} />
+          )}
+        </span>
       </span>
       {plan === 'free' && (
         <button

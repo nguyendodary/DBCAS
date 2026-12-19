@@ -17,11 +17,17 @@ import {
 import { Loading } from '../components/States'
 import heroPoster from '../assets/brand/nen1.jpg'
 import heroVideo from '../assets/brand/video1.mp4'
-import { PlanBadge, PlanStatusLine, UpgradeDialog, formatVnd, usePlan } from '../plan'
+import { PlanBadge, PlanStatusLine, UpgradeDialog, formatVnd, planCredits, usePlan } from '../plan'
 
 const PLAN_FEATURES = {
-  free: ['freeFeatureMode1', 'freeFeatureMonthly', 'freeFeatureResults', 'freeFeatureSql'],
-  pro: ['proFeatureMode2', 'proFeatureUnlimited', 'proFeatureSame', 'proFeatureResults'],
+  free: [
+    'freeFeatureMode1',
+    'freeFeatureMonthly',
+    'aiAllowance',
+    'freeFeatureResults',
+    'freeFeatureSql',
+  ],
+  pro: ['proFeatureMode2', 'aiAllowance', 'proFeatureSame', 'proFeatureResults'],
 }
 
 function PlanCard({ id, data, onUpgrade, onRenew, onDowngrade }) {
@@ -80,7 +86,12 @@ function PlanCard({ id, data, onUpgrade, onRenew, onDowngrade }) {
         {PLAN_FEATURES[id].map((key) => (
           <li key={key} className="flex items-start gap-2.5">
             <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
-            <span>{t(`ui.plan.${key}`, { limit: data.free_limit })}</span>
+            <span>
+              {t(`ui.plan.${key}`, {
+                limit: data.free_limit,
+                ...planCredits(data, id),
+              })}
+            </span>
           </li>
         ))}
       </ul>

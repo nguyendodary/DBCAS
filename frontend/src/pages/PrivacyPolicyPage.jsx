@@ -15,7 +15,7 @@ export default function PrivacyPolicyPage() {
     <div className="min-h-screen bg-abyss text-ink">
       <header className="border-b border-edge bg-panel/70 backdrop-blur">
         <div className="mx-auto flex w-full max-w-[960px] flex-wrap items-center justify-between gap-4 px-5 py-4">
-          <BrandLogo />
+          <BrandLogo to={null} />
           <div className="flex flex-wrap items-center gap-2.5">
             <LanguageSelector />
             <ThemeSelector />

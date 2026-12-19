@@ -118,7 +118,7 @@ it('recovers from an offline request with a bounded explicit retry', async () =>
   renderEvaluation()
   await screen.findByRole('alert')
   expect(screen.queryByText('secret internal error')).not.toBeInTheDocument()
-  await userEvent.click(screen.getAllByRole('button', { name: /Retry/i }).at(-1))
+  await userEvent.click(screen.getByRole('button', { name: /Retry/i }))
   expect(await screen.findByText('Câu trả lời đúng.')).toBeInTheDocument()
   expect(api.post).toHaveBeenCalledWith('/evaluations/attempts/7/retry', null, { timeout: 15000 })
 })

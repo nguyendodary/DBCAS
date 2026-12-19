@@ -13,12 +13,7 @@ const COST_TEXT = {
   monthLabel: { vi: 'Tháng báo cáo', en: 'Reporting month' },
   overview: { vi: 'Tổng quan', en: 'Overview' },
   accounts: { vi: 'Tổng tài khoản', en: 'Total accounts' },
-  accountsHint: { vi: 'Từ API tài khoản Admin', en: 'From the Admin accounts API' },
   proAccounts: { vi: 'Tài khoản gói Pro', en: 'Pro accounts' },
-  proHint: {
-    vi: 'Chỉ đếm khi API có thông tin gói',
-    en: 'Counted only if the API provides plan details',
-  },
   freeAccounts: { vi: 'Tài khoản gói Free', en: 'Free accounts' },
   reportError: {
     vi: 'Không tải được báo cáo thu chi.',
@@ -253,14 +248,13 @@ export default function AdminCostsPage() {
 
       <section className="grid gap-4 sm:grid-cols-3" aria-label={tx('overview')}>
         {[
-          [tx('accounts'), loading || error ? '—' : accounts.length, tx('accountsHint')],
-          [tx('proAccounts'), loading || error ? '—' : summary.pro, tx('proHint')],
-          [tx('freeAccounts'), loading || error ? '—' : summary.free, tx('proHint')],
-        ].map(([label, value, hint]) => (
+          [tx('accounts'), loading || error ? '—' : accounts.length],
+          [tx('proAccounts'), loading || error ? '—' : summary.pro],
+          [tx('freeAccounts'), loading || error ? '—' : summary.free],
+        ].map(([label, value]) => (
           <div className={panel} key={label}>
             <p className="text-sm text-sub">{label}</p>
             <p className="mt-2 text-3xl font-bold text-cyan-300">{value}</p>
-            <p className="mt-2 text-xs text-mute">{hint}</p>
           </div>
         ))}
       </section>
