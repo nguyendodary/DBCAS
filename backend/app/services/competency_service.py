@@ -333,7 +333,7 @@ def _explain_gap(
                 ChatMessage("system", _GAP_SYSTEM_PROMPT),
                 ChatMessage("user", user_prompt),
             ],
-            json_schema=GAP_EXPLAIN_SCHEMA,
+            json_schema=GAP_EXPLAIN_SCHEMA, max_tokens=1024,
             validator=validate_explanation,
             context_version="gap-explanation-v2" if locale == "en" else f"gap-explanation-v2-{locale}",
         )
@@ -445,6 +445,8 @@ def session_gap_report(
     by_attempt = {a.attempt_id: a for a in evidence}
 
     if llm is not None:
+        from .llm.service import for_learner
+        llm = for_learner(llm, session.learner_id)
         changed = False
         for gap in gaps:
             if gap.llm_explanation is None:

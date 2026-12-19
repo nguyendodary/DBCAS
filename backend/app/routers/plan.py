@@ -38,6 +38,11 @@ class PlanPayment(BaseModel):
     pro_until: Optional[datetime] = None
 
 
+class CreditLimits(BaseModel):
+    daily: int
+    monthly: int
+
+
 class PlanStatus(BaseModel):
     plan: Literal["free", "pro"]
     pro_until: Optional[datetime] = None
@@ -50,6 +55,13 @@ class PlanStatus(BaseModel):
     free_limit: int
     free_used: int
     free_remaining: int
+    ai_daily_credits: int
+    ai_credits_remaining: int
+    ai_reset_at: datetime
+    ai_monthly_credits: int
+    ai_monthly_remaining: int
+    ai_monthly_reset_at: datetime
+    ai_limits: dict[Literal["free", "pro"], CreditLimits]
     history: list[PlanPayment]
     receipt: Optional[PlanPayment] = None
 

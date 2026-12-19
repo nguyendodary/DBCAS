@@ -16,6 +16,9 @@ from ..models import (
     AiStageAttempt,
     AiStageRun,
     AssessmentSession,
+    Attempt,
+    AttemptRubricCriterion,
+    SessionResultCriterionScore,
     ReviewRequest,
     SessionResultPublication,
     SessionResultVersion,
@@ -178,6 +181,17 @@ def detail(db, review_request_id):
     )
     from ..models import QuestionReport, ReviewDeviation, ReviewDeviationConfirmation
     from .review_regrade import _deviation_view, _question_report_view
+    score = SessionResultCriterionScore
+    criterion = AttemptRubricCriterion
+    item["essay_criteria"] = db.execute(
+        select(score.attempt_id, score.criterion_snapshot_id, criterion.criterion_name,
+               Attempt.seq_no.label("question_number"), score.score, score.max_points)
+        .select_from(score)
+        .join(criterion, criterion.criterion_snapshot_id == score.criterion_snapshot_id)
+        .join(Attempt, Attempt.attempt_id == score.attempt_id)
+        .where(score.result_version_id == case.base_result_version_id)
+        .order_by(Attempt.seq_no, criterion.sort_order, score.criterion_snapshot_id)
+    ).mappings().all()
     item["question_reports"] = [
         _question_report_view(row) for row in db.scalars(
             select(QuestionReport)

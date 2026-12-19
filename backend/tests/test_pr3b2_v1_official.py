@@ -473,3 +473,19 @@ def test_ai_official_results_stay_out_of_the_manual_queue(client, db_session):
     assert published.json()["error"]["code"] == "official_result_automatic"
     _settle(db_session)
     assert db_session.get(AssessmentSession, sid).release_status == "published"
+
+
+def test_repeated_prompt_is_zero_in_official_result_and_final_feedback(client, db_session, monkeypatch):
+    import test_pr3b2_v1_official as paper
+
+    def with_essay(concepts):
+        return {**_fixed_payload(concepts), "question_count": 1,
+                "question_mix": {"mcq": 0, "sql": 0, "essay": 1}, "difficulties": ["MEDIUM"]}
+
+    monkeypatch.setattr(paper, "_answer", lambda snapshot, **kwargs: {"essay_answer": snapshot["prompt"] + "!"})
+    _, sid, _ = _finalize_fixed(client, db_session, payload=with_essay)
+    assert _version(db_session, sid).total_score == 0
+    record = db_session.scalar(select(EvaluationRecord).where(EvaluationRecord.session_id == sid))
+    comment = record.payload["evaluation"]["question_comments"][0]
+    assert comment["essay_score_proposal"] == 0
+    assert "independent" in comment["comment"] or "nội dung trả lời riêng" in comment["comment"]

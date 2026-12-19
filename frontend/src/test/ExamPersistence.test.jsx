@@ -231,4 +231,5 @@ it('shows pending grading without a fabricated score', async () => {
     await screen.findByText('Answer saved. Grading is pending and will retry automatically.'),
   ).toBeInTheDocument()
   expect(screen.queryByText(/scored null/)).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Finish assessment' })).toBeEnabled()
 })

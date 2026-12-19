@@ -67,6 +67,7 @@ class StructuredRequest:
     seed: Optional[int] = None
     json_schema: Optional[dict] = None  # response_format json_schema, if set
     max_tokens: Optional[int] = None
+    account_id: Optional[int] = None  # Internal accounting only, never sent to the provider.
 
 
 # Optional request fields that a compatible provider may reject with 400/422.
@@ -209,14 +210,17 @@ class ChatCompletionsProvider:
         blanket_dropped = False
         while True:
             attempt += 1
+            observer = self._on_attempt
+            if hasattr(observer, "prepare"):
+                observer = observer.prepare(request, body)
             try:
                 with httpx.Client(
                     timeout=self._timeout, transport=self._transport
                 ) as client:
                     resp = client.post(url, json=body, headers=headers)
             except httpx.TimeoutException:
-                if self._on_attempt:
-                    self._on_attempt(request, "network_error", None, None)
+                if observer:
+                    observer(request, "network_error", None, None)
                 if attempt <= self._max_retries:
                     self._sleep(self._backoff * attempt)
                     continue
@@ -225,8 +229,8 @@ class ChatCompletionsProvider:
                     "The AI grading service timed out",
                 ) from None
             except httpx.HTTPError:
-                if self._on_attempt:
-                    self._on_attempt(request, "network_error", None, None)
+                if observer:
+                    observer(request, "network_error", None, None)
                 if attempt <= self._max_retries:
                     self._sleep(self._backoff * attempt)
                     continue
@@ -239,12 +243,11 @@ class ChatCompletionsProvider:
                 payload = resp.json()
             except ValueError:
                 payload = None
-            if self._on_attempt:
+            if observer:
                 outcome = ("http_error" if resp.status_code >= 400 else
                            "provider_error" if not isinstance(payload, dict) or payload.get("error") else
                            "success")
-                self._on_attempt(request, outcome,
-                                 resp.status_code, payload)
+                observer(request, outcome, resp.status_code, payload)
             if resp.status_code < 400:
                 if payload is None:
                     raise LLMError(

@@ -189,9 +189,11 @@ export default function AdminDocumentsPage() {
   return (
     <div className="space-y-5">
       <AdminPageHeader title={t('admin.documents.title')} subtitle={t('admin.documents.subtitle')}>
-        <button type="button" onClick={load} disabled={busy} className={btnGhost}>
-          {t('admin.documents.refresh')}
-        </button>
+        {!error && (
+          <button type="button" onClick={load} disabled={busy} className={btnGhost}>
+            {t('admin.documents.refresh')}
+          </button>
+        )}
       </AdminPageHeader>
 
       {notice && <Notice>{notice}</Notice>}
@@ -459,7 +461,7 @@ export default function AdminDocumentsPage() {
             </select>
           </label>
         </div>
-        <GenerationErrorPanel error={genError} onRetry={generate} />
+        <GenerationErrorPanel error={genError} />
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">

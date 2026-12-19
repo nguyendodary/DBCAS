@@ -289,8 +289,10 @@ export function CompetencyBar({ categories = [] }) {
 export function ResultTrend({ points = [] }) {
   useLocale()
   const palette = useChartTheme()
+  const single = points.length === 1
+  const TrendChart = single ? Bar : Line
   return (
-    <Line
+    <TrendChart
       role="img"
       aria-label={`${t('charts.trendDescription')} ${points.map((point) => `${dateOnly(point.date)}: ${percent(point.mean_result_pct)}`).join('; ')}`}
       tabIndex={0}
@@ -302,7 +304,9 @@ export function ResultTrend({ points = [] }) {
             label: t('charts.meanResult'),
             data: points.map((p) => (p.mean_result_pct == null ? null : Number(p.mean_result_pct))),
             borderColor: palette.primary,
-            backgroundColor: palette.primaryLineFill,
+            backgroundColor: single ? palette.primary : palette.primaryLineFill,
+            maxBarThickness: 88,
+            borderRadius: 6,
             tension: 0.15,
             borderWidth: 2.5,
             pointBackgroundColor: palette.primary,
@@ -314,7 +318,7 @@ export function ResultTrend({ points = [] }) {
         ],
       }}
       options={chartOptions(palette, {
-        x: { ...palette.xScale, offset: points.length === 1 },
+        x: { ...palette.xScale, offset: single },
         y: palette.yScale,
       })}
     />

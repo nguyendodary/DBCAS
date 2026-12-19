@@ -141,18 +141,13 @@ export default function LandingPage() {
       <BackgroundVideo className="landing-video" src={landingVideo} poster={landingPoster} />
       <div className="landing-container">
         <header className="landing-header">
-          <BrandLogo variant="landing" />
-          <nav className="flex flex-wrap items-center gap-2 sm:gap-4" aria-label={t('nav.primary')}>
+          <BrandLogo variant="landing" to={null} />
+          <nav
+            className="ml-auto flex flex-wrap items-center gap-2 sm:gap-4"
+            aria-label={t('nav.primary')}
+          >
             <LanguageSelector />
             <ThemeSelector />
-            <div className="landing-auth-links">
-              <Link to="/login" className="landing-nav-link">
-                {t('auth.signIn')}
-              </Link>
-              <Link to="/register" className="landing-nav-link">
-                {t('auth.registerLearner')}
-              </Link>
-            </div>
           </nav>
         </header>
         <main>

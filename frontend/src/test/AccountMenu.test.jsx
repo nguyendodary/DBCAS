@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Layout from '../components/Layout'
+import SettingsPage from '../pages/SettingsPage'
 import api from '../api'
 import { useAuth } from '../auth'
 import { resetPlan } from '../plan'
@@ -60,6 +61,7 @@ it('opens the learner account menu by click and closes it with Escape', async ()
   expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument()
   await user.click(trigger)
   expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
   expect(screen.getByRole('button', { name: 'Log out' })).toBeVisible()
   expect(await screen.findByRole('link', { name: /Plan & upgrade/ })).toHaveAttribute(
     'href',
@@ -99,4 +101,17 @@ it('keeps the menu open when a hover-opened trigger is clicked', async () => {
   expect(trigger).toHaveAttribute('aria-expanded', 'true')
   await user.click(trigger)
   expect(trigger).toHaveAttribute('aria-expanded', 'false')
+})
+
+it('keeps the theme and language controls only in settings on the settings route', async () => {
+  const { container } = render(
+    <MemoryRouter initialEntries={['/settings']}>
+      <Layout>
+        <SettingsPage />
+      </Layout>
+    </MemoryRouter>,
+  )
+  await screen.findByRole('heading', { name: 'Settings' })
+  expect(container.querySelectorAll('.theme-selector')).toHaveLength(1)
+  expect(container.querySelectorAll('.language-selector')).toHaveLength(1)
 })

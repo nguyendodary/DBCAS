@@ -1496,7 +1496,17 @@ class ReviewDeviationView(BaseModel):
     created_at: datetime
 
 
+class ReviewEssayCriterion(BaseModel):
+    attempt_id: int
+    criterion_snapshot_id: int
+    criterion_name: str
+    question_number: int
+    score: Decimal
+    max_points: Decimal
+
+
 class ReviewRequestDetail(ReviewQueueItem):
+    essay_criteria: list[ReviewEssayCriterion] = []
     base_result_version: Optional[int] = None
     base_publication: Optional[str] = None
     published_at: Optional[datetime] = None
@@ -1515,7 +1525,7 @@ class ReviewCriterionScore(BaseModel):
     model_config = ConfigDict(extra="forbid")
     attempt_id: int
     criterion_snapshot_id: int
-    score: Decimal
+    score: Decimal = Field(ge=0, decimal_places=2)
     reason: str = Field(min_length=10, max_length=2000)
 
 
@@ -1544,7 +1554,7 @@ class ReviewDeviationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     attempt_id: int
     criterion_snapshot_id: Optional[int] = None
-    reviewed_score: Decimal
+    reviewed_score: Decimal = Field(ge=0, decimal_places=2)
     reason: str = Field(min_length=10, max_length=4000)
     second_reviewer_id: Optional[int] = None
 

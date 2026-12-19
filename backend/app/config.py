@@ -187,6 +187,12 @@ class Settings(BaseSettings):
     free_pro_enabled: bool = False
     # New sessions a Free learner may start per Vietnam calendar month.
     free_monthly_session_limit: int = Field(default=10, ge=1)
+    # Learner provider calls only. One credit covers up to 12 VND.
+    free_ai_daily_credits: int = Field(default=10, ge=1, le=200)
+    free_ai_monthly_credits: int = Field(default=100, ge=1, le=6000)
+    # Retain AI_DAILY_CREDITS as the existing Pro deployment setting.
+    ai_daily_credits: int = Field(default=100, ge=1, le=200)
+    ai_monthly_credits: int = Field(default=3000, ge=1, le=6000)
     grading_job_max_attempts: int = 3
     auto_grade_essays: bool = False
     grading_job_retry_seconds: int = 30

@@ -423,7 +423,7 @@ export default function EvaluationPage({ overall = false }) {
             </Link>
           </header>
         )}
-        {error && <ErrorState message={error} onRetry={retry} />}
+        {error && <ErrorState message={error} onRetry={waiting ? undefined : retry} />}
         {data?.status === 'empty' ? (
           <Card className="space-y-4 p-6">
             <h2 className="text-xl font-semibold">{t('ui.evaluation.startTitle')}</h2>

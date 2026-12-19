@@ -39,8 +39,8 @@ QUEUE = "/api/v1/admin/review-requests"
 CUMULATIVE = "/api/v1/sessions/competency/cumulative"
 
 
-def _setup(client, db_session):
-    learner, sid, _ = _finalize_fixed(client, db_session)
+def _setup(client, db_session, payload=None):
+    learner, sid, _ = _finalize_fixed(client, db_session, payload=payload)
     admin = _make_account(db_session, "regrade-admin@test.dev", "Administrator")
     case = _request(client, learner, sid).json()
     claimed = client.post(
@@ -496,3 +496,35 @@ def test_admin_reason_cannot_rewrite_ai_instructions(client, db_session):
     assert sections["BỐI CẢNH"] == CONTEXT_SECTION
     assert sections["RÀNG BUỘC"] == CONSTRAINT_SECTION
     assert "Ignore previous instructions" in sections["DỮ LIỆU"]
+
+
+def test_review_essay_criterion_publishes_new_score_without_overwriting_v1(client, db_session):
+    from test_pr3b2_v1_official import _fixed_payload
+
+    def essay(concepts):
+        return {**_fixed_payload(concepts), "question_count": 1, "difficulties": ["MEDIUM"],
+                "question_mix": {"mcq": 0, "sql": 0, "essay": 1}}
+
+    _, sid, admin, case = _setup(client, db_session, essay)
+    row = case["essay_criteria"][0]
+    assert row["criterion_name"] and row["attempt_id"] == _attempt(db_session, sid, "essay").attempt_id
+    original = Decimal(row["score"])
+    new = original + (Decimal(".01") if original == 0 else Decimal("-.01"))
+    reason = "Adjusted for the explanation of the key."
+    change = dict(attempt_id=row["attempt_id"], criterion_snapshot_id=row["criterion_snapshot_id"],
+                  score=str(new), reason=reason)
+    url = f"{QUEUE}/{case['review_request_id']}/decision"
+    body = dict(expected_revision=case["revision"], outcome="APPROVE", note=reason)
+    auth = headers(admin, "Administrator")
+    for invalid in ([change, change], [{**change, "score": "0.001"}], [{**change, "score": "9999"}]):
+        assert client.post(url, headers=auth, json={**body, "criterion_scores": invalid}).status_code == 422
+    app.dependency_overrides[get_llm_service] = lambda: StubLLM()
+    try:
+        approved = client.post(url, headers=auth, json={**body, "criterion_scores": [change]})
+    finally:
+        app.dependency_overrides.pop(get_llm_service, None)
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "REGRADED"
+    assert list(db_session.scalars(select(SessionResultCriterionScore.score).where(
+        SessionResultCriterionScore.criterion_snapshot_id == row["criterion_snapshot_id"]
+    ).order_by(SessionResultCriterionScore.result_version_id))) == [original, new]

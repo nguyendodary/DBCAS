@@ -24,6 +24,36 @@ beforeEach(() => {
   api.put.mockResolvedValue({ data: { seq_no: 1, revision: 1, answered: true } })
 })
 
+it('flushes a reverted answer after revisiting a question with a pending save', async () => {
+  const { result } = renderHook(() => usePaperDraft('42'))
+  const first = question(1, { draft: { essay_answer: 'Original' } })
+  let resolveSave
+  api.put.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveSave = resolve
+      }),
+  )
+  act(() => result.current.hydrate(first))
+  act(() => result.current.setDraft((v) => ({ ...v, essay: 'Edited' })))
+  await act(async () => {
+    result.current.flushDraft()
+  })
+  act(() => result.current.hydrate(question(2)))
+  act(() => result.current.hydrate(first))
+  act(() => result.current.setDraft((v) => ({ ...v, essay: 'Original' })))
+  await act(async () => {
+    const finish = result.current.flushAll()
+    resolveSave({ data: { revision: 1, answered: true } })
+    await finish
+  })
+  expect(api.put).toHaveBeenLastCalledWith('/sessions/42/paper/1/draft', {
+    revision: 2,
+    essay_answer: 'Original',
+  })
+  expect(result.current.saveStatus).toBe('saved')
+})
+
 it('saves by seq and keeps local answers for every visited question', async () => {
   const saved = vi.fn()
   const { result } = renderHook(() => usePaperDraft('42', saved))

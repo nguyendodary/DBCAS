@@ -81,7 +81,7 @@ def test_ten_free_sessions_block_new_start_and_pro_expires(db_session):
     assert receipt["amount_vnd"] == 99000
     assert purchase(db, user, checkout_id) == receipt
     assert db.scalar(select(func.count()).select_from(ProPurchase)) == 1
-    # Pro: unlimited.
+    # Pro session starts are independent of provider credit consumption.
     for n in range(3):
         require_new_session(db, user, ENABLED)
     db.rollback()

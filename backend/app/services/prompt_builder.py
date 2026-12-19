@@ -131,6 +131,8 @@ def template_prompt(data, concept_context=(), locale="vi"):
         "Mỗi câu trong items có đúng một nhận xét theo attempt_id và question_id. "
         "essay_score_proposal=null cho MCQ/SQL. trend=null nếu ít hơn hai bài. "
         "score=null ở tự luận là chưa chấm, không phải điểm 0; hãy dùng điểm đề xuất khi viết nhận xét và tính tỷ lệ liên quan. "
+        "Không cho điểm khi chỉ nhắc lại hoặc diễn đạt lại đề. Chỉ chấm phần trả lời có nội dung mới. "
+        "Nếu prompt_only=true thì điểm là 0. "
         "Tự luận có score=null bắt buộc có essay_score_proposal từ 0 đến points. "
         "Không bịa dữ liệu, không thay điểm đã chấm, không tiết lộ danh tính hay khóa API. "
         "Chỉ nêu xu hướng khi có ít nhất hai bài; gợi ý học theo CLO/chủ đề/độ khó có bằng chứng. "
