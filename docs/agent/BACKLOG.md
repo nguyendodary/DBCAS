@@ -9,6 +9,9 @@ extending the account screen.
 
 ## Interface follow-up (2026-12-19)
 
+Keep delayed draft saves in regression coverage for autosave, question
+navigation and finishing an exam.
+
 When changing question translations, check that editing the source without
 updating its translation restores the bank warning in both languages.
 

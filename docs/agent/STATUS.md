@@ -2,6 +2,9 @@
 
 Date: 2026-12-19. Overwrite this snapshot when state changes; do not treat it as CI evidence.
 
+Both exam runners keep reverted answers dirty while an earlier draft write
+is pending. Revisiting a paper question retains its in-flight revision.
+
 Question bank rows flag only missing or outdated translations. The editor
 retains the original language and translation controls.
 
