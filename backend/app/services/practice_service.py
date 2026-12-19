@@ -314,7 +314,7 @@ def start(db, learner, payload, runner=None, llm=None, *, locale="vi"):
     if active:
         raise AppError(409, "active_practice", "Bạn có bài đang làm. Hãy tiếp tục hoặc hoàn thành bài đó.", details={"session_id": active.session_id})
     from .subscription_service import require_new_session
-    require_new_session(db, learner)
+    require_new_session(db, learner, ai_generation=payload.source == "ai")
     SecurityRepository(db).lock("question-bank-publication", shared=True)
     if payload.assessment_style == "ADAPTIVE":
         if payload.source == "ai":

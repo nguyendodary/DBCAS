@@ -507,6 +507,8 @@ def _persist(repo, session, attempt_question, snapshot, seq_no, decision):
 
 
 def _serve(repo, session, attempts, llm, runner, *, seq_no=None):
+    from .llm.service import for_learner
+    llm = for_learner(llm, session.learner_id)
     snapshot = session.config_snapshot or {}
     adaptive = snapshot.get("adaptive") or {}
     if adaptive.get("policy_version") != POLICY["version"]:
@@ -575,7 +577,8 @@ def _serve(repo, session, attempts, llm, runner, *, seq_no=None):
     # Per-question provenance and fallback diagnostics live on the attempt
     # snapshot and selection log instead.
     next_dml = _target_dml_kind(attempts + [attempt]) if next_kind_for(adaptive, seq + 1) == "sql" else None
-    _prefetch_after(repo, session, seq, kind, level, concept, adaptive, llm is not None, next_dml)
+    if fallback_reason not in {"llm_rate_limited", "llm_unavailable"}:
+        _prefetch_after(repo, session, seq, kind, level, concept, adaptive, llm is not None, next_dml)
     return attempt
 
 
@@ -601,7 +604,7 @@ def _prefetch_after(repo, session, seq, kind, level, concept, adaptive, enabled,
         thread = threading.Thread(
             target=_prefetch_worker,
             args=(session.session_id, next_seq, next_kind, target, concept.concept_id,
-                  adaptive["start_band"], session.locale or "vi", adaptive.get("seed"), next_dml),
+                  adaptive["start_band"], session.locale or "vi", adaptive.get("seed"), next_dml, session.learner_id),
             daemon=True,
             name=f"ai-prefetch-{session.session_id}-{next_seq}-{target}",
         )
@@ -609,7 +612,8 @@ def _prefetch_after(repo, session, seq, kind, level, concept, adaptive, enabled,
 
 
 def _prefetch_worker(session_id, seq, kind, level, concept_id, band, locale, request_id,
-                     dml_target=None):
+                     dml_target, learner_id):
+    from .llm.service import for_learner
     from ..db import get_session_factory
     from .llm import build_llm_service
     from .sandbox_runner import build_sandbox_runner
@@ -621,7 +625,7 @@ def _prefetch_worker(session_id, seq, kind, level, concept_id, band, locale, req
                 return
             item = _generate_one(
                 db, concept, kind, level, band, locale,
-                build_llm_service(settings, db), build_sandbox_runner(settings),
+                for_learner(build_llm_service(settings, db), learner_id), build_sandbox_runner(settings),
                 session_id, seq, settings.ai_practice_timeout_seconds, request_id, dml_target,
             )
         _store_prefetch(session_id, seq, kind, level, item, dml_target)

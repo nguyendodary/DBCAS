@@ -6,6 +6,10 @@ from urllib.parse import urlsplit
 from sqlalchemy.orm import Session
 
 from ...models import OperatingCost
+from .allowance import reserve
+from .errors import LLMError
+
+LEARNER_TASKS = {"ai_practice", "practice_generation", "attempt_evaluation", "essay_score", "gap_explain"}
 
 
 def make_cost_observer(bind, settings, *, clock=None):
@@ -18,7 +22,18 @@ def make_cost_observer(bind, settings, *, clock=None):
     def token_count(value):
         return value if type(value) is int and value >= 0 else None
 
-    def record(request, outcome, http_status, payload):
+    def prepare(request, body):
+        if not settings.free_pro_enabled:
+            return record
+        if request.account_id is None:
+            if request.task_type in LEARNER_TASKS:
+                raise LLMError(LLMError.UNAVAILABLE, "Missing learner for AI accounting")
+            return record
+        settle = reserve(bind, settings, request.account_id, body,
+                         deepseek=deepseek and request.model == "deepseek-flash", clock=clock)
+        return lambda *args: record(*args, settle=settle)
+
+    def record(request, outcome, http_status, payload, *, settle=None):
         usage = payload.get("usage", {}) if isinstance(payload, dict) else {}
         if not isinstance(usage, dict):
             usage = {}
@@ -44,9 +59,13 @@ def make_cost_observer(bind, settings, *, clock=None):
             amount = (Decimal(prompt) * input_rate + Decimal(completion) * output_rate) / Decimal(1_000_000)
         # Own transaction: grading may roll back, but the external call happened.
         with Session(bind=bind) as db:
+            if settle:
+                settle(db, amount)
             db.add(OperatingCost(kind="ai", task_type=request.task_type, model=request.model,
+                                 account_id=request.account_id,
                                  prompt_tokens=prompt, completion_tokens=completion,
                                  amount_usd=amount, outcome=outcome, http_status=http_status))
             db.commit()
 
+    record.prepare = prepare
     return record

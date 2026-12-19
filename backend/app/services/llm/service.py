@@ -15,6 +15,7 @@ Behaviour contract (Task 3.4 / NFR-09):
   INVALID_RESPONSE instead of leaking into grading logic.
 """
 
+from copy import copy
 import hashlib
 import json
 import logging
@@ -46,6 +47,15 @@ class CacheStore(Protocol):
     ) -> None: ...
 
 
+def for_learner(llm, account_id):
+    """Scope a single call chain without mutating the provider or cache."""
+    if not isinstance(llm, LLMService):
+        return llm
+    scoped = copy(llm)
+    scoped._account_id = account_id
+    return scoped
+
+
 class LLMService:
     def __init__(
         self,
@@ -55,6 +65,7 @@ class LLMService:
         cache: Optional[CacheStore] = None,
         cost_observer=None,
     ):
+        self._account_id = None
         self._settings = settings
         self._provider = provider
         self._cache = cache
@@ -67,8 +78,10 @@ class LLMService:
         })
         provider = (self._provider.with_budget(timeout_seconds=settings.llm_timeout_seconds, max_retries=settings.llm_max_retries)
                     if isinstance(self._provider, ChatCompletionsProvider) else self._provider)
-        return LLMService(settings, provider=provider, cache=self._cache,
-                          cost_observer=self._cost_observer)
+        scoped = copy(self)
+        scoped._settings = settings
+        scoped._provider = provider
+        return scoped
 
     # ---------- configuration ----------
 
@@ -119,6 +132,7 @@ class LLMService:
         """
         provider = self._get_provider()  # raises NOT_CONFIGURED w/o key
         request = StructuredRequest(
+            account_id=self._account_id,
             task_type=task_type,
             model=self._settings.llm_model,
             messages=(tuple(ChatMessage(m.role, sanitize_learner_text(m.content, identifiers=identifiers)) for m in messages)
